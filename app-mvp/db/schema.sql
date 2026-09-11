@@ -1,0 +1,115 @@
+-- The Frame Shop, operational database.
+--
+-- WHAT IS IN HERE AND WHAT IS NOT.
+--
+-- This holds the things that change while the shop is running: orders, the
+-- people who placed them, enquiries, and stock counts. The CATALOGUE is not
+-- here. Products still live in data/catalogue.ts as typed data, on purpose:
+--
+--   1. The storefront then renders with no database call at all, so a Neon
+--      outage costs the shop its back office for a few minutes and never its
+--      shop window.
+--   2. Ope's real catalogue is arriving as photographs and a price list, which
+--      we transcribe once. Building a product editor before we have seen her
+--      catalogue is building for a guess.
+--
+-- When she wants to add pieces herself, products becomes a table in here and
+-- data/catalogue.ts becomes the reader. Nothing above it changes, which is the
+-- same trick this file plays with orders.
+--
+-- MONEY IS ALWAYS KOBO, always an integer, never a float. bigint because naira
+-- amounts in kobo get large quickly and the cost of the wider column is nothing.
+--
+-- Run with: npm run db:setup
+
+create table if not exists customers (
+  id            text primary key,
+  name          text not null,
+  phone         text not null,
+  -- The national significant number: 08031234567, 2348031234567 and
+  -- +234 803 123 4567 are one person, and only this column knows that.
+  phone_key     text not null unique,
+  area          text not null default '',
+  note          text not null default '',
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists orders (
+  id             text primary key,
+  reference      text not null unique,
+  customer_id    text references customers(id) on delete set null,
+  -- Denormalised on purpose. The name and number on an order are what was true
+  -- when it was placed; a customer later correcting their spelling must not
+  -- silently rewrite the delivery note for an order already out with a driver.
+  customer_name  text not null,
+  phone          text not null default '',
+  area           text not null default '',
+  channel        text not null default 'shop'
+                 check (channel in ('shop', 'whatsapp', 'instagram', 'walk_in')),
+  delivery_minor bigint not null default 0 check (delivery_minor >= 0),
+  status         text not null default 'new'
+                 check (status in ('new', 'confirmed', 'in_production', 'ready',
+                                   'out_for_delivery', 'delivered', 'cancelled')),
+  payment        text not null default 'unpaid'
+                 check (payment in ('unpaid', 'part_paid', 'paid')),
+  paid_minor     bigint not null default 0 check (paid_minor >= 0),
+  note           text not null default '',
+  due_date       date not null,
+  created_at     timestamptz not null default now()
+);
+
+create index if not exists orders_status_idx on orders (status);
+create index if not exists orders_due_idx on orders (due_date);
+
+-- A real table rather than a json blob on the order, because "what actually
+-- sells" is the first question the Money screen has to answer and you cannot
+-- ask it of a blob without reading every order in the shop.
+create table if not exists order_items (
+  id           bigint generated always as identity primary key,
+  order_id     text not null references orders(id) on delete cascade,
+  product_slug text not null,
+  -- The piece as it was sold. If a price changes next month, an order placed
+  -- today must still add up to what the customer was charged.
+  name         text not null,
+  size_label   text not null default '',
+  finish       text not null default '',
+  qty          integer not null default 1 check (qty > 0),
+  unit_minor   bigint not null check (unit_minor >= 0)
+);
+
+create index if not exists order_items_order_idx on order_items (order_id);
+create index if not exists order_items_slug_idx on order_items (product_slug);
+
+create table if not exists enquiries (
+  id                    text primary key,
+  name                  text not null default '',
+  phone                 text not null default '',
+  phone_key             text,
+  -- Which front door they came through. The same assistant answers on the
+  -- website today and on WhatsApp and Instagram next, and "where did this
+  -- person reach us" is the first thing Ope asks about a new name.
+  channel               text not null default 'website'
+                        check (channel in ('whatsapp', 'instagram', 'website')),
+  message               text not null default '',
+  stage                 text not null default 'new'
+                        check (stage in ('new', 'answered', 'quoted', 'ordered', 'lost')),
+  interest              text,
+  transcript            text,
+  captured_by_assistant boolean not null default false,
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now()
+);
+
+-- One row per person, not per message, so a customer who comes back three times
+-- is one name in the inbox. Partial, because an enquiry typed in by hand may
+-- have no number at all and those must not collide with each other.
+create unique index if not exists enquiries_phone_key_idx
+  on enquiries (phone_key) where phone_key is not null;
+
+create index if not exists enquiries_stage_idx on enquiries (stage);
+
+create table if not exists stock (
+  product_slug text primary key,
+  qty          integer not null default 0 check (qty >= 0),
+  updated_at   timestamptz not null default now()
+);

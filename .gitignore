@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+.wrangler/
+*.tsbuildinfo
+
+# Secrets. .env.production holds the live Neon connection string, the OpenRouter
+# key and the production admin passcode, and must never reach a remote.
+.env
+.env.*
+!.env.example
+
+# The commercial side of this engagement lives in Aksen-Labs/clients/opes-tfs/,
+# deliberately apart from the product. These copies drifted into docs/ while the
+# proposal was being written; they carry pricing, payment milestones and
+# signature blocks, none of which belongs in the codebase. Delete the line if
+# that separation is ever dropped on purpose.
+docs/proposal-for-ope.md
+docs/The-Frame-Shop-Client-Proposal.docx
+docs/The-Frame-Shop-Client-Proposal-Revised.docx
+
+# OS noise
+Thumbs.db
+.DS_Store
+
+# vinext dev server state
+.vinext/

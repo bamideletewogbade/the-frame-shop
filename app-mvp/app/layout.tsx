@@ -1,0 +1,39 @@
+import './globals.css';
+
+export const metadata = {
+  title: 'The Frame Shop | Wall frames for elegant homes and hotels',
+  description:
+    'Wall frames, gallery walls and statement pieces, sized for your wall and delivered nationwide. Order online or on WhatsApp.',
+};
+
+/** Only the document shell. The shop and the back office bring their own chrome. */
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/*
+          Fraunces for display, DM Sans for text.
+
+          Chosen against what the established stores in this exact category
+          actually run, rather than by taste: Desenio pairs DM Sans with a
+          serif display, King & McGaw pairs Scto Grotesk with Portrait Light.
+          Both use a light elegant serif for headings over a neutral grotesk
+          for everything else, and neither uses a high contrast Didone.
+
+          Bodoni Moda was that Didone, and the old stylesheet already admitted
+          the problem: its hairlines break up below 28px on a low end Android,
+          which is most of this shop's traffic. Fraunces carries the same
+          editorial weight with optical sizing that thickens the strokes as the
+          text gets smaller, so it survives the places Bodoni could not go.
+        */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&display=swap"
+        />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}

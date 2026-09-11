@@ -1,0 +1,40 @@
+{
+  "name": "the-frame-shop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "vinext dev",
+    "build": "vinext build",
+    "start": "wrangler dev --config dist/server/wrangler.json",
+    "db:setup": "node --env-file=.env scripts/db-setup.mjs",
+    "db:reset": "node --env-file=.env scripts/db-setup.mjs --reset",
+    "db:empty": "node --env-file=.env scripts/db-setup.mjs --empty",
+    "deploy": "vinext build && wrangler deploy --config dist/server/wrangler.json",
+    "secrets:push": "node scripts/push-secrets.mjs",
+    "secrets:list": "wrangler secret list --config dist/server/wrangler.json"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.1.0",
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "react-server-dom-webpack": "19.2.6",
+    "vinext": "1.0.0-beta.5"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.37.1",
+    "@cloudflare/workers-types": "4.20260515.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "@vitejs/plugin-rsc": "0.5.26",
+    "typescript": "5.9.3",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  }
+}

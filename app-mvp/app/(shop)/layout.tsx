@@ -1,0 +1,29 @@
+import { CartProvider } from '@/components/cart';
+import { Masthead, SiteFooter } from '@/components/chrome';
+import { Concierge } from '@/components/concierge';
+import { ScrollMotion } from '@/components/scroll-motion';
+
+export default function ShopLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <CartProvider>
+      {/* A rolling line of what the shop actually does. It replaces the old
+          preview banner in the same slot, so the masthead still sits under a
+          dark strip and the page keeps its proportions. */}
+      <div className="ticker" aria-hidden="true">
+        <div className="ticker-track">
+          {[0, 1].map((copy) => (
+            <span key={copy}>
+              <b>Sized for your wall</b><i /> Nationwide delivery<i /> <b>Ready to hang</b><i />
+              Hotels and short-lets<i /> <b>Bespoke commissions</b><i /> Premium finish<i />
+            </span>
+          ))}
+        </div>
+      </div>
+      <ScrollMotion />
+      <Masthead />
+      {children}
+      <SiteFooter />
+      <Concierge />
+    </CartProvider>
+  );
+}
