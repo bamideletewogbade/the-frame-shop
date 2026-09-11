@@ -72,7 +72,10 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
+    # No `environment:` here. It was added for tidiness, bought nothing (no
+    # protection rules, no environment-scoped secrets) and was one more thing
+    # standing between a repository secret and this job while a credential
+    # refused to resolve. Add it back the day it earns its place.
     steps:
       - uses: actions/checkout@v4
 
@@ -97,10 +100,15 @@ jobs:
         id: creds
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        # Reports the LENGTH, never the value. A length is not a secret, and it
+        # is the difference between "no secret exists", "a secret exists but is
+        # empty" and "the value is here but wrong", which are three different
+        # problems that all present identically as a skipped deploy.
         run: |
+          echo "token length: ${#TOKEN}"
           if [ -z "$TOKEN" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CLOUDFLARE_API_TOKEN is not set. Skipping the deploy."
+            echo "::warning::CLOUDFLARE_API_TOKEN resolved empty. Either it is unset, or it was stored with no value."
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
