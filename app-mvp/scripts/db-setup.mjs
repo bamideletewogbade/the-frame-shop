@@ -66,12 +66,23 @@ async function applySchema() {
   console.log(`schema applied, ${statements.length} statements`);
 }
 
+/**
+ * EVERY TABLE IN schema.sql MUST BE LISTED HERE. Adding one to the schema and
+ * forgetting it here does not fail, it silently half-resets: `payments` was
+ * missed when it was added, so every reset left the old rows behind. DROP TABLE
+ * ... CASCADE drops the dependent CONSTRAINT, not the rows in the other table,
+ * so those payments survived as orphans pointing at order ids that no longer
+ * existed, and kept counting toward the month's takings. The first symptom was
+ * a takings figure of ₦558,000 where the list underneath it showed ₦249,000.
+ */
+const TABLES = ['payments', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
+
 async function dropEverything() {
   // Order matters only for readability: cascade handles the references.
-  for (const table of ['order_items', 'orders', 'enquiries', 'customers', 'stock']) {
+  for (const table of TABLES) {
     await sql.query(`drop table if exists ${table} cascade`);
   }
-  console.log('tables dropped');
+  console.log(`tables dropped (${TABLES.length})`);
 }
 
 const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);

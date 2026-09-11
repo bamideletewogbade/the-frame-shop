@@ -90,14 +90,24 @@ export async function salesBetween(period: Period): Promise<Sales> {
   };
 }
 
-/** What actually landed in a period, by when the money arrived. */
+/**
+ * What actually landed in a period, by when the money arrived.
+ *
+ * Joined to orders, like `recentPayments` and `methodMix`, so all three agree.
+ * This one used to sum the table on its own, and when a broken reset left
+ * orphaned payment rows behind it reported ₦558,000 while the list of payments
+ * underneath it showed ₦249,000. The join is cheap and a total that disagrees
+ * with the rows it is a total of is the kind of bug nobody reports, they just
+ * stop trusting the screen.
+ */
 export async function paymentsBetween(period: Period): Promise<{ count: number; totalMinor: number }> {
   const sql = db();
   const rows = await sql`
-    select count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
-    from payments
-    where received_at >= ${period.from}::date
-      and received_at < (${period.to}::date + 1)
+    select count(*) as count, coalesce(sum(p.amount_minor), 0) as total_minor
+    from payments p
+    join orders o on o.id = p.order_id
+    where p.received_at >= ${period.from}::date
+      and p.received_at < (${period.to}::date + 1)
   ` as Row[];
   return { count: num(rows[0]?.count), totalMinor: num(rows[0]?.total_minor) };
 }
@@ -352,11 +362,12 @@ export async function recentPayments(period: Period, limit = 25) {
 export async function methodMix(period: Period) {
   const sql = db();
   const rows = await sql`
-    select method, count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
-    from payments
-    where received_at >= ${period.from}::date
-      and received_at < (${period.to}::date + 1)
-    group by method
+    select p.method, count(*) as count, coalesce(sum(p.amount_minor), 0) as total_minor
+    from payments p
+    join orders o on o.id = p.order_id
+    where p.received_at >= ${period.from}::date
+      and p.received_at < (${period.to}::date + 1)
+    group by p.method
     order by total_minor desc
   ` as Row[];
 
