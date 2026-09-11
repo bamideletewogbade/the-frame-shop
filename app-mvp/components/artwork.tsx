@@ -14,12 +14,34 @@ import { useEffect, useRef, useState } from 'react';
  * worth the cost, because the alternative is a broken icon sitting where a
  * product photograph should be, on a page being shown to the client.
  */
-export function Artwork({ src, alt, tag, ratio, shape = 'rect' }: {
+export function Artwork({ src, alt, tag, ratio, shape = 'rect', fit = 'cover', priority = false }: {
   src?: string;
   alt: string;
   tag?: string;
   /** CSS aspect-ratio, for slots that should not be the default portrait. */
   ratio?: string;
+  /**
+   * How the image meets its slot.
+   *
+   * `cover` crops to a fixed shape, which is right in a grid: a row of cards
+   * with the same edges reads as a catalogue, and a row of different shapes
+   * reads as a mistake. The customer can click through for the whole thing.
+   *
+   * `whole` shows all of it and lets the image set its own height. That is the
+   * product page, where cropping is not a tidiness question but a lie about
+   * what is being sold. The photographs here range from 0.48 to 1.41 in aspect
+   * ratio, so a single fixed slot was taking roughly forty percent off the top
+   * and bottom of the tall ones.
+   */
+  fit?: 'cover' | 'whole';
+  /**
+   * Loads immediately instead of lazily.
+   *
+   * Set on the one image a page exists for. The product hero was lazy, which
+   * means the browser waited to find out whether it was needed before fetching
+   * the single thing the customer came to look at.
+   */
+  priority?: boolean;
   /**
    * The piece's real outline, from `dims.shape` in the catalogue.
    *
@@ -52,11 +74,34 @@ export function Artwork({ src, alt, tag, ratio, shape = 'rect' }: {
   }, [src]);
 
   const show = Boolean(src) && !failed;
+  const whole = fit === 'whole' && shape !== 'round';
+
+  /**
+   * An uncropped slot takes its height from the image, so it must NOT carry an
+   * aspect ratio, or the image is boxed again and we are back where we started.
+   * The placeholder is the exception: with no image there is nothing to give the
+   * box a height, so it falls back to `ratio`, which the product page passes as
+   * the piece's real dimensions. An empty slot is then the shape of the thing
+   * that belongs in it.
+   */
+  const boxed = !whole || !show;
 
   return (
-    <div className="art" data-shape={shape} style={ratio ? { aspectRatio: ratio } : undefined}>
+    <div
+      className={whole ? 'art art-whole' : 'art'}
+      data-shape={shape}
+      style={boxed && ratio ? { aspectRatio: ratio } : undefined}
+    >
       {show ? (
-        <img ref={imgRef} src={`/artwork/${src}`} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+        <img
+          ref={imgRef}
+          src={`/artwork/${src}`}
+          alt={alt}
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : undefined}
+          decoding={priority ? 'sync' : 'async'}
+          onError={() => setFailed(true)}
+        />
       ) : (
         <span className="art-placeholder" role="img" aria-label={alt}>
           <i />

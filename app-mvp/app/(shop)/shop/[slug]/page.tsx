@@ -22,7 +22,28 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   return (
     <main className="product-page-pad">
       <div className="shell product">
-        <Artwork src={product.image} alt={product.name} tag={product.finish} shape={product.dims.shape} ratio={product.dims.width > product.dims.height ? "4 / 3" : undefined} />
+        {/*
+          Uncropped, and loaded first.
+
+          The slot used to be a fixed 4:5 with a 4:3 exception for landscape
+          pieces, and every photograph was cropped to fit it. The files in the
+          catalogue run from 0.48 to 1.41 in aspect ratio, so the tall artwork
+          lost about forty percent of its height on the one page where the
+          customer is deciding whether to buy it.
+
+          `ratio` is now the piece's REAL dimensions, and it is used only when
+          there is no photograph, so an empty slot is the shape of the frame
+          rather than a generic rectangle.
+        */}
+        <Artwork
+          src={product.image}
+          alt={product.name}
+          tag={product.finish}
+          shape={product.dims.shape}
+          ratio={`${product.dims.width} / ${product.dims.height}`}
+          fit="whole"
+          priority
+        />
         <div>
           <a className="back-link" href="/#shop" style={{ color: 'var(--warm)', fontSize: '.875rem' }}>
             <ArrowLeft size={14} style={{ verticalAlign: 'middle' }} /> Back to the shop

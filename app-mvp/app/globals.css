@@ -224,7 +224,43 @@ h1, .display { font-weight: 300; }
 
 /* ---------- product page ---------- */
 .product { display: grid; gap: 44px; padding-block: 44px 24px; grid-template-columns: minmax(0, 1fr); }
-.product .art { aspect-ratio: 4 / 5; }
+
+/* The product hero is NOT cropped. See components/artwork.tsx: the slot takes
+   its height from the photograph, so a tall piece is shown tall and a wide one
+   wide, which is the whole point of a page about proportions.
+
+   `aspect-ratio: auto` overrides the `4 / 5` this rule used to set, and has to
+   be explicit rather than simply deleted, because `.card .art` and the other
+   slot rules still set one and this element can inherit none of them safely.
+   The image is capped so a very tall piece does not push the buy button off a
+   laptop screen; anything taller scrolls inside its own column. */
+.art-whole { aspect-ratio: auto; background: transparent; }
+
+/* Both dimensions are CAPS, not sizes.
+   `width: 100%` with `max-height` was the first attempt and it letterboxed: the
+   height clamped at 74vh while the width stayed at the full column, so a tall
+   piece painted inside a box wider than itself with empty bands either side,
+   and the rounded corners belonged to the box rather than the picture. Letting
+   both be `auto` under two maxima means the element is exactly the image, at
+   its own proportions, whichever limit it meets first. */
+.art-whole > img {
+  max-width: 100%;
+  max-height: 74vh;
+  width: auto;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+}
+
+/* A wide piece would otherwise sit against the left edge of a tall column. */
+.art-whole { display: grid; place-items: center; }
+
+/* HUGS THE PICTURE. As a grid item the slot stretched to the height of the
+   text column beside it, so a landscape piece left a 434x689 box around a
+   434x308 image and the finish tag, which is positioned against the bottom of
+   the slot, floated nearly four hundred pixels below the photograph with
+   nothing around it. Starting the item makes the box the picture. */
+.product .art-whole { align-self: start; }
 .product h1 { font-size: clamp(2.2rem, 4.4vw, 3.2rem); }
 .spec { display: grid; gap: 0; margin: 26px 0; border-top: 1px solid var(--line); }
 .spec div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); }
