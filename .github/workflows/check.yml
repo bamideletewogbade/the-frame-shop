@@ -1,0 +1,52 @@
+﻿name: Check
+
+# THIS PIPELINE DOES NOT DEPLOY. Cloudflare Workers Builds is connected to this
+# repository and deploys main on push, so a deploy step here would be a second
+# uploader racing the first: both fire on the same commit, the slower one wins,
+# and which one that is varies run to run. One deployer, and it is Cloudflare.
+#
+# What is left is the part that was always the point: a gate. Typecheck and
+# build run on every push and every pull request, so a broken tree is visible
+# before it ships rather than after.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push cancels an older run on the same branch. Nothing is lost: the
+# only thing being cancelled is a check of a commit that has already been
+# superseded.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app-mvp
+
+jobs:
+  check:
+    name: Typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Matches the engines field in package.json.
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app-mvp/package-lock.json
+
+      # `ci`, not `install`: it installs exactly what the lockfile says and
+      # fails if the lockfile and package.json disagree, which is the whole
+      # reason the lockfile is committed.
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+
