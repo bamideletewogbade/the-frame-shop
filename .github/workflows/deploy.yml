@@ -53,7 +53,9 @@ jobs:
       # should be identical, and "should be" is doing a lot of work in that
       # sentence.
       - name: Keep the build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+          && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: build
@@ -63,7 +65,12 @@ jobs:
   deploy:
     name: Deploy to Cloudflare
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # workflow_dispatch is included so main can be redeployed from the Actions
+    # tab. Without it the only way to ship an unchanged tree was an empty
+    # commit, which is a poor way to recover from a deploy that half landed.
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
