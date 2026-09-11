@@ -1,5 +1,5 @@
 import { moneyScreen, monthAround, unpaidOrders, type Period } from '@/lib/metrics';
-import { recordPayment } from '@/lib/repo';
+import { recordPayment, deletePayment } from '@/lib/repo';
 import { dbError } from '@/lib/db';
 
 /**
@@ -78,6 +78,22 @@ export async function POST(request: Request) {
     return Response.json({ order }, { status: 201, headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     console.error('[admin/money POST]', error instanceof Error ? error.message : error);
+    const { status, message } = dbError(error);
+    return Response.json({ error: message }, { status });
+  }
+}
+
+/** Removes a payment recorded in error, and puts the order's balance back. */
+export async function DELETE(request: Request) {
+  const id = Number(new URL(request.url).searchParams.get('id'));
+  if (!id) return Response.json({ error: 'Which payment?' }, { status: 400 });
+
+  try {
+    const order = await deletePayment(id);
+    if (!order) return Response.json({ error: 'That payment is not here any more.' }, { status: 404 });
+    return Response.json({ order }, { headers: { 'cache-control': 'no-store' } });
+  } catch (error) {
+    console.error('[admin/money DELETE]', error instanceof Error ? error.message : error);
     const { status, message } = dbError(error);
     return Response.json({ error: message }, { status });
   }

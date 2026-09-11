@@ -75,7 +75,7 @@ async function applySchema() {
  * existed, and kept counting toward the month's takings. The first symptom was
  * a takings figure of ₦558,000 where the list underneath it showed ₦249,000.
  */
-const TABLES = ['payments', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
+const TABLES = ['payments', 'expenses', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
 
 async function dropEverything() {
   // Order matters only for readability: cascade handles the references.
@@ -114,6 +114,19 @@ const SEED_ORDERS = [
   { ref: 'TFS-1038', name: 'Chidi Okonkwo', phone: '08122334455', area: 'Ajah', channel: 'whatsapp',
     items: [['nine-piece-gallery-set', 'Nine piece gallery set', '9 frames, 16 x 20 in', 'Walnut', 1, 17_500_000]],
     delivery: 900_000, status: 'delivered', payment: 'paid', paid: 18_400_000, note: '', due: day(-2), made: day(-11) },
+];
+
+/** description, category, naira, days ago, supplier */
+const SEED_EXPENSES = [
+  ['Black oak moulding, 40 lengths', 'materials', 86_000, 9, 'Ladipo timber'],
+  ['Glass sheets, 2mm', 'materials', 42_000, 9, 'Ladipo timber'],
+  ['Mount board and backing', 'materials', 18_500, 6, 'Ladipo timber'],
+  ['Framer, week of the 1st', 'workshop', 45_000, 8, ''],
+  ['Rider, Lekki and Ikoyi drops', 'delivery', 12_000, 4, ''],
+  ['Diesel for the generator', 'power', 28_000, 5, ''],
+  ['Shop rent, September', 'rent', 120_000, 10, ''],
+  ['Instagram boost, Tree of Life post', 'ads', 15_000, 3, ''],
+  ['Data bundle', 'data', 9_000, 7, ''],
 ];
 
 const SEED_ENQUIRIES = [
@@ -195,6 +208,16 @@ async function seed() {
   }
 
   await stockEverything();
+
+  // A month of plausible outgoings, so the money screen shows a real shape
+  // rather than an empty panel. Delete these the day her own start arriving.
+  for (const [description, category, naira, daysAgo, supplier] of SEED_EXPENSES) {
+    await sql`
+      insert into expenses (description, category, amount_minor, spent_at, supplier)
+      values (${description}, ${category}, ${naira * 100}, ${day(-daysAgo)}::date, ${supplier})
+    `;
+  }
+  console.log(`recorded ${SEED_EXPENSES.length} expenses`);
 
   for (const [name, phone, channel, message, stage, ago] of SEED_ENQUIRIES) {
     await sql`

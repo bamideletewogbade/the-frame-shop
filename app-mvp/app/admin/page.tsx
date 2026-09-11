@@ -34,6 +34,8 @@ type Overview = {
   month: { label: string };
   sales: { current: Sales; previous: Sales };
   received: { current: { totalMinor: number } };
+  spent: { current: { totalMinor: number } };
+  kept: { current: number; previous: number };
   owed: { totalMinor: number; orders: number; oldestDays: number };
   late: Promised[];
   dueSoon: Promised[];
@@ -119,11 +121,11 @@ export default function AdminOverview() {
             </small>
           </a>
 
-          <div className="ov-stat">
-            <span className="ov-label">Average order</span>
-            <strong>{money(data.sales.current.averageMinor)}</strong>
-            <small>this month</small>
-          </div>
+          <a className="ov-stat" href="/admin/money">
+            <span className="ov-label">What you kept</span>
+            <strong className={data.kept.current < 0 ? 'loss' : undefined}>{money(data.kept.current)}</strong>
+            <small>{money(data.received.current.totalMinor)} in, {money(data.spent.current.totalMinor)} out</small>
+          </a>
         </div>
       </div>
 
@@ -222,8 +224,9 @@ export default function AdminOverview() {
       {/* Said plainly rather than quietly left out. A screen about money that
           silently omits profit invites her to read "sold" as "earned". */}
       <p className="ov-caveat">
-        This shows what you sold, not what you earned. Profit needs the cost of making each piece,
-        which is not in the system yet.
+        "Sold" is what was ordered this month, whether or not it has been paid for. "What you kept"
+        is money that actually arrived minus money that left. Neither is margin per piece, which
+        needs the cost of making each one.
       </p>
     </AdminShell>
   );

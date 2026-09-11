@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Wallet } from '@/lib/icons';
+import { ArrowRight, Check, Trash2, Wallet } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 import { waNumber } from '@/lib/phone';
@@ -38,12 +38,21 @@ type Payment = {
   receivedAt: string; reference: string; customerName: string;
 };
 
+type Expense = {
+  id: number; description: string; category: string;
+  amountMinor: number; supplier: string; spentAt: string;
+};
+
 type Money = {
   period: { from: string; to: string };
   received: { count: number; totalMinor: number };
   sold: { orders: number; totalMinor: number };
+  spent: { count: number; totalMinor: number };
+  kept: number;
   debts: Debt[];
   payments: Payment[];
+  expenses: Expense[];
+  categories: Array<{ category: string; count: number; totalMinor: number }>;
   methods: Array<{ method: string; count: number; totalMinor: number }>;
   owed: {
     totalMinor: number; orders: number;
@@ -52,6 +61,20 @@ type Money = {
   unpaid: Array<{ id: string; reference: string; customerName: string; dueMinor: number; totalMinor: number }>;
   error?: string;
 };
+
+const CATEGORIES = [
+  { id: 'materials', label: 'Frames, glass and materials' },
+  { id: 'workshop', label: 'Workshop and labour' },
+  { id: 'delivery', label: 'Delivery and transport' },
+  { id: 'rent', label: 'Rent' },
+  { id: 'power', label: 'Power and diesel' },
+  { id: 'data', label: 'Phone and internet' },
+  { id: 'ads', label: 'Adverts and promotion' },
+  { id: 'fees', label: 'Bank and payment fees' },
+  { id: 'other', label: 'Something else' },
+];
+
+const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
 
 const METHODS = [
   { id: 'transfer', label: 'Bank transfer' },
@@ -96,6 +119,13 @@ export default function AdminMoney() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
 
+  const [what, setWhat] = useState('');
+  const [category, setCategory] = useState('materials');
+  const [cost, setCost] = useState('');
+  const [supplier, setSupplier] = useState('');
+  const [spentAt, setSpentAt] = useState(today());
+  const [savingOut, setSavingOut] = useState(false);
+
   const load = useCallback((index: number) => {
     const { from, to } = RANGES[index];
     fetch(`/api/admin/money?from=${from}&to=${to}`)
@@ -139,8 +169,46 @@ export default function AdminMoney() {
     }
   }
 
+  const outMinor = Math.round((Number(cost.replace(/[^\d.]/g, '')) || 0) * 100);
+
+  async function addExpense() {
+    if (savingOut || !what.trim() || !outMinor) return;
+    setSavingOut(true); setFailed(''); setSaved('');
+    try {
+      const response = await fetch('/api/admin/expenses', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ description: what, category, amountMinor: outMinor, supplier, spentAt }),
+      });
+      const body = await response.json() as { error?: string };
+      if (!response.ok) { setFailed(body.error || 'That expense did not save.'); return; }
+      setSaved(`${money(outMinor)} recorded.`);
+      setWhat(''); setCost(''); setSupplier('');
+      load(range);
+    } catch {
+      setFailed('That expense did not save.');
+    } finally {
+      setSavingOut(false);
+    }
+  }
+
+  async function remove(kind: 'expenses' | 'money', id: number) {
+    setFailed(''); setSaved('');
+    try {
+      const response = await fetch(`/api/admin/${kind}?id=${id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        setFailed(body.error || 'That could not be removed.');
+        return;
+      }
+      load(range);
+    } catch {
+      setFailed('That could not be removed.');
+    }
+  }
+
   return (
-    <AdminShell current="/admin/money" title="Money" lead="What came in, and who still owes you.">
+    <AdminShell current="/admin/money" title="Money" lead="What came in, what went out, and who still owes you.">
 
       <div className="mn-range" role="group" aria-label="Choose a month">
         {RANGES.map((option, index) => (
@@ -154,18 +222,33 @@ export default function AdminMoney() {
         ))}
       </div>
 
-      <div className="ov-money">
-        <div className="ov-big">
-          <span className="ov-label"><Wallet size={13} /> Money you received</span>
+      {/* In, out, what is left. The three numbers that answer "did I make money
+          this month", which is the question she actually asks. */}
+      <div className="mn-three">
+        <div className="ov-stat">
+          <span className="ov-label"><Wallet size={13} /> Money in</span>
           <strong>{money(data.received.totalMinor)}</strong>
-          <small>{data.received.count} payment{data.received.count === 1 ? '' : 's'} in {RANGES[range].label}</small>
+          <small>{data.received.count} payment{data.received.count === 1 ? '' : 's'}</small>
+        </div>
+        <div className="ov-stat">
+          <span className="ov-label">Money out</span>
+          <strong>{money(data.spent.totalMinor)}</strong>
+          <small>{data.spent.count} expense{data.spent.count === 1 ? '' : 's'}</small>
+        </div>
+        <div className={data.kept >= 0 ? 'ov-big' : 'ov-big bad'}>
+          <span className="ov-label">What you kept</span>
+          <strong>{money(data.kept)}</strong>
+          <small>in {RANGES[range].label}</small>
+        </div>
+      </div>
+
+      <div className="ov-money">
+        <div className="ov-stat">
+          <span className="ov-label">Sold in this period</span>
+          <strong>{money(data.sold.totalMinor)}</strong>
+          <small>{data.sold.orders} order{data.sold.orders === 1 ? '' : 's'}, not all paid yet</small>
         </div>
         <div className="ov-side">
-          <div className="ov-stat">
-            <span className="ov-label">Sold in this period</span>
-            <strong>{money(data.sold.totalMinor)}</strong>
-            <small>{data.sold.orders} order{data.sold.orders === 1 ? '' : 's'}</small>
-          </div>
           <div className={data.owed.overAMonthMinor > 0 ? 'ov-stat warn' : 'ov-stat'}>
             <span className="ov-label">Still owed to you</span>
             <strong>{money(data.owed.totalMinor)}</strong>
@@ -242,6 +325,48 @@ export default function AdminMoney() {
         </div>
       </div>
 
+      <div className="ad-panel">
+        <header><h2>Record an expense</h2><small>Money out</small></header>
+        <div className="row no-grid">
+          <label className="no-wide">
+            What was it for
+            <input className="ad-input" value={what} placeholder="Black oak moulding, 40 lengths"
+              onChange={(event) => setWhat(event.target.value)} />
+          </label>
+          <label>
+            Kind of spend
+            <select className="ad-select" value={category} onChange={(event) => setCategory(event.target.value)}>
+              {CATEGORIES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label>
+            Amount, in naira
+            <input className="ad-input" value={cost} placeholder="0" inputMode="numeric"
+              onChange={(event) => setCost(event.target.value)} />
+          </label>
+          <label>
+            Who you paid
+            <input className="ad-input" value={supplier} placeholder="Optional"
+              onChange={(event) => setSupplier(event.target.value)} />
+          </label>
+          <label>
+            When
+            <input className="ad-input" type="date" max={today()} value={spentAt}
+              onChange={(event) => setSpentAt(event.target.value)} />
+          </label>
+        </div>
+        <div className="row no-foot">
+          <div className="no-total">
+            <span>Adding</span>
+            <strong className="money">{money(outMinor)}</strong>
+            <small>{CATEGORY_LABEL[category]}</small>
+          </div>
+          <button type="button" className="ad-btn ad-btn-primary" onClick={addExpense} disabled={savingOut || !what.trim() || !outMinor}>
+            {savingOut ? 'Saving...' : 'Record the expense'}
+          </button>
+        </div>
+      </div>
+
       {/* The chase list. Ordered by how late, so the top row is the next call. */}
       <div className="ad-panel">
         <header><h2>Who owes you</h2><small>Oldest first</small></header>
@@ -273,13 +398,55 @@ export default function AdminMoney() {
           {data.payments.length === 0 ? (
             <div className="row"><span className="muted">No money recorded in this period.</span></div>
           ) : data.payments.map((payment) => (
-            <div className="row ov-line" key={payment.id}>
+            <div className="row mn-entry" key={payment.id}>
               <span>
                 <strong style={{ display: 'block', fontWeight: 600 }}>{payment.customerName}</strong>
-                <small className="muted">{payment.reference} · {payment.receivedAt}</small>
+                <small className="muted">{payment.reference} · {payment.receivedAt} · {METHOD_LABEL[payment.method] ?? payment.method}</small>
               </span>
-              <span className="muted">{METHOD_LABEL[payment.method] ?? payment.method}</span>
               <span className="money">{money(payment.amountMinor)}</span>
+              <button type="button" className="mn-del" aria-label={`Remove this payment of ${money(payment.amountMinor)}`}
+                onClick={() => remove('money', payment.id)}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="ad-panel">
+          <header><h2>What you spent it on</h2></header>
+          {data.expenses.length === 0 ? (
+            <div className="row"><span className="muted">Nothing recorded in this period.</span></div>
+          ) : data.expenses.map((expense) => (
+            <div className="row mn-entry" key={expense.id}>
+              <span>
+                <strong style={{ display: 'block', fontWeight: 600 }}>{expense.description}</strong>
+                <small className="muted">
+                  {CATEGORY_LABEL[expense.category] ?? expense.category} · {expense.spentAt}
+                  {expense.supplier ? ` · ${expense.supplier}` : ''}
+                </small>
+              </span>
+              <span className="money">{money(expense.amountMinor)}</span>
+              <button type="button" className="mn-del" aria-label={`Remove ${expense.description}`}
+                onClick={() => remove('expenses', expense.id)}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="ov-two">
+        {/* Where the money went, biggest first. The answer to "why was this
+            month tight" is almost always one line in this list. */}
+        <div className="ad-panel">
+          <header><h2>Where the money went</h2></header>
+          {data.categories.length === 0 ? (
+            <div className="row"><span className="muted">Nothing spent in this period.</span></div>
+          ) : data.categories.map((entry) => (
+            <div className="row ov-line" key={entry.category}>
+              <span>{CATEGORY_LABEL[entry.category] ?? entry.category}</span>
+              <span className="muted">{entry.count}</span>
+              <span className="money">{money(entry.totalMinor)}</span>
             </div>
           ))}
         </div>
@@ -300,9 +467,13 @@ export default function AdminMoney() {
         </div>
       </div>
 
+      {/* Said plainly, because the difference between cash and profit is where
+          a shop owner gets caught out. */}
       <p className="ov-caveat">
-        This is money in and money owed. What the shop spends is not recorded anywhere yet, so there
-        is no profit figure here and nothing on this page should be read as one.
+        "What you kept" is money that arrived minus money that left, in this period. It is not the
+        same as profit: buying ₦200,000 of moulding in one month that sells across the next three
+        makes this month look bad and the next two look better than they were. A true profit figure
+        needs the cost of making each piece, which is not in the system yet.
         <a href="/admin/orders" style={{ marginLeft: 6 }}>Open orders <ArrowRight size={12} style={{ verticalAlign: -1 }} /></a>
       </p>
     </AdminShell>

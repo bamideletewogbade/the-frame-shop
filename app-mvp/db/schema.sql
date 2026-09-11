@@ -135,6 +135,35 @@ create table if not exists payments (
 create index if not exists payments_order_idx on payments (order_id);
 create index if not exists payments_received_idx on payments (received_at);
 
+-- Money going out.
+--
+-- WHY A FIXED CATEGORY LIST. Free text would let "diesel", "Diesel" and "fuel"
+-- become three categories, and a spend breakdown made of near duplicates tells
+-- her nothing. The list below is the shape of a small Lagos shop that makes
+-- things: materials, the workshop, getting it to the customer, keeping the
+-- lights on, selling, and the bank's cut. It is a starting point to argue with,
+-- not a specification. Adding one is a one line change here.
+--
+-- WHAT THIS IS NOT. This is money out, not cost of goods. It gives a cash
+-- answer to "did I make money this month", which is what she actually asks. It
+-- cannot say what a single Ashford costs to make, because that needs a cost
+-- price on the product, which only she can give us.
+create table if not exists expenses (
+  id           bigint generated always as identity primary key,
+  description  text not null,
+  category     text not null default 'other'
+               check (category in ('materials', 'workshop', 'delivery', 'rent',
+                                   'power', 'data', 'ads', 'fees', 'other')),
+  amount_minor bigint not null check (amount_minor > 0),
+  spent_at     date not null default current_date,
+  supplier     text not null default '',
+  note         text not null default '',
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists expenses_spent_idx on expenses (spent_at);
+create index if not exists expenses_category_idx on expenses (category);
+
 create table if not exists stock (
   product_slug text primary key,
   qty          integer not null default 0 check (qty >= 0),

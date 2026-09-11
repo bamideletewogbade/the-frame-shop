@@ -390,15 +390,80 @@ export async function unpaidOrders() {
   }));
 }
 
+export const EXPENSE_CATEGORIES = [
+  { id: 'materials', label: 'Frames, glass and materials' },
+  { id: 'workshop', label: 'Workshop and labour' },
+  { id: 'delivery', label: 'Delivery and transport' },
+  { id: 'rent', label: 'Rent' },
+  { id: 'power', label: 'Power and diesel' },
+  { id: 'data', label: 'Phone and internet' },
+  { id: 'ads', label: 'Adverts and promotion' },
+  { id: 'fees', label: 'Bank and payment fees' },
+  { id: 'other', label: 'Something else' },
+] as const;
+
+/** Money out in a period. */
+export async function expensesBetween(period: Period): Promise<{ count: number; totalMinor: number }> {
+  const sql = db();
+  const rows = await sql`
+    select count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
+    from expenses
+    where spent_at >= ${period.from}::date and spent_at <= ${period.to}::date
+  ` as Row[];
+  return { count: num(rows[0]?.count), totalMinor: num(rows[0]?.total_minor) };
+}
+
+export async function recentExpenses(period: Period, limit = 40) {
+  const sql = db();
+  const rows = await sql`
+    select id, description, category, amount_minor, supplier,
+           to_char(spent_at, 'YYYY-MM-DD') as spent_at
+    from expenses
+    where spent_at >= ${period.from}::date and spent_at <= ${period.to}::date
+    order by spent_at desc, id desc
+    limit ${limit}
+  ` as Row[];
+
+  return rows.map((row) => ({
+    id: num(row.id),
+    description: str(row.description),
+    category: str(row.category),
+    amountMinor: num(row.amount_minor),
+    supplier: str(row.supplier),
+    spentAt: str(row.spent_at),
+  }));
+}
+
+/** Where the money went, biggest first. */
+export async function spendByCategory(period: Period) {
+  const sql = db();
+  const rows = await sql`
+    select category, count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
+    from expenses
+    where spent_at >= ${period.from}::date and spent_at <= ${period.to}::date
+    group by category
+    order by total_minor desc
+  ` as Row[];
+
+  return rows.map((row) => ({
+    category: str(row.category),
+    count: num(row.count),
+    totalMinor: num(row.total_minor),
+  }));
+}
+
 export type Money = Awaited<ReturnType<typeof moneyScreen>>;
 
 export async function moneyScreen(period: Period) {
-  const [received, sold, debts, payments, methods] = await Promise.all([
+  const [received, sold, debts, payments, methods, spent, expenses, categories] = await Promise.all([
     paymentsBetween(period),
     salesBetween(period),
     agedDebt(),
     recentPayments(period),
     methodMix(period),
+    expensesBetween(period),
+    recentExpenses(period),
+    spendByCategory(period),
   ]);
 
   // Bucketed here rather than in SQL: the boundaries are a business judgement
@@ -421,6 +486,19 @@ export async function moneyScreen(period: Period) {
     debts,
     payments,
     methods,
+    spent,
+    expenses,
+    categories,
+    /**
+     * Money in minus money out, for the period. CASH, not accounting profit.
+     *
+     * The difference matters and the screen says so: buying two hundred
+     * thousand naira of moulding in one month that gets sold across the next
+     * three makes this month look like a disaster and the next two look
+     * brilliant. It is still the number she actually asks for, because it is
+     * the one that decides whether she can pay the rent.
+     */
+    kept: received.totalMinor - spent.totalMinor,
     owed: {
       totalMinor: sum(debts),
       orders: debts.length,
@@ -445,13 +523,15 @@ export async function overview(today = new Date()) {
   const { current, previous, label } = monthAround(today);
 
   const [
-    salesNow, salesBefore, paidNow, paidBefore,
+    salesNow, salesBefore, paidNow, paidBefore, spentNow, spentBefore,
     owing, due, unanswered, top, channels, conversion,
   ] = await Promise.all([
     salesBetween(current),
     salesBetween(previous),
     paymentsBetween(current),
     paymentsBetween(previous),
+    expensesBetween(current),
+    expensesBetween(previous),
     owed(),
     promises(),
     waiting(),
@@ -464,6 +544,11 @@ export async function overview(today = new Date()) {
     month: { label, ...current },
     sales: { current: salesNow, previous: salesBefore },
     received: { current: paidNow, previous: paidBefore },
+    spent: { current: spentNow, previous: spentBefore },
+    kept: {
+      current: paidNow.totalMinor - spentNow.totalMinor,
+      previous: paidBefore.totalMinor - spentBefore.totalMinor,
+    },
     owed: owing,
     late: due.late,
     dueSoon: due.soon,
@@ -472,10 +557,10 @@ export async function overview(today = new Date()) {
     channels,
     conversion,
     /**
-     * Honest about what is not here. Profit needs a cost price per piece, which
-     * the catalogue does not carry, so the screen shows what was sold and never
-     * implies what was earned.
+     * Honest about what is still not here. Money in minus money out is now
+     * answerable and is what `kept` holds. What remains impossible is margin
+     * per piece, which needs a cost price on the product.
      */
-    missing: ['cost price, so no margin or profit'],
+    missing: ['cost price per piece, so no margin'],
   };
 }

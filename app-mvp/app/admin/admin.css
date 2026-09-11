@@ -182,6 +182,40 @@ a.ov-stat:hover { border-color: var(--brass); }
 
 .mn-ok svg { color: #34613A; flex: none; }
 
+/* In, out, what is left. The kept figure is the dark tile because it is the
+   answer; the other two are the working. */
+.mn-three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.mn-three .ov-big.bad { background: #6B2418; border-color: #6B2418; }
+
+.mn-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+.mn-entry .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Quiet until wanted. Deleting money is not a thing to invite with a bright
+   button, and it is not a thing to make impossible either. */
+.mn-del {
+  border: 1px solid transparent;
+  background: none;
+  color: var(--faint);
+  border-radius: 8px;
+  padding: 6px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.mn-entry:hover .mn-del { color: var(--warm); border-color: var(--line); }
+.mn-del:hover { color: #8E3320 !important; border-color: #8E3320 !important; }
+
+@media (hover: none) { .mn-del { color: var(--warm); border-color: var(--line); } }
+
 /* ---- taking an order by hand ------------------------------------------- */
 
 .no-form { border-color: var(--brass); }
@@ -450,3 +484,6 @@ a.ov-stat:hover { border-color: var(--brass); }
 a.tile { color: inherit; display: block; }
 a.tile:hover { border-color: var(--brass-line); }
 a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+.ov-stat strong.loss { color: #8E3320; }
+

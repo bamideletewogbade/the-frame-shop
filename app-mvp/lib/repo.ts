@@ -385,6 +385,79 @@ export async function recordPayment(input: {
   return findOrder(input.orderId);
 }
 
+export async function recordExpense(input: {
+  description: string;
+  category: string;
+  amountMinor: number;
+  spentAt?: string;
+  supplier?: string;
+}): Promise<{ id: number }> {
+  const sql = db();
+  const when = input.spentAt || new Date().toISOString().slice(0, 10);
+
+  const rows = await sql`
+    insert into expenses (description, category, amount_minor, spent_at, supplier)
+    values (${input.description}, ${input.category}, ${input.amountMinor}::bigint,
+            ${when}::date, ${input.supplier ?? ''})
+    returning id
+  ` as Row[];
+
+  return { id: num(rows[0]?.id) };
+}
+
+export async function deleteExpense(id: number): Promise<boolean> {
+  const sql = db();
+  const rows = await sql`delete from expenses where id = ${id} returning id` as Row[];
+  return rows.length > 0;
+}
+
+/**
+ * Removes a payment and puts the order back where it was.
+ *
+ * WHY DELETE EXISTS AT ALL. A payment typed as 5,000,000 instead of 50,000 is
+ * one keystroke away and would wreck the month's takings, the order's balance
+ * and the chase list at once. Without a way back the only remedy is somebody
+ * editing the database by hand, which is not a remedy. Correcting a mistake has
+ * to be as easy as making one.
+ *
+ * Same transaction shape as recording one, for the same reason: the row and the
+ * order's cached total have to move together or the two disagree forever.
+ */
+export async function deletePayment(id: number): Promise<Order | null> {
+  const sql = db();
+
+  const found = await sql`select order_id from payments where id = ${id}` as Row[];
+  if (!found.length) return null;
+  const orderId = str(found[0].order_id);
+
+  await sql.transaction([
+    sql`delete from payments where id = ${id}`,
+    sql`
+      with paid as (
+        select coalesce(sum(amount_minor), 0) as total
+        from payments where order_id = ${orderId}
+      ),
+      owing as (
+        select coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total
+        from orders o
+        left join order_items i on i.order_id = o.id
+        where o.id = ${orderId}
+        group by o.id
+      )
+      update orders set
+        paid_minor = greatest(0, (select total from paid)),
+        payment = case
+          when (select total from paid) <= 0 then 'unpaid'
+          when (select total from paid) >= (select total from owing) then 'paid'
+          else 'part_paid'
+        end
+      where id = ${orderId}
+    `,
+  ]);
+
+  return findOrder(orderId);
+}
+
 export async function setStock(productSlug: string, qty: number): Promise<void> {
   const sql = db();
   await sql`
