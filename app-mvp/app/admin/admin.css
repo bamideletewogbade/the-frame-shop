@@ -145,6 +145,43 @@ a.ov-stat:hover { border-color: var(--brass); }
   .ov-row svg { display: none; }
 }
 
+/* ---- money -------------------------------------------------------------- */
+
+.mn-range { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+
+/* The aging buckets. Four equal cells rather than a chart: she is reading one
+   number per row and deciding whether to make a call, and a bar chart would add
+   decoration without adding a decision. */
+.mn-aged {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  background: var(--line);
+}
+
+.mn-aged > div {
+  background: var(--paper);
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.mn-aged span { font-size: .75rem; color: var(--warm); }
+.mn-aged strong { font-family: var(--display); font-size: 1.25rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.mn-aged .bad strong { color: #8E3320; }
+
+.mn-ok {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 18px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #34613A 12%, var(--paper));
+  border: 1px solid color-mix(in srgb, #34613A 35%, var(--line));
+  font-size: .875rem;
+}
+
+.mn-ok svg { color: #34613A; flex: none; }
+
 /* ---- taking an order by hand ------------------------------------------- */
 
 .no-form { border-color: var(--brass); }

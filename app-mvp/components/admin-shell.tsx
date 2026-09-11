@@ -37,7 +37,7 @@ export const MODULES = [
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: false },
   ]},
   { group: 'Money', items: [
-    { href: '/admin/money', label: 'Payments', icon: Wallet, built: false },
+    { href: '/admin/money', label: 'Money', icon: Wallet, built: true },
   ]},
   { group: 'Shop', items: [
     { href: '/admin/products', label: 'Products & stock', icon: Boxes, built: true },

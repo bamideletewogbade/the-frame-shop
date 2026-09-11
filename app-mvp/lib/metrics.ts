@@ -273,6 +273,154 @@ export async function enquiryConversion(period: Period) {
   };
 }
 
+export type AgedDebt = {
+  orderId: string;
+  reference: string;
+  customerName: string;
+  phone: string;
+  dueMinor: number;
+  totalMinor: number;
+  dueDate: string;
+  /** Days past the promised date. Negative means it is not due yet. */
+  daysOverdue: number;
+};
+
+/**
+ * Who owes what, and for how long.
+ *
+ * AGED, BECAUSE A TOTAL IS NOT A TASK. "Ninety four thousand owed" tells her
+ * nothing she can act on. The same amount split as "one order not due yet" and
+ * "one order forty days late" is two completely different mornings, and only
+ * the second one is a phone call. Ordered by how late, so the top of the list
+ * is always the next call to make.
+ */
+export async function agedDebt(): Promise<AgedDebt[]> {
+  const sql = db();
+  const rows = await sql`
+    select o.id, o.reference, o.customer_name, o.phone,
+           to_char(o.due_date, 'YYYY-MM-DD') as due_date,
+           (current_date - o.due_date)       as days_overdue,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor - o.paid_minor as due_minor
+    from orders o
+    left join order_items i on i.order_id = o.id
+    where o.status <> 'cancelled'
+    group by o.id
+    having coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor - o.paid_minor > 0
+    order by o.due_date
+  ` as Row[];
+
+  return rows.map((row) => ({
+    orderId: str(row.id),
+    reference: str(row.reference),
+    customerName: str(row.customer_name),
+    phone: str(row.phone),
+    dueMinor: num(row.due_minor),
+    totalMinor: num(row.total_minor),
+    dueDate: str(row.due_date),
+    daysOverdue: num(row.days_overdue),
+  }));
+}
+
+/** Money in, most recent first, for a period. */
+export async function recentPayments(period: Period, limit = 25) {
+  const sql = db();
+  const rows = await sql`
+    select p.id, p.amount_minor, p.method, p.note,
+           to_char(p.received_at, 'YYYY-MM-DD') as received_at,
+           o.reference, o.customer_name
+    from payments p
+    join orders o on o.id = p.order_id
+    where p.received_at >= ${period.from}::date
+      and p.received_at < (${period.to}::date + 1)
+    order by p.received_at desc, p.id desc
+    limit ${limit}
+  ` as Row[];
+
+  return rows.map((row) => ({
+    id: num(row.id),
+    amountMinor: num(row.amount_minor),
+    method: str(row.method),
+    note: str(row.note),
+    receivedAt: str(row.received_at),
+    reference: str(row.reference),
+    customerName: str(row.customer_name),
+  }));
+}
+
+/** How the money came in. Tells her whether Paystack is worth the fees. */
+export async function methodMix(period: Period) {
+  const sql = db();
+  const rows = await sql`
+    select method, count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
+    from payments
+    where received_at >= ${period.from}::date
+      and received_at < (${period.to}::date + 1)
+    group by method
+    order by total_minor desc
+  ` as Row[];
+
+  return rows.map((row) => ({
+    method: str(row.method),
+    count: num(row.count),
+    totalMinor: num(row.total_minor),
+  }));
+}
+
+/** Orders that still owe something, for the "record a payment" picker. */
+export async function unpaidOrders() {
+  const debts = await agedDebt();
+  return debts.map((debt) => ({
+    id: debt.orderId,
+    reference: debt.reference,
+    customerName: debt.customerName,
+    dueMinor: debt.dueMinor,
+    totalMinor: debt.totalMinor,
+  }));
+}
+
+export type Money = Awaited<ReturnType<typeof moneyScreen>>;
+
+export async function moneyScreen(period: Period) {
+  const [received, sold, debts, payments, methods] = await Promise.all([
+    paymentsBetween(period),
+    salesBetween(period),
+    agedDebt(),
+    recentPayments(period),
+    methodMix(period),
+  ]);
+
+  // Bucketed here rather than in SQL: the boundaries are a business judgement
+  // and belong somewhere a person can read and argue with them, not buried in a
+  // CASE expression. Thirty days is the point where a Lagos shop stops
+  // expecting a transfer and starts making a phone call.
+  const buckets = {
+    notYetDue: debts.filter((debt) => debt.daysOverdue <= 0),
+    upToAWeek: debts.filter((debt) => debt.daysOverdue > 0 && debt.daysOverdue <= 7),
+    upToAMonth: debts.filter((debt) => debt.daysOverdue > 7 && debt.daysOverdue <= 30),
+    overAMonth: debts.filter((debt) => debt.daysOverdue > 30),
+  };
+
+  const sum = (list: AgedDebt[]) => list.reduce((total, debt) => total + debt.dueMinor, 0);
+
+  return {
+    period,
+    received,
+    sold,
+    debts,
+    payments,
+    methods,
+    owed: {
+      totalMinor: sum(debts),
+      orders: debts.length,
+      notYetDueMinor: sum(buckets.notYetDue),
+      upToAWeekMinor: sum(buckets.upToAWeek),
+      upToAMonthMinor: sum(buckets.upToAMonth),
+      overAMonthMinor: sum(buckets.overAMonth),
+    },
+  };
+}
+
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
 /**

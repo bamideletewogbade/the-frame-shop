@@ -320,6 +320,71 @@ export async function captureLead(lead: {
   return toEnquiry(rows[0]);
 }
 
+/**
+ * Records money arriving against an order.
+ *
+ * TWO WRITES, ONE TRANSACTION. The payment goes into `payments`, which is the
+ * history and the only thing that knows WHEN money arrived, and the order's
+ * cached `paid_minor` and `payment` status are recomputed from that history.
+ * If only the first landed, the order would show a balance it no longer owes;
+ * if only the second, the month's takings would be wrong forever. Neon's HTTP
+ * driver has no interactive transactions, but `sql.transaction` submits a batch
+ * as one non-interactive transaction, which is exactly what this needs.
+ *
+ * THE STATUS IS DERIVED, NEVER TYPED IN. Before this existed, the Orders screen
+ * set `payment` from a dropdown and `paid_minor` to the whole total or zero,
+ * so a part payment could be described but not recorded, and the status could
+ * disagree with the arithmetic. Now the money decides the status.
+ *
+ * A negative amount is a refund. It is recorded rather than deducted from a
+ * total, so the month it happened in still adds up.
+ */
+export async function recordPayment(input: {
+  orderId: string;
+  amountMinor: number;
+  method: 'transfer' | 'cash' | 'card' | 'pos' | 'other';
+  receivedAt?: string;
+  note?: string;
+}): Promise<Order | null> {
+  const sql = db();
+
+  const exists = await sql`select id from orders where id = ${input.orderId}` as Row[];
+  if (!exists.length) return null;
+
+  const when = input.receivedAt || new Date().toISOString().slice(0, 10);
+
+  await sql.transaction([
+    sql`
+      insert into payments (order_id, amount_minor, method, received_at, note)
+      values (${input.orderId}, ${input.amountMinor}::bigint, ${input.method},
+              ${when}::timestamptz, ${input.note ?? ''})
+    `,
+    sql`
+      with paid as (
+        select coalesce(sum(amount_minor), 0) as total
+        from payments where order_id = ${input.orderId}
+      ),
+      owing as (
+        select coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total
+        from orders o
+        left join order_items i on i.order_id = o.id
+        where o.id = ${input.orderId}
+        group by o.id
+      )
+      update orders set
+        paid_minor = greatest(0, (select total from paid)),
+        payment = case
+          when (select total from paid) <= 0 then 'unpaid'
+          when (select total from paid) >= (select total from owing) then 'paid'
+          else 'part_paid'
+        end
+      where id = ${input.orderId}
+    `,
+  ]);
+
+  return findOrder(input.orderId);
+}
+
 export async function setStock(productSlug: string, qty: number): Promise<void> {
   const sql = db();
   await sql`
