@@ -6,23 +6,41 @@ import {
   Settings, Sparkles, Truck, Users, Wallet, X,
 } from '@/lib/icons';
 
+/**
+ * Grouped by where a sale is in its life, not by how often we imagine she opens
+ * a screen.
+ *
+ * The old grouping was "Every day / The work / The business / Set up", and it
+ * broke on both counts. Deliveries are every bit as daily as Orders, so that
+ * line described our build order rather than her day. And "The business" held
+ * products, customers, projects and money, which have nothing in common except
+ * that there was nowhere else to put them. A junk drawer gets worse every time
+ * something is added, which is the opposite of what a growing business needs.
+ *
+ * This grouping follows the money: somebody asks, they order, we make it, we
+ * deliver it, we get paid. New modules have an obvious home before they are
+ * built, which is why Quotes and Expenses already have their slot. Returns will
+ * sit under Sales, suppliers under Workshop, staff and roles under Shop.
+ */
 export const MODULES = [
-  { group: 'Every day', items: [
-    { href: '/admin', label: 'Today', icon: LayoutGrid, built: true },
-    { href: '/admin/enquiries', label: 'Enquiries', icon: MessageSquare, built: true },
-    { href: '/admin/orders', label: 'Orders', icon: Package, built: true },
+  { group: '', items: [
+    { href: '/admin', label: 'Overview', icon: LayoutGrid, built: true },
   ]},
-  { group: 'The work', items: [
+  { group: 'Sales', items: [
+    { href: '/admin/enquiries', label: 'Enquiries', icon: MessageSquare, built: true },
+    { href: '/admin/projects', label: 'Quotes & projects', icon: BarChart3, built: false },
+    { href: '/admin/orders', label: 'Orders', icon: Package, built: true },
+    { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
+  ]},
+  { group: 'Workshop', items: [
     { href: '/admin/production', label: 'Production', icon: Hammer, built: false },
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: false },
   ]},
-  { group: 'The business', items: [
-    { href: '/admin/products', label: 'Products & stock', icon: Boxes, built: true },
-    { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
-    { href: '/admin/projects', label: 'Projects & quotes', icon: BarChart3, built: false },
-    { href: '/admin/money', label: 'Money', icon: Wallet, built: false },
+  { group: 'Money', items: [
+    { href: '/admin/money', label: 'Payments', icon: Wallet, built: false },
   ]},
-  { group: 'Set up', items: [
+  { group: 'Shop', items: [
+    { href: '/admin/products', label: 'Products & stock', icon: Boxes, built: true },
     { href: '/admin/assistant', label: 'Assistant', icon: Sparkles, built: true },
     { href: '/admin/settings', label: 'Settings', icon: Settings, built: false },
   ]},
@@ -51,7 +69,7 @@ export function AdminShell({ current, title, lead, children }: {
         <nav>
           {MODULES.map((group) => (
             <div className="ad-group" key={group.group}>
-              <h4>{group.group}</h4>
+              {group.group ? <h4>{group.group}</h4> : null}
               {group.items.map(({ href, label, icon: Icon, built }) => (
                 <a key={href} href={href} className={href === current ? 'active' : ''} onClick={() => setOpen(false)}>
                   <Icon size={16} /> {label}

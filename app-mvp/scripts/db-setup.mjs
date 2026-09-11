@@ -170,6 +170,17 @@ async function seed() {
         values (${orderId}, ${slug}, ${name}, ${size}, ${finish}, ${qty}, ${unit})
       `;
     }
+
+    // A payment row for whatever was already paid, dated to the day the order
+    // was placed. Without this the money exists as a balance on the order and
+    // appears in no month at all, which is the exact hole the payments table
+    // was added to close.
+    if (order.paid > 0) {
+      await sql`
+        insert into payments (order_id, amount_minor, method, received_at, note)
+        values (${orderId}, ${order.paid}, 'transfer', ${order.made}::timestamptz, 'Recorded with the order')
+      `;
+    }
   }
 
   await stockEverything();

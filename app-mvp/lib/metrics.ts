@@ -1,0 +1,322 @@
+/**
+ * What the business is actually doing, in numbers.
+ *
+ * SERVER ONLY, and read only. Nothing here writes.
+ *
+ * THIS FILE IS THE ONLY PLACE A FIGURE ON THE OVERVIEW SCREEN COMES FROM, and
+ * that is deliberate. The AI note on that screen is written by a model, which
+ * means a model could write "you took four hundred thousand this month" and be
+ * wrong. It cannot reach a tile, because a tile reads what is computed here and
+ * the model is handed the same numbers as input. Language from the model,
+ * arithmetic from Postgres. The same rule the wall preview follows, where the
+ * model returns coordinates and the compositor draws the real piece.
+ *
+ * EVERY AMOUNT IS KOBO. Integers, never floats. Postgres returns bigint sums as
+ * strings over the wire, so every one of them goes through `num` rather than
+ * being trusted, which is how "8500000" quietly became a string concatenation
+ * the first time this was written by hand.
+ */
+
+import { db } from '@/lib/db';
+
+type Row = Record<string, unknown>;
+
+const num = (value: unknown) => (typeof value === 'number' ? value : Number(value ?? 0) || 0);
+const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
+
+/** A closed period, as YYYY-MM-DD. Both ends inclusive of the days named. */
+export type Period = { from: string; to: string };
+
+/** The month a date falls in, and the one before it, for comparison. */
+export function monthAround(today = new Date()): { current: Period; previous: Period; label: string } {
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+  const first = (y: number, m: number) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  const last = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
+
+  return {
+    current: { from: first(year, month), to: last(year, month) },
+    previous: { from: first(year, month - 1), to: last(year, month - 1) },
+    label: new Date(Date.UTC(year, month, 1)).toLocaleString('en-NG', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
+export type Sales = {
+  orders: number;
+  itemsMinor: number;
+  deliveryMinor: number;
+  totalMinor: number;
+  /** Total divided by orders, or zero when there were none. */
+  averageMinor: number;
+};
+
+/**
+ * What was SOLD in a period, counted by when the order was placed.
+ *
+ * Not the same question as what was PAID, which is `paymentsBetween`. A shop
+ * that sells on part payment has two different months in mind when it asks "how
+ * did we do", and conflating them is how a good sales month looks like a cash
+ * crisis. Cancelled orders are excluded: they were never a sale.
+ */
+export async function salesBetween(period: Period): Promise<Sales> {
+  const sql = db();
+  const rows = await sql`
+    with sold as (
+      select o.id, o.delivery_minor,
+             coalesce(sum(i.unit_minor * i.qty), 0) as items_minor
+      from orders o
+      left join order_items i on i.order_id = o.id
+      where o.status <> 'cancelled'
+        and o.created_at >= ${period.from}::date
+        and o.created_at < (${period.to}::date + 1)
+      group by o.id
+    )
+    select count(*)                                  as orders,
+           coalesce(sum(items_minor), 0)             as items_minor,
+           coalesce(sum(delivery_minor), 0)          as delivery_minor,
+           coalesce(sum(items_minor + delivery_minor), 0) as total_minor
+    from sold
+  ` as Row[];
+
+  const orders = num(rows[0]?.orders);
+  const totalMinor = num(rows[0]?.total_minor);
+
+  return {
+    orders,
+    itemsMinor: num(rows[0]?.items_minor),
+    deliveryMinor: num(rows[0]?.delivery_minor),
+    totalMinor,
+    averageMinor: orders ? Math.round(totalMinor / orders) : 0,
+  };
+}
+
+/** What actually landed in a period, by when the money arrived. */
+export async function paymentsBetween(period: Period): Promise<{ count: number; totalMinor: number }> {
+  const sql = db();
+  const rows = await sql`
+    select count(*) as count, coalesce(sum(amount_minor), 0) as total_minor
+    from payments
+    where received_at >= ${period.from}::date
+      and received_at < (${period.to}::date + 1)
+  ` as Row[];
+  return { count: num(rows[0]?.count), totalMinor: num(rows[0]?.total_minor) };
+}
+
+export type Owed = {
+  totalMinor: number;
+  orders: number;
+  /** Age of the oldest unpaid order in days, which is the number that matters. */
+  oldestDays: number;
+};
+
+/**
+ * Money owed to the shop.
+ *
+ * Aged, because a total on its own is not actionable. Ninety thousand owed
+ * across orders placed this week is normal trading; the same ninety thousand
+ * where the oldest is sixty days old is a collection problem, and the screen
+ * should be able to tell the difference.
+ */
+export async function owed(): Promise<Owed> {
+  const sql = db();
+  const rows = await sql`
+    with balance as (
+      select o.id, o.created_at,
+             coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor - o.paid_minor as due_minor
+      from orders o
+      left join order_items i on i.order_id = o.id
+      where o.status <> 'cancelled'
+      group by o.id
+    )
+    select coalesce(sum(due_minor), 0) as total_minor,
+           count(*)                    as orders,
+           coalesce(max(extract(day from now() - created_at)), 0) as oldest_days
+    from balance
+    where due_minor > 0
+  ` as Row[];
+
+  return {
+    totalMinor: num(rows[0]?.total_minor),
+    orders: num(rows[0]?.orders),
+    oldestDays: Math.round(num(rows[0]?.oldest_days)),
+  };
+}
+
+export type Promise_ = { reference: string; customerName: string; dueDate: string; daysLate: number; totalMinor: number };
+
+/**
+ * Orders past their promised date, and orders due within `withinDays`.
+ *
+ * One query for both, because they are the same question asked at two points on
+ * a calendar, and the screen shows them together as "promises you have made".
+ */
+export async function promises(withinDays = 3): Promise<{ late: Promise_[]; soon: Promise_[] }> {
+  const sql = db();
+  const rows = await sql`
+    select o.reference, o.customer_name,
+           to_char(o.due_date, 'YYYY-MM-DD') as due_date,
+           (current_date - o.due_date)       as days_late,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor
+    from orders o
+    left join order_items i on i.order_id = o.id
+    where o.status not in ('delivered', 'cancelled')
+      and o.due_date <= current_date + ${withinDays}::int
+    group by o.id
+    order by o.due_date
+  ` as Row[];
+
+  const all = rows.map((row) => ({
+    reference: str(row.reference),
+    customerName: str(row.customer_name),
+    dueDate: str(row.due_date),
+    daysLate: num(row.days_late),
+    totalMinor: num(row.total_minor),
+  }));
+
+  return {
+    late: all.filter((entry) => entry.daysLate > 0),
+    soon: all.filter((entry) => entry.daysLate <= 0),
+  };
+}
+
+/** Customers who have written in and not been answered, oldest first. */
+export async function waiting(): Promise<Array<{ id: string; name: string; channel: string; message: string; hours: number }>> {
+  const sql = db();
+  const rows = await sql`
+    select id, name, channel, message,
+           extract(epoch from (now() - created_at)) / 3600 as hours
+    from enquiries
+    where stage = 'new'
+    order by created_at
+  ` as Row[];
+
+  return rows.map((row) => ({
+    id: str(row.id),
+    name: str(row.name),
+    channel: str(row.channel),
+    message: str(row.message),
+    hours: Math.round(num(row.hours)),
+  }));
+}
+
+/** What sold, best first. The answer to "what should I make more of". */
+export async function topProducts(period: Period, limit = 5) {
+  const sql = db();
+  const rows = await sql`
+    select i.product_slug, i.name,
+           sum(i.qty)                    as qty,
+           sum(i.unit_minor * i.qty)     as revenue_minor
+    from order_items i
+    join orders o on o.id = i.order_id
+    where o.status <> 'cancelled'
+      and o.created_at >= ${period.from}::date
+      and o.created_at < (${period.to}::date + 1)
+    group by i.product_slug, i.name
+    order by revenue_minor desc
+    limit ${limit}
+  ` as Row[];
+
+  return rows.map((row) => ({
+    slug: str(row.product_slug),
+    name: str(row.name),
+    qty: num(row.qty),
+    revenueMinor: num(row.revenue_minor),
+  }));
+}
+
+/**
+ * Which front door actually produces orders.
+ *
+ * She runs three Instagram accounts, a WhatsApp line and now a website, and has
+ * no way of knowing which of them is worth her time. This is the number that
+ * answers it, and it is the reason `channel` travels with every enquiry and
+ * every order.
+ */
+export async function channelMix(period: Period) {
+  const sql = db();
+  const rows = await sql`
+    select o.channel,
+           count(*)                                                   as orders,
+           coalesce(sum(i.unit_minor * i.qty), 0) + sum(o.delivery_minor) as revenue_minor
+    from orders o
+    left join order_items i on i.order_id = o.id
+    where o.status <> 'cancelled'
+      and o.created_at >= ${period.from}::date
+      and o.created_at < (${period.to}::date + 1)
+    group by o.channel
+    order by revenue_minor desc
+  ` as Row[];
+
+  return rows.map((row) => ({
+    channel: str(row.channel),
+    orders: num(row.orders),
+    revenueMinor: num(row.revenue_minor),
+  }));
+}
+
+/** How many people who wrote in ended up ordering. */
+export async function enquiryConversion(period: Period) {
+  const sql = db();
+  const rows = await sql`
+    select count(*) filter (where true)             as enquiries,
+           count(*) filter (where stage = 'ordered') as ordered,
+           count(*) filter (where stage = 'lost')    as lost
+    from enquiries
+    where created_at >= ${period.from}::date
+      and created_at < (${period.to}::date + 1)
+  ` as Row[];
+
+  return {
+    enquiries: num(rows[0]?.enquiries),
+    ordered: num(rows[0]?.ordered),
+    lost: num(rows[0]?.lost),
+  };
+}
+
+export type Overview = Awaited<ReturnType<typeof overview>>;
+
+/**
+ * Everything the overview screen needs, in one pass.
+ *
+ * Issued together rather than awaited one at a time: over the HTTP driver each
+ * query is its own round trip to Neon, and nine of them in sequence is nine
+ * times the latency for no reason.
+ */
+export async function overview(today = new Date()) {
+  const { current, previous, label } = monthAround(today);
+
+  const [
+    salesNow, salesBefore, paidNow, paidBefore,
+    owing, due, unanswered, top, channels, conversion,
+  ] = await Promise.all([
+    salesBetween(current),
+    salesBetween(previous),
+    paymentsBetween(current),
+    paymentsBetween(previous),
+    owed(),
+    promises(),
+    waiting(),
+    topProducts(current),
+    channelMix(current),
+    enquiryConversion(current),
+  ]);
+
+  return {
+    month: { label, ...current },
+    sales: { current: salesNow, previous: salesBefore },
+    received: { current: paidNow, previous: paidBefore },
+    owed: owing,
+    late: due.late,
+    dueSoon: due.soon,
+    waiting: unanswered,
+    topProducts: top,
+    channels,
+    conversion,
+    /**
+     * Honest about what is not here. Profit needs a cost price per piece, which
+     * the catalogue does not carry, so the screen shows what was sold and never
+     * implies what was earned.
+     */
+    missing: ['cost price, so no margin or profit'],
+  };
+}

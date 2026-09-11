@@ -57,6 +57,94 @@
 .ad-panel > div > .row:hover, .ad-panel > .row:hover { background: color-mix(in srgb, var(--sunk) 45%, transparent); }
 .ad-panel { animation: rise .4s var(--ease) both; }
 
+/* ---- the overview ------------------------------------------------------ */
+
+/* Money first, and one figure larger than everything around it. The old
+   dashboard gave four counts the same visual weight, which meant none of them
+   was the answer to "how are we doing". */
+.ov-money {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 2fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.ov-big, .ov-stat {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: 18px 20px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ov-big { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ov-big strong { font-family: var(--display); font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 400; line-height: 1; }
+.ov-big .ov-label, .ov-big small { color: color-mix(in srgb, var(--paper) 72%, transparent); }
+
+.ov-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.ov-stat strong { font-family: var(--display); font-size: 1.5rem; font-weight: 400; line-height: 1.1; }
+
+a.ov-stat:hover { border-color: var(--brass); }
+.ov-stat.warn { border-color: color-mix(in srgb, #8E3320 50%, var(--line)); }
+.ov-stat.warn strong { color: #8E3320; }
+
+.ov-label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: .6875rem; letter-spacing: .1em; text-transform: uppercase; color: var(--warm);
+}
+
+.ov-big small, .ov-stat small { font-size: .8125rem; color: var(--warm); }
+.ov-big b.up { color: #7FBF8A; }
+.ov-big b.down { color: #E39A8A; }
+
+/* The model's paragraph. Visually distinct from the figures around it, because
+   it is the one thing on the page that was not computed. */
+.ov-note {
+  display: flex; gap: 10px; align-items: flex-start;
+  margin: 0 0 22px;
+  padding: 14px 16px;
+  border-left: 2px solid var(--brass);
+  background: color-mix(in srgb, var(--brass) 7%, var(--paper));
+  border-radius: 0 10px 10px 0;
+  font-size: .9375rem;
+  line-height: 1.55;
+  max-width: 82ch;
+}
+
+.ov-note svg { color: var(--brass); flex: none; margin-top: 3px; }
+
+.ov-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; text-decoration: none; color: inherit; }
+.ov-row:hover { background: var(--sunk); }
+.ov-row svg { color: var(--warm); }
+.ov-row.late strong { color: #8E3320; }
+
+.ov-tag {
+  font-size: .625rem; letter-spacing: .09em; text-transform: uppercase;
+  padding: 4px 8px; border-radius: 999px; white-space: nowrap;
+  background: color-mix(in srgb, #8E3320 14%, transparent); color: #8E3320;
+}
+
+.ov-tag.soft { background: var(--sunk); color: var(--warm); }
+
+.ov-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.ov-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+.ov-line .money { min-width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.ov-caveat { color: var(--warm); font-size: .8125rem; max-width: 64ch; margin-top: 18px; }
+
+@media (max-width: 720px) {
+  .ov-money { grid-template-columns: 1fr; }
+  .ov-side { grid-template-columns: 1fr 1fr; }
+  /* The arrow is decoration on a phone; the whole row is the tap target. */
+  .ov-row { grid-template-columns: auto minmax(0, 1fr); }
+  .ov-row .money { grid-column: 2; }
+  .ov-row svg { display: none; }
+}
+
 /* ---- taking an order by hand ------------------------------------------- */
 
 .no-form { border-color: var(--brass); }

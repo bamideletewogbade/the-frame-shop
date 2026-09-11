@@ -108,6 +108,33 @@ create unique index if not exists enquiries_phone_key_idx
 
 create index if not exists enquiries_stage_idx on enquiries (stage);
 
+-- Money actually arriving, with a date on it.
+--
+-- WHY THIS EXISTS. `orders.paid_minor` is a running total and nothing else. It
+-- answers "what is still owed on this order" and cannot answer "what did the
+-- shop take in September", because there is no date anywhere on the money. The
+-- owner's first question every month is the one the schema could not answer.
+--
+-- `orders.paid_minor` stays as the fast read for an order's balance. This table
+-- is the history behind it, and the two are kept in step when a payment is
+-- recorded.
+--
+-- Negative amounts are allowed on purpose: a refund is a payment in the other
+-- direction, and recording it here rather than by editing a total means the
+-- month it happened in still adds up.
+create table if not exists payments (
+  id           bigint generated always as identity primary key,
+  order_id     text not null references orders(id) on delete cascade,
+  amount_minor bigint not null check (amount_minor <> 0),
+  method       text not null default 'transfer'
+               check (method in ('transfer', 'cash', 'card', 'pos', 'other')),
+  received_at  timestamptz not null default now(),
+  note         text not null default ''
+);
+
+create index if not exists payments_order_idx on payments (order_id);
+create index if not exists payments_received_idx on payments (received_at);
+
 create table if not exists stock (
   product_slug text primary key,
   qty          integer not null default 0 check (qty >= 0),
