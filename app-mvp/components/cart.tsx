@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
 import { money, productBySlug } from '@/data/catalogue';
 import { Artwork } from '@/components/artwork';
@@ -27,21 +27,87 @@ export const useCart = () => {
   return cart;
 };
 
+const LOCAL = 'tfs-cart';
+
+const readLocal = (): Line[] => {
+  try { return JSON.parse(localStorage.getItem(LOCAL) || '[]'); } catch { return []; }
+};
+
+/**
+ * TWO CARTS, ONE AT A TIME.
+ *
+ * Signed out, the cart is in localStorage, because making somebody create an
+ * account before they can put something in a basket is the fastest way to lose
+ * the sale. Signed in, the server is the only source of truth, so the same cart
+ * is there on their laptop, and so the WhatsApp agent can see what they already
+ * chose instead of making them say it twice.
+ *
+ * THE TRANSITION IS THE WHOLE PROBLEM. On sign in the browser's cart is sent up
+ * once, merged, and the browser's copy is thrown away. From that moment the
+ * server's answer is the truth and local state is only a cache of it. Without
+ * the throwing away, the next sign in would merge the same lines again and
+ * quantities would creep up every time somebody logged in.
+ *
+ * Writes are optimistic: the screen moves immediately and reconciles with what
+ * the server returns. On a Lagos connection, waiting for a round trip before a
+ * quantity changes feels like a broken button.
+ */
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { customer, ready } = useAccount();
   const [lines, setLines] = useState<Line[]>([]);
   const [open, setOpen] = useState(false);
+  const merged = useRef<string | null>(null);
 
-  // Restore after mount so the server and client render the same first pass.
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('tfs-cart');
-      if (saved) setLines(JSON.parse(saved));
-    } catch {}
-  }, []);
+  // Restore after mount, not during render, so the server and the client agree
+  // on the first pass and React does not report a hydration mismatch.
+  useEffect(() => { setLines(readLocal()); }, []);
 
   useEffect(() => {
-    try { localStorage.setItem('tfs-cart', JSON.stringify(lines)); } catch {}
-  }, [lines]);
+    if (!ready) return;
+
+    // Signed out: local is the cart. This also runs on sign OUT, which
+    // deliberately leaves them with an empty basket rather than somebody else's.
+    if (!customer) {
+      merged.current = null;
+      return;
+    }
+
+    if (merged.current === customer.id) return;
+    merged.current = customer.id;
+
+    const local = readLocal();
+    fetch('/api/cart', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'merge', lines: local }),
+    })
+      .then((response) => response.json() as Promise<{ lines: Array<{ slug: string; qty: number }> }>)
+      .then((data) => {
+        setLines((data.lines ?? []).map((line) => ({ slug: line.slug, qty: line.qty })));
+        // Handed over. Keeping it would merge the same lines again next time.
+        try { localStorage.removeItem(LOCAL); } catch {}
+      })
+      .catch(() => { merged.current = null; });
+  }, [customer, ready]);
+
+  // Only mirrors to localStorage while signed out. Writing it for a signed in
+  // customer would recreate the stale second copy this change exists to remove.
+  useEffect(() => {
+    if (customer) return;
+    try { localStorage.setItem(LOCAL, JSON.stringify(lines)); } catch {}
+  }, [lines, customer]);
+
+  const push = useCallback((action: string, payload: Record<string, unknown>) => {
+    if (!customer) return;
+    fetch('/api/cart', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, ...payload }),
+    })
+      .then((response) => response.json() as Promise<{ lines?: Array<{ slug: string; qty: number }> }>)
+      .then((data) => { if (data.lines) setLines(data.lines.map((l) => ({ slug: l.slug, qty: l.qty }))); })
+      .catch(() => {});
+  }, [customer]);
 
   const api = useMemo<CartApi>(() => ({
     lines,
@@ -53,17 +119,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           ? current.map((line) => line.slug === slug ? { ...line, qty: line.qty + 1 } : line)
           : [...current, { slug, qty: 1 }];
       });
+      push('add', { slug, qty: 1 });
       setOpen(true);
     },
-    clear() { setLines([]); },
+    clear() { setLines([]); push('clear', {}); },
     setQty(slug, qty) {
       setLines((current) => qty <= 0
         ? current.filter((line) => line.slug !== slug)
         : current.map((line) => line.slug === slug ? { ...line, qty } : line));
+      push('set', { slug, qty });
     },
     open,
     setOpen,
-  }), [lines, open]);
+  }), [lines, open, push]);
 
   return (
     <CartContext.Provider value={api}>

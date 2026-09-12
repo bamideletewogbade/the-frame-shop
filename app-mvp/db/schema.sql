@@ -76,6 +76,30 @@ create table if not exists customer_sessions (
 create index if not exists customer_sessions_customer_idx on customer_sessions (customer_id);
 create index if not exists customer_sessions_expiry_idx on customer_sessions (expires_at);
 
+-- THE CART, for signed in customers.
+--
+-- WHY IT LEFT THE BROWSER. localStorage holds a cart in one browser on one
+-- device. Nothing else can see it: not the same person on their laptop, not the
+-- shop, and not the WhatsApp agent, which is the dependency that forced the
+-- issue. An assistant that cannot see what you have already chosen is not the
+-- same shop you were just using, and you have to say everything twice.
+--
+-- Anonymous browsing still uses localStorage, because a cart should not require
+-- an account to exist. The two are merged when somebody signs in.
+--
+-- No `carts` table above this one. A cart IS its lines; a parent row holding
+-- only an id and a timestamp would be a join for nothing, and "when was this
+-- cart last touched", which abandoned cart recovery will want, is max(updated_at).
+create table if not exists cart_items (
+  customer_id  text not null references customers(id) on delete cascade,
+  product_slug text not null,
+  qty          integer not null check (qty > 0 and qty <= 99),
+  updated_at   timestamptz not null default now(),
+  primary key (customer_id, product_slug)
+);
+
+create index if not exists cart_items_updated_idx on cart_items (updated_at);
+
 create table if not exists orders (
   id             text primary key,
   reference      text not null unique,
