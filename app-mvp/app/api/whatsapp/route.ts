@@ -1,5 +1,5 @@
-import { handleMessage } from '@/lib/agent';
-import { parseInbound, sendText, signatureValid, verifyChallenge, whatsappConfigured } from '@/lib/whatsapp';
+﻿import { handleMessage } from '@/lib/agent';
+import { fetchMedia, parseInbound, sendImage, sendText, signatureValid, verifyChallenge, whatsappConfigured } from '@/lib/whatsapp';
 
 /**
  * Meta's webhook.
@@ -43,15 +43,26 @@ export async function POST(request: Request) {
   const work = (async () => {
     for (const message of inbound) {
       try {
+        // Meta does not put the photograph in the webhook, only an id, and the
+        // download needs the access token. Fetched before the agent runs so the
+        // picture is available on the same turn the customer sent it.
+        const image = message.mediaId ? await fetchMedia(message.mediaId) : undefined;
+
         const reply = await handleMessage({
           phone: message.from,
           text: message.text,
           channel: 'whatsapp',
           externalId: message.messageId,
+          image: image ?? undefined,
         });
         // Null means a duplicate delivery or a conversation a person has taken
         // over. Both mean say nothing.
-        if (reply && whatsappConfigured()) await sendText(message.from, reply.text);
+        if (reply && whatsappConfigured()) {
+          await sendText(message.from, reply.text);
+          // The picture follows the words. Meta fetches the link itself, so a
+          // megabyte never passes through this Worker.
+          if (reply.image) await sendImage(message.from, reply.image.url, reply.image.caption);
+        }
       } catch (error) {
         console.error('[whatsapp handle]', error instanceof Error ? error.message : error);
       }

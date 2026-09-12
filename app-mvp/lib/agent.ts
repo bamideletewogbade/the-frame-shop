@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The agent loop: a message in, tool calls, a reply out.
  *
  * SERVER ONLY, and transport-agnostic on purpose. It knows nothing about
@@ -24,7 +24,7 @@ import { complete, parseJson, configured, type Message } from '@/lib/openrouter'
 import { redactPayment } from '@/lib/redact';
 import { TOOL_SCHEMA, runTool, type ToolContext } from '@/lib/agent-tools';
 import {
-  openConversation, recordMessage, recentTurns, type Channel,
+  openConversation, recordMessage, recentTurns, setState, type Channel,
 } from '@/lib/conversations';
 import { db } from '@/lib/db';
 
@@ -42,7 +42,11 @@ const str = (value: unknown, fallback = '') => (typeof value === 'string' ? valu
  * re-quoted again, forever. The state was already being written by quoteCart;
  * it just was not being shown to the thing that needed it.
  */
-function systemPrompt(knownCustomer: string | null, pending: { area?: string; itemsMinor?: number } | null) {
+function systemPrompt(
+  knownCustomer: string | null,
+  pending: { area?: string; itemsMinor?: number } | null,
+  hasPhoto = false,
+) {
   return `You are the shop assistant for The Frame Shop, a wall frame business in Palmgrove, Lagos. You are messaging a customer on WhatsApp.
 
 WHO YOU ARE TALKING TO
@@ -56,6 +60,9 @@ You have ALREADY quoted this customer: their cart, delivered to ${pending.area}.
 If this message is any kind of yes, call place_order NOW. Do not quote again. Do not ask again.
 If they want to change something, use cart_set or quote_cart with the new area.`
   : 'WHERE YOU ARE UP TO\nNothing is waiting on a confirmation.'}
+${hasPhoto
+  ? '\nTHERE IS A PHOTOGRAPH IN THIS CONVERSATION. Call size_from_photo to look at it. You cannot see it yourself and you must not describe it without calling that tool.'
+  : ''}
 
 HOW TO WRITE
 - Short. This is WhatsApp, not email. Two or three lines unless they asked for a list.
@@ -98,7 +105,20 @@ Set "tool" when you need to look something up or do something, and leave "reply"
 Set "reply" when you are ready to answer, and leave "tool" null.`;
 }
 
-export type AgentReply = { text: string; conversationId: string; usedTools: string[] };
+export type AgentReply = {
+  text: string;
+  conversationId: string;
+  usedTools: string[];
+  /**
+   * A picture to send alongside the words, when a tool produced one.
+   *
+   * Carried out to the transport rather than sent from inside a tool, because
+   * "how do you deliver an image" is a WhatsApp question and the tools are
+   * deliberately transport-agnostic. WhatsApp sends a link, the console renders
+   * an img, and neither needs the other to exist.
+   */
+  image?: { url: string; caption: string };
+};
 
 /**
  * One inbound message, all the way through.
@@ -111,6 +131,15 @@ export async function handleMessage(input: {
   text: string;
   channel?: Channel;
   externalId?: string;
+  /**
+   * A photograph, as a data URL.
+   *
+   * Stashed in the conversation rather than passed to the model. An image is
+   * megabytes; a model asked to carry one back as a tool argument would corrupt
+   * it and spend the token budget doing so. The model decides WHEN to look, and
+   * `size_from_photo` reads the picture from state.
+   */
+  image?: string;
 }): Promise<AgentReply | null> {
   const conversation = await openConversation(input.phone, input.channel ?? 'whatsapp');
 
@@ -140,10 +169,19 @@ export async function handleMessage(input: {
   // Redacted before the model, not after. A refusal in the reply does nothing
   // about digits already sent to a third party.
   const history = await recentTurns(conversation.id, 10);
+  // Stored before the model runs, so `size_from_photo` finds it on this turn
+  // rather than the next one. The local copy of the conversation is updated
+  // too: `openConversation` read it before the photograph arrived.
+  if (input.image) {
+    await setState(conversation.id, { photo: input.image });
+    conversation.state = { ...conversation.state, photo: input.image };
+  }
+
   const pending = (conversation.state.pending ?? null) as { area?: string; itemsMinor?: number } | null;
+  const hasPhoto = Boolean(conversation.state.photo);
 
   const messages: Message[] = [
-    { role: 'system', content: systemPrompt(str(person[0]?.name) || null, pending) },
+    { role: 'system', content: systemPrompt(str(person[0]?.name) || null, pending, hasPhoto) },
     ...history.slice(0, -1).map((turn): Message => ({
       role: turn.direction === 'in' ? 'user' : 'assistant',
       content: redactPayment(turn.body).slice(0, 700),
@@ -152,6 +190,8 @@ export async function handleMessage(input: {
   ];
 
   const usedTools: string[] = [];
+  // Set by preview_on_wall, and carried out to whichever transport is sending.
+  let image: AgentReply['image'];
 
   for (let turn = 0; turn < MAX_TOOL_TURNS; turn += 1) {
     let parsed: { tool?: { name?: string; input?: Record<string, unknown> } | null; reply?: string };
@@ -172,6 +212,9 @@ export async function handleMessage(input: {
 
       const outcome = await runTool(context, name, parsed.tool.input ?? {});
 
+      const produced = (outcome.data ?? {}) as { image?: string; caption?: string };
+      if (produced.image) image = { url: produced.image, caption: produced.caption ?? '' };
+
       // Fed back as a user turn rather than an assistant one. The chain's cheap
       // models handle "here is what the shop's records say" more reliably as
       // input than as something they are told they already said.
@@ -180,10 +223,13 @@ export async function handleMessage(input: {
       continue;
     }
 
+    // Escapes rather than literal dashes: this file has been rewritten by shell
+    // scripts more than once and a literal em dash came back as mojibake each
+    // time, which silently stopped the replacement working.
     const text = (parsed.reply || '').replace(/[—–]/g, ', ').trim().slice(0, 900)
       || 'Sorry, could you say that another way?';
     await recordMessage(conversation.id, 'out', text);
-    return { text, conversationId: conversation.id, usedTools };
+    return { text, conversationId: conversation.id, usedTools, image };
   }
 
   // Three tool calls without an answer means it is going in circles. Better to

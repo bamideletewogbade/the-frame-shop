@@ -64,6 +64,7 @@ export default function AdminAgent() {
   const [busy, setBusy] = useState(false);
   const [tools, setTools] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [image, setImage] = useState<{ url: string; caption: string } | null>(null);
   const [failed, setFailed] = useState('');
   const thread = useRef<HTMLDivElement>(null);
   const threadWrap = useRef<HTMLElement>(null);
@@ -110,7 +111,7 @@ export default function AdminAgent() {
   async function send() {
     const text = draft.trim();
     if (!text || busy) return;
-    setBusy(true); setFailed(''); setNote(''); setTools([]);
+    setBusy(true); setFailed(''); setNote(''); setTools([]); setImage(null);
 
     // Shown immediately. A message that sits in the box for four seconds while
     // a model thinks reads as a broken button.
@@ -134,12 +135,16 @@ export default function AdminAgent() {
       const data = await response.json() as {
         error?: string; reply?: string | null; note?: string;
         usedTools?: string[]; turns?: Turn[]; conversationId?: string;
+        image?: { url: string; caption: string } | null;
       };
 
       if (data.error) { setFailed(data.error); return; }
       if (data.note) setNote(data.note);
       if (data.usedTools) setTools(data.usedTools);
       if (data.turns) setTurns(data.turns);
+      // Shown as the customer would see it. A preview that is only a URL in a
+      // log tells you nothing about whether the frame is the right size.
+      setImage(data.image ?? null);
       if (data.conversationId && !openId) setOpenId(data.conversationId);
       loadList();
     } catch {
@@ -181,7 +186,7 @@ export default function AdminAgent() {
               type="button"
               key={entry.id}
               className={entry.id === openId ? 'ag-row on' : 'ag-row'}
-              onClick={() => openConversation(entry.id)}
+              onClick={() => { openConversation(entry.id); setImage(null); }}
             >
               <span className="ag-who">
                 <strong>{entry.customerName ?? prettyPhone(entry.phoneKey)}</strong>
@@ -189,7 +194,7 @@ export default function AdminAgent() {
                 {entry.handledBy === 'human' ? <em className="ag-chan human">You</em> : null}
               </span>
               <small>{entry.lastMessage || 'No messages yet'}</small>
-              <small className="ag-when">{when(entry.lastAt)} Â· {entry.messages} messages</small>
+              <small className="ag-when">{when(entry.lastAt)} &middot; {entry.messages} messages</small>
             </button>
           ))}
         </aside>
@@ -200,7 +205,7 @@ export default function AdminAgent() {
               <strong>{open ? (open.customerName ?? prettyPhone(open.phoneKey)) : 'New test conversation'}</strong>
               <small>
                 {open
-                  ? `${CHANNEL[open.channel] ?? open.channel} Â· ${prettyPhone(open.phoneKey)}`
+                  ? `${CHANNEL[open.channel] ?? open.channel} · ${prettyPhone(open.phoneKey)}`
                   : 'Pick a number to pretend to be'}
               </small>
             </div>
@@ -233,13 +238,19 @@ export default function AdminAgent() {
                 {turn.body}
               </div>
             ))}
+            {image ? (
+              <figure className="ag-preview">
+                <img src={image.url} alt={image.caption} />
+                <figcaption>{image.caption}</figcaption>
+              </figure>
+            ) : null}
             {busy ? <div className="ag-msg us ag-thinking"><span /><span /><span /></div> : null}
           </div>
 
           {/* The line that makes a wrong answer diagnosable. */}
           {tools.length > 0 ? (
             <p className="ag-tools">
-              <Sparkles size={12} /> {tools.join(' â†’ ')}
+              <Sparkles size={12} /> {tools.join(' → ')}
             </p>
           ) : null}
           {note ? <p className="ag-note">{note}</p> : null}

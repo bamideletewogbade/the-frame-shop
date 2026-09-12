@@ -584,3 +584,17 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .ag-thread { height: 44vh; }
   .ag-msg { max-width: 88%; }
 }
+
+/* The preview the customer would receive, shown as a message rather than as a
+   link, because a URL in a log says nothing about whether the frame looks the
+   right size. */
+.ag-preview {
+  align-self: flex-end; max-width: 78%; margin: 0;
+  border-radius: 14px; overflow: hidden;
+  background: var(--ink); color: var(--paper);
+  border-bottom-right-radius: 4px;
+}
+.ag-preview img { display: block; width: 100%; height: auto; }
+.ag-preview figcaption { padding: 9px 13px; font-size: .8125rem; line-height: 1.4; }
+
+@media (max-width: 900px) { .ag-preview { max-width: 88%; } }

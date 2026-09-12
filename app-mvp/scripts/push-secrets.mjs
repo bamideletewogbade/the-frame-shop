@@ -24,9 +24,27 @@ import { fileURLToPath } from 'node:url';
 
 const CONFIG = 'dist/server/wrangler.json';
 
-/** Everything the Worker reads out of process.env at runtime. */
+/**
+ * Everything the Worker reads out of process.env at runtime.
+ *
+ * REQUIRED fails the push when missing. OPTIONAL is skipped silently, because
+ * every one of them has a documented behaviour when absent: no Google button,
+ * no WhatsApp, no wall previews.
+ *
+ * ADDING A VARIABLE MEANS ADDING IT HERE. PUBLIC_BASE_URL was set in
+ * .env.production and not listed, so it was silently not pushed and the
+ * deployed agent went on refusing to send previews with nothing to explain why.
+ * The same shape of mistake as the drop list in db-setup, and worth the same
+ * suspicion: a hand kept list beside a file that already knows the answer.
+ */
 const REQUIRED = ['DATABASE_URL', 'OPENROUTER_API_KEY', 'ADMIN_PASSCODE'];
-const OPTIONAL = ['OPENROUTER_SITE_URL', 'OPENROUTER_SITE_NAME', 'AI_DAILY_BUDGET_USD', 'AI_RENDER_BUDGET_USD'];
+const OPTIONAL = [
+  'OPENROUTER_SITE_URL', 'OPENROUTER_SITE_NAME',
+  'AI_DAILY_BUDGET_USD', 'AI_RENDER_BUDGET_USD',
+  'PUBLIC_BASE_URL',
+  'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN',
+  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
+];
 
 /**
  * A deliberately small parser. It handles KEY=value and quoted values and

@@ -2,6 +2,7 @@
 import { handleMessage } from '@/lib/agent';
 import { listConversations, recentTurns, recordMessage, setHandledBy } from '@/lib/conversations';
 import { signedIn } from '@/lib/session';
+import { readDataUrl } from '@/lib/fit';
 import { sendText, whatsappConfigured } from '@/lib/whatsapp';
 import { db } from '@/lib/db';
 
@@ -79,6 +80,9 @@ export async function POST(request: Request) {
       phone,
       text: message,
       channel: 'console',
+      // Lets the photograph path be exercised without a Meta account: paste a
+      // data URL and it takes the same route an inbound WhatsApp image takes.
+      image: readDataUrl(input.image) ?? undefined,
       // No external id: the console is for trying the same thing repeatedly,
       // and deduping identical test messages would make it useless.
     });
@@ -94,6 +98,7 @@ export async function POST(request: Request) {
       // A wrong answer with the right tool call is a prompt problem; a wrong
       // answer with no tool call is a routing problem.
       usedTools: reply.usedTools,
+      image: reply.image ?? null,
       turns: await recentTurns(reply.conversationId, 20),
     });
   } catch (error) {

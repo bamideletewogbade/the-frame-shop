@@ -37,6 +37,8 @@ import { createOrder, findOrder, captureLead } from '@/lib/repo';
 import { db } from '@/lib/db';
 import { isCustomerNumber } from '@/lib/phone';
 import { describeWidth, fitWall, parseWallWidth } from '@/lib/sizing';
+import { fitPhotograph } from '@/lib/fit';
+import { compositeAvailable } from '@/lib/composite';
 import type { Conversation } from '@/lib/conversations';
 import { setHandledBy, setState } from '@/lib/conversations';
 
@@ -207,6 +209,114 @@ export async function sizeForWall(description: string): Promise<ToolResult> {
     data: fit,
   };
 }
+
+/**
+ * Sizes a wall from the photograph the customer just sent.
+ *
+ * THE PHOTOGRAPH IS NOT AN ARGUMENT. The model never sees a data URL and could
+ * not pass one back if it did: images are megabytes, and a model asked to echo
+ * one would corrupt it and burn the token budget doing so. The picture is put
+ * into the conversation's state when it arrives, and this reads it from there.
+ * The model only decides WHEN to look.
+ */
+export async function sizeFromPhoto(context: ToolContext, note: string): Promise<ToolResult> {
+  const image = str(context.conversation.state.photo);
+
+  if (!image) {
+    return {
+      ok: false,
+      say: 'There is no photograph in this conversation. Ask them to send one of the wall, '
+        + 'standing back far enough to include a door or a sofa so the scale can be judged.',
+    };
+  }
+
+  try {
+    const fit = await fitPhotograph(image, note);
+
+    // Used once and dropped. Keeping it would have the agent answering about
+    // last week's wall when somebody asks a new question, and a photograph of
+    // the inside of somebody's home is not a thing to hold longer than the job
+    // needs.
+    await setState(context.conversation.id, { photo: null });
+
+    return {
+      ok: true,
+      say: `${fit.reply}\n`
+        + (fit.reference ? `Judged against: ${fit.reference}.\n` : '')
+        + (fit.wallEstimate ? `Wall looks about ${fit.wallEstimate}.\n` : '')
+        + (fit.suggestions.length
+          ? fit.suggestions.map((s) => `${s.name}, ${s.sizeLabel}, ${s.finish}, ${s.price}`).join('\n')
+          : ''),
+      data: fit,
+    };
+  } catch (error) {
+    console.error('[sizeFromPhoto]', error instanceof Error ? error.message : error);
+    await setState(context.conversation.id, { photo: null });
+    return {
+      ok: false,
+      say: 'The photograph could not be read. Ask for a wider shot with a door, a sofa or a person in it.',
+    };
+  }
+}
+
+/**
+ * Draws the piece on a wall and sends the picture.
+ *
+ * WHY A PICTURE AND NOT A NUMBER. "Sixty inches wide" means nothing to most
+ * people. The same piece shown above a sofa answers the question instantly, and
+ * showing scale is the thing this shop does that nobody else in Lagos does.
+ *
+ * THE ROOM IS OURS, NOT THEIRS. Compositing onto a customer's own photograph
+ * would need /api/stage to measure it first, which is another model call, more
+ * latency and more money for a slightly better picture. The shop's own rooms
+ * are already measured, so this is free, instant and answers the same question.
+ * A customer who wants their own wall is better served by size_from_photo.
+ *
+ * The agent returns a URL rather than an image. The transport sends it: Meta
+ * fetches the link itself, so a megabyte never passes through the Worker.
+ */
+export async function previewOnWall(slug: string, roomId: string): Promise<ToolResult> {
+  const product = products.find((candidate) => candidate.slug === slug);
+  if (!product) return { ok: false, say: 'I could not find that piece.' };
+
+  const room = ROOMS.includes(roomId) ? roomId : 'living-room';
+  if (!compositeAvailable(room, slug)) {
+    return { ok: false, say: 'That piece cannot be previewed on a wall yet.' };
+  }
+
+  /**
+   * MUST BE A URL META CAN ACTUALLY FETCH.
+   *
+   * WhatsApp does not receive the bytes from us, it receives a link and goes and
+   * gets it. This was falling back to OPENROUTER_SITE_URL, which is set to
+   * theframeshop.ng because that is what appears on the OpenRouter dashboard,
+   * and that domain does not resolve yet. The picture would have silently
+   * failed to send with nothing in our logs to say why.
+   *
+   * PUBLIC_BASE_URL is therefore its own setting, and the preview is simply not
+   * offered when it is missing rather than sending a link to nowhere.
+   */
+  const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+  if (!base) {
+    return {
+      ok: false,
+      say: 'Wall previews are not switched on. Describe the size in words instead: '
+        + `the ${product.name} is ${product.sizeLabel}.`,
+    };
+  }
+
+  return {
+    ok: true,
+    say: `Sending a picture of the ${product.name} on a ${room.replace(/-/g, ' ')} wall, at its real size.`,
+    data: {
+      image: `${base}/api/preview?room=${room}&piece=${slug}`,
+      caption: `${product.name}, ${product.sizeLabel}, ${product.finish}. ${money(product.priceMinor)}. `
+        + 'Drawn at its true size against the furniture in the room.',
+    },
+  };
+}
+
+const ROOMS = ['living-room', 'bedroom', 'hallway', 'hotel-room', 'office'];
 
 /**
  * Records a lead. The same validation the website's assistant uses, because a
@@ -493,6 +603,8 @@ export const TOOL_SCHEMA = [
   { name: 'piece_detail', description: 'Everything about one piece, by its slug.', input: { slug: 'string' } },
   { name: 'shop_facts', description: 'Delivery times and cost, payment, lead times, the address, custom sizes, damage and installation. Use this INSTEAD of handoff for any of those; never answer them from memory.', input: { topic: 'string' } },
   { name: 'size_for_wall', description: 'What size suits a wall. Use whenever someone describes a wall or asks what size to get. Pass their whole description, however they phrased the measurement.', input: { description: 'string' } },
+  { name: 'size_from_photo', description: 'Judge the wall in a photograph the customer has just sent, and recommend sizes. Use whenever there is a photograph. Pass anything they said about it as the note.', input: { note: 'string' } },
+  { name: 'preview_on_wall', description: 'Send a picture of a piece hanging on a wall at its real size. Use when someone asks how big something is, what it looks like, or is choosing between sizes. room is one of living-room, bedroom, hallway, hotel-room, office.', input: { slug: 'string', room: 'string' } },
   { name: 'show_cart', description: 'What the customer currently has in their cart.', input: {} },
   { name: 'cart_add', description: 'Put a piece in the cart. Needs the slug.', input: { slug: 'string', qty: 'number' } },
   { name: 'cart_set', description: 'Change the quantity of a piece already in the cart. Zero removes it.', input: { slug: 'string', qty: 'number' } },
@@ -513,6 +625,8 @@ export async function runTool(context: ToolContext, name: string, input: Record<
     case 'piece_detail': return pieceDetail(str(input.slug));
     case 'shop_facts': return shopFacts(str(input.topic));
     case 'size_for_wall': return sizeForWall(str(input.description));
+    case 'size_from_photo': return sizeFromPhoto(context, str(input.note));
+    case 'preview_on_wall': return previewOnWall(str(input.slug), str(input.room));
     case 'show_cart': return showCart(context);
     case 'cart_add': return cartAdd(context, str(input.slug), num(input.qty) || 1);
     case 'cart_set': return cartSet(context, str(input.slug), num(input.qty));

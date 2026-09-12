@@ -30,6 +30,20 @@ export default defineConfig(async () => {
         config: {
           main: 'vinext/server/fetch-handler',
           compatibility_flags: ['nodejs_compat'],
+          /**
+           * A BINDING, so server code can read its own static files.
+           *
+           * A Worker cannot fetch its own origin: the request would be routed
+           * straight back into the same Worker. The wall preview in
+           * lib/composite.ts needs the room photograph and the artwork as
+           * bytes, and fetching them by URL worked perfectly in dev and
+           * produced an empty frame on a blank field in production, with no
+           * error anywhere, because the fetches simply returned nothing.
+           *
+           * `env.ASSETS.fetch()` reads them from the asset store directly and
+           * never leaves the isolate.
+           */
+          assets: { binding: 'ASSETS' },
         },
       }),
     ],

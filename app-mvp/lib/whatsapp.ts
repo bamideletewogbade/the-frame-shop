@@ -59,7 +59,57 @@ export function verifyChallenge(url: URL): string | null {
   return url.searchParams.get('hub.challenge');
 }
 
-export type Inbound = { from: string; text: string; messageId: string };
+export type Inbound = { from: string; text: string; messageId: string; mediaId?: string };
+
+/**
+ * Fetches a photograph somebody sent, as a data URL.
+ *
+ * TWO REQUESTS, because Meta does not put the image in the webhook. The webhook
+ * carries a media id; that id is exchanged for a short lived URL, and that URL
+ * is then downloaded WITH THE ACCESS TOKEN attached. Fetching it without the
+ * token returns a 401, which is the part that catches people out: it looks like
+ * an ordinary URL and is not.
+ *
+ * Returns null rather than throwing. A photograph that cannot be fetched should
+ * degrade to asking the customer to send it again, not break the conversation.
+ */
+export async function fetchMedia(mediaId: string, maxBytes = 4 * 1024 * 1024): Promise<string | null> {
+  if (!whatsappConfigured()) return null;
+  const token = process.env.WHATSAPP_TOKEN;
+
+  try {
+    const lookup = await fetch(`${GRAPH}/${mediaId}`, { headers: { authorization: `Bearer ${token}` } });
+    if (!lookup.ok) throw new Error(`media lookup ${lookup.status}`);
+
+    const meta = await lookup.json() as { url?: string; mime_type?: string; file_size?: number };
+    if (!meta.url) throw new Error('no media url');
+
+    // Checked before downloading rather than after. A 30MB video is not
+    // something to pull into a Worker's memory to then reject.
+    if (meta.file_size && meta.file_size > maxBytes) throw new Error('media too large');
+
+    const mime = (meta.mime_type || 'image/jpeg').split(';')[0].toLowerCase();
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) throw new Error(`unsupported ${mime}`);
+
+    const download = await fetch(meta.url, { headers: { authorization: `Bearer ${token}` } });
+    if (!download.ok) throw new Error(`media download ${download.status}`);
+
+    const bytes = new Uint8Array(await download.arrayBuffer());
+    if (bytes.length > maxBytes) throw new Error('media too large');
+
+    // Chunked, because String.fromCharCode with a spread of a few hundred
+    // thousand bytes overflows the call stack.
+    let binary = '';
+    for (let index = 0; index < bytes.length; index += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
+    }
+
+    return `data:${mime};base64,${btoa(binary)}`;
+  } catch (error) {
+    console.error('[whatsapp media]', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
 
 /**
  * Pulls the messages out of a webhook payload.
@@ -84,6 +134,8 @@ export function parseInbound(payload: unknown): Inbound[] {
         // reply the server can trust, which is why confirmations use buttons
         // rather than asking somebody to type yes.
         let text = '';
+        let mediaId: string | undefined;
+
         if (message.type === 'text') {
           text = String(((message.text ?? {}) as Record<string, unknown>).body ?? '');
         } else if (message.type === 'interactive') {
@@ -91,10 +143,14 @@ export function parseInbound(payload: unknown): Inbound[] {
           const reply = (interactive.button_reply ?? interactive.list_reply ?? {}) as Record<string, unknown>;
           text = String(reply.title ?? reply.id ?? '');
         } else if (message.type === 'image') {
-          text = '[sent a photograph]';
+          const image = (message.image ?? {}) as Record<string, unknown>;
+          mediaId = typeof image.id === 'string' ? image.id : undefined;
+          // The caption is what they said ABOUT the wall, which is often the
+          // useful half: "above this sofa", "the empty bit on the left".
+          text = String(image.caption ?? '') || 'Here is my wall.';
         }
 
-        if (text) out.push({ from, text, messageId: id });
+        if (text || mediaId) out.push({ from, text, messageId: id, mediaId });
       }
     }
   }
@@ -122,6 +178,41 @@ export async function sendText(to: string, text: string): Promise<boolean> {
 
   if (!response.ok) {
     console.error('[whatsapp send]', response.status, (await response.text()).slice(0, 300));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Sends a picture, by URL, with a caption.
+ *
+ * BY LINK RATHER THAN BY UPLOAD. Meta will fetch a publicly reachable URL
+ * itself, which saves downloading the image into the Worker only to post it
+ * straight back out, and saves holding a megabyte in memory on a runtime that
+ * bills CPU. /api/preview is public precisely so this can work.
+ *
+ * The caption matters as much as the picture: a preview with no words is a
+ * photograph somebody has to interpret, and the whole point is the size.
+ */
+export async function sendImage(to: string, imageUrl: string, caption = ''): Promise<boolean> {
+  if (!whatsappConfigured()) return false;
+
+  const response = await fetch(`${GRAPH}/${process.env.WHATSAPP_PHONE_ID}/messages`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to,
+      type: 'image',
+      image: { link: imageUrl, caption: caption.slice(0, 1024) },
+    }),
+  });
+
+  if (!response.ok) {
+    console.error('[whatsapp image]', response.status, (await response.text()).slice(0, 300));
     return false;
   }
   return true;
