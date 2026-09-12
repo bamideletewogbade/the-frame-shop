@@ -33,10 +33,10 @@ What changes on WhatsApp is everything around the brain:
 | | Website | WhatsApp |
 |---|---|---|
 | Conversation state | Held in the browser | **Must be server-side, keyed by phone number** |
-| Rich output | Interactive canvas | A flat image and buttons |
-| Who is talking | Anonymous until they say | Known immediately, by number |
+| Rich output | Interactive canvas | Images, buttons, and **Flows** for anything with fields |
+| Who is talking | Anonymous until they say | Known immediately, and **verified by Meta** |
 | Initiating contact | Impossible | Possible, but only via approved templates |
-| Cost per conversation | Model tokens only | Model tokens **plus Meta's per-conversation fee** |
+| Cost | Model tokens only | Model tokens **plus a fee per outbound template** |
 
 The second row is why `/api/render` exists. There is no canvas to drag on WhatsApp, so the wall preview has to arrive as a picture.
 
@@ -93,7 +93,7 @@ One large prompt that does everything is cheaper to write and worse in every oth
 2. **Webhook receiver and sender** for the Cloud API, with signature verification and idempotency. Meta retries; a retried "confirm my order" must not order twice.
 3. **A staff inbox in the back office** so a person can watch and take over a conversation. Without it, "handoff to a human" means nothing.
 4. **Template library**, written and submitted early because approval is slow.
-5. **Per-conversation cost accounting.** Meta charges per conversation, not per message. The existing daily spend ceiling covers model cost only and would not see this.
+5. **Outbound cost accounting.** Meta bills per delivered template, by category and country. The existing daily spend ceiling covers model cost only and would not see this at all. See `whatsapp-actions.md`.
 6. **Identity.** A phone number is a customer. Recognising a returning buyer and greeting them with their order history is most of the value and needs the customer record to be real, not `localStorage`.
 
 ---
@@ -124,6 +124,8 @@ Everything that makes the current assistant safe is channel-independent and shou
 
 ## The commercial note
 
-The proposal prices ₦30,000 a month as "AI subscriptions". Measured, the models are nowhere near that. **Meta's per-conversation fees and hosting are the real recurring cost**, and unlike model tokens they scale directly with how successful the agent is.
+The proposal prices ₦30,000 a month as "AI subscriptions". Measured, the models are nowhere near that.
 
-Before this launches, that line needs re-deriving from the actual WhatsApp conversation pricing for Nigeria at her expected volume. It may well still be profitable. It should not be a guess.
+**Correction to an earlier version of this note.** It said Meta charges per conversation. Since July 2025 that is no longer true: billing is **per delivered template message**, by category and country, and replies inside the 24-hour service window are free. That changes the shape of the bill and mostly in the shop's favour, because a busy, talkative agent is nearly free and the cost is driven by how many notifications the shop pushes out.
+
+The line still needs re-deriving before launch, but from **expected outbound template volume**, not conversation count. Working in `whatsapp-actions.md`.
