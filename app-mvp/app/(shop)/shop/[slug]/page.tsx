@@ -3,6 +3,24 @@ import { Artwork } from '@/components/artwork';
 import { AddToBag, BuyBar } from '@/components/cart';
 import { money, productBySlug, relatedTo } from '@/data/catalogue';
 
+/**
+ * Every product page used to carry the site's default title, so thirteen
+ * different pieces all read "The Frame Shop | Wall frames for elegant homes and
+ * hotels" in the browser tab and in a search result. A customer comparing three
+ * frames in three tabs could not tell them apart, and a search engine was given
+ * one page's worth of signal for the whole catalogue.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const product = productBySlug(slug);
+  if (!product) return { title: 'Piece not found | The Frame Shop' };
+
+  return {
+    title: `${product.name}, ${product.sizeLabel} | The Frame Shop`,
+    description: `${product.name} in ${product.finish}, ${product.sizeLabel}, ${money(product.priceMinor)}. ${product.blurb}`,
+  };
+}
+
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = productBySlug(slug);
@@ -61,12 +79,26 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
           <div className="buy">
             <AddToBag slug={product.slug} />
-            {/* Second in the row, not first, because the cart is still the
-                action. But it comes before asking a person, since seeing the
-                size answers the question most people would have messaged to ask. */}
-            <a className="btn btn-line" href={`/try?piece=${product.slug}`}>
-              <Ruler size={16} /> See it on your wall
-            </a>
+            {/*
+              OFFERED ONLY WHERE IT WORKS.
+
+              The wall preview can only hang pieces whose image is the artwork
+              itself, which is what `previewable` marks. The button used to show
+              on all thirteen products, and on the ten without clean artwork it
+              sent the customer to /try where a DIFFERENT piece was selected and
+              the one they asked for was not mentioned anywhere. A button that
+              makes a promise the next page silently breaks is worse than no
+              button, so on those pieces the WhatsApp route below carries the
+              same question to a person who can answer it.
+
+              This whole branch disappears the day a proper product shoot lands
+              and `previewable` is deleted.
+            */}
+            {product.previewable ? (
+              <a className="btn btn-line" href={`/try?piece=${product.slug}`}>
+                <Ruler size={16} /> See it on your wall
+              </a>
+            ) : null}
             <a
               className="btn btn-line"
               href={`https://wa.me/2348168572880?text=${encodeURIComponent(
@@ -79,10 +111,24 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             </a>
           </div>
 
+          {/* Same rule as the button above: only offer the preview where it can
+              actually show this piece. The WhatsApp half of the sentence works
+              for everything, so a piece without clean artwork keeps the reassurance
+              and loses only the link that would have disappointed. */}
           <p className="reassure">
-            Not sure about the size? <a href={`/try?piece=${product.slug}`}>Put it on your own wall</a> and
-            see how big {product.sizeLabel} really is, or send a photograph on WhatsApp and a person will
-            tell you what fits before you pay for anything.
+            Not sure about the size?{' '}
+            {product.previewable ? (
+              <>
+                <a href={`/try?piece=${product.slug}`}>Put it on your own wall</a> and see how big{' '}
+                {product.sizeLabel} really is, or send a photograph on WhatsApp and a person will
+                tell you what fits before you pay for anything.
+              </>
+            ) : (
+              <>
+                Send a photograph of your wall on WhatsApp and a person will tell you whether{' '}
+                {product.sizeLabel} is right for it, before you pay for anything.
+              </>
+            )}
           </p>
         </div>
       </div>

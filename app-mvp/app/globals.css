@@ -273,6 +273,7 @@ h1, .display { font-weight: 300; }
 /* ---------- projects room: the deliberate second room ---------- */
 .projects-room { background: var(--ink); color: var(--bone); padding: 84px 0; }
 .projects-room .eyebrow { color: var(--brass-lit); }
+.projects-room h1,
 .projects-room h2 { font-size: clamp(2.2rem, 5vw, 3.4rem); }
 .projects-room p { color: #A9A093; max-width: 52ch; }
 .projects-room .art { background: #221F19; }

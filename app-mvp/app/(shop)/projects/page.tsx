@@ -3,6 +3,11 @@ import { Artwork } from '@/components/artwork';
 
 const WHATSAPP = '2348168572880';
 
+export const metadata = {
+  title: 'Projects | The Frame Shop',
+  description: 'Hotels, short-lets, restaurants and interior designers. Quoted per room, one specification across a floor, installed to your handover date.',
+};
+
 const work = [
   { title: 'Hotel, Victoria Island', detail: 'Repeated three frame set across 48 rooms, installed over two weekends.' },
   { title: 'Short-let, Lekki Phase 1', detail: 'Six piece gallery wall in the living area, sized from a photograph.' },
@@ -16,7 +21,11 @@ export default function Projects() {
       <section className="projects-room">
         <div className="shell">
           <p className="eyebrow">Projects</p>
-          <h2>You are furnishing more than one wall.</h2>
+          {/* An h1, not an h2. This page had no h1 at all, which leaves a
+              screen reader with no statement of what the page is and gives a
+              search engine nothing to rank the page on. The size is set by the
+              .projects-room rule, so nothing moves. */}
+          <h1>You are furnishing more than one wall.</h1>
           <p>
             Hotels, short-lets, restaurants and interior designers. We quote per room, hold one
             specification across a floor, install ourselves, and work to your handover date.

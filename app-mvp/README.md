@@ -203,9 +203,13 @@ Neon Postgres, over HTTP. `db/schema.sql` is the whole thing: `customers`, `orde
 
 ## Dropping in the real photographs
 
-Save images into `public/artwork/` and set the `image` field on the matching product. Until then every slot draws a framed placeholder, so nothing looks broken.
+Save images into `public/artwork/` **and set the `image` field** on the matching product. Both steps: a product whose `image` is empty draws a framed placeholder and never requests a file.
 
-Filenames the catalogue expects: `ashford.jpg`, `six-set.jpg`, `nine-set.jpg`, `portrait.jpg`, `pray.jpg`, `grateful.jpg`, `lion.jpg`, `hotel-set.jpg`.
+That second step is not optional, and it used to be. Six products named a file that had never been shot, which drew the placeholder correctly but still collected six 404s on every page load: six wasted round trips on a phone connection, and six red lines burying the console errors that matter. Each of those now carries its intended filename as a comment next to an empty `image`.
+
+Still to come, with the name each one expects: `six-set.jpg`, `nine-set.jpg`, `round.jpg`, `pray.jpg`, `grateful.jpg`, `hotel-set.jpg`.
+
+**A piece only appears on `/try` when `previewable` is set**, which means its image is the artwork itself rather than a photograph of the piece in the shop. The product page hides "See it on your wall" for anything else, because that button used to send customers to a preview of a different piece.
 
 Skip anything with third party product in frame. See `../docs/assets.md`.
 

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The catalogue lives here as typed data rather than in a database, so the
  * demo runs anywhere with no setup. The shapes below are deliberately the
  * shapes the tables will have, so moving to Postgres is a change of source,
@@ -43,7 +43,19 @@ export type Product = {
    */
   dims: Dims;
   finish: string;
-  /** File under /artwork. Missing files fall back to a drawn placeholder. */
+  /**
+   * File under /artwork, or empty while the photograph is still to come.
+   *
+   * EMPTY RATHER THAN A FILENAME THAT IS NOT THERE. Six pieces used to name a
+   * file that had never been shot. The component caught it and drew a
+   * placeholder, so the page looked right, but the browser still requested
+   * every one of them and collected six 404s on every page load. That is six
+   * wasted round trips on a phone connection and, worse, six red lines in the
+   * console hiding the errors that matter.
+   *
+   * The intended filename is kept as a comment on each one. Drop the photograph
+   * into /public/artwork and set this field to its name.
+   */
   image: string;
   blurb: string;
   madeToOrder: boolean;
@@ -136,14 +148,14 @@ export const products: Product[] = [
     id: 'p-six-set', brandId: 'tfs', categoryId: 'gallery-walls', slug: 'six-piece-gallery-set',
     name: 'Six piece gallery set', priceMinor: 12_000_000, sizeLabel: '6 frames, 20 x 28 in',
     dims: { width: 20, height: 28, pieces: 6, layout: 'grid' }, finish: 'Black oak',
-    image: 'six-set.jpg', madeToOrder: false, featured: true,
+    image: '' /* awaiting six-set.jpg */, madeToOrder: false, featured: true,
     blurb: 'Hung as one composition with the spacing worked out for you, so it lands square on the wall the first time.',
   },
   {
     id: 'p-nine-set', brandId: 'tfs', categoryId: 'gallery-walls', slug: 'nine-piece-gallery-set',
     name: 'Nine piece gallery set', priceMinor: 17_500_000, sizeLabel: '9 frames, 16 x 20 in',
     dims: { width: 16, height: 20, pieces: 9, layout: 'grid' }, finish: 'Walnut',
-    image: 'nine-set.jpg', madeToOrder: false, featured: false,
+    image: '' /* awaiting nine-set.jpg */, madeToOrder: false, featured: false,
     blurb: 'For a long wall or a stairwell. Comes with a paper template so the holes go in once.',
   },
   {
@@ -159,21 +171,21 @@ export const products: Product[] = [
     // Square dims, round shape. The compositor draws the circle from `shape`,
     // so a round piece is a shape question and not a size one.
     dims: { width: 32, height: 32, shape: 'round' }, finish: 'Ornate gold',
-    image: 'round.jpg', madeToOrder: false, featured: false,
+    image: '' /* awaiting round.jpg */, madeToOrder: false, featured: false,
     blurb: 'Softens a wall of straight lines. Sits well between two tall pieces or alone over a console.',
   },
   {
     id: 'p-pray', brandId: 'tfs', categoryId: 'words', slug: 'pray-about-everything',
     name: 'Pray About Everything', priceMinor: 3_800_000, sizeLabel: '24 x 32 in',
     dims: { width: 24, height: 32 }, finish: 'Black oak',
-    image: 'pray.jpg', madeToOrder: false, featured: true,
+    image: '' /* awaiting pray.jpg */, madeToOrder: false, featured: true,
     blurb: 'The piece people stop and read. Works in a hallway, a bedroom or behind a desk.',
   },
   {
     id: 'p-grateful', brandId: 'tfs', categoryId: 'words', slug: 'grateful-for-everything',
     name: 'Grateful For Everything', priceMinor: 3_800_000, sizeLabel: '24 x 32 in',
     dims: { width: 24, height: 32 }, finish: 'Walnut',
-    image: 'grateful.jpg', madeToOrder: false, featured: false,
+    image: '' /* awaiting grateful.jpg */, madeToOrder: false, featured: false,
     blurb: 'Quiet lettering on a warm ground. Pairs with the Ashford above a console table.',
   },
   {
@@ -190,7 +202,7 @@ export const products: Product[] = [
     // this per project. Before `dims` existed, that meant the wall preview drew
     // nothing at all for it.
     dims: { width: 20, height: 28, pieces: 3, layout: 'row' }, finish: 'Specified per project',
-    image: 'hotel-set.jpg', madeToOrder: true, featured: false,
+    image: '' /* awaiting hotel-set.jpg */, madeToOrder: true, featured: false,
     blurb: 'Priced per room and repeated across a floor. Installation quoted separately once we have seen the space.',
   },
 ];
