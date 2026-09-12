@@ -35,6 +35,23 @@ export type Placement = {
   reference: string;
   /** Where the floor sits, as a fraction of image height. Used to hang at eye level. */
   floorY: number;
+  /**
+   * Where a piece should actually hang in this photograph: the centre of it.
+   *
+   * BOTH VALUES ARE FRACTIONS OF THE IMAGE WIDTH, including `y`. That looks
+   * wrong and is deliberate: every other measurement here is in image widths so
+   * that nothing changes when the photograph is resized, and mixing a width
+   * fraction with a height fraction is exactly the bug that once hung pieces at
+   * sofa level. Multiply by the width, divide by the aspect ratio to get a
+   * height fraction.
+   *
+   * MEASURED, NOT DERIVED. The middle of the bare wall is rarely where a piece
+   * goes. You hang over the sofa, over the headboard, over the console: the
+   * furniture decides, and in most of these photographs the furniture is not
+   * centred in the frame. Deriving this from the wall polygon put the bedroom
+   * piece well to the right of the bed.
+   */
+  hang: Point;
   /** Which side the light comes from, so the shadow falls the right way. */
   light: 'left' | 'right' | 'front' | 'above';
   /** Average wall colour as #rrggbb, so the shadow blends instead of smearing grey. */
@@ -75,8 +92,14 @@ export function wallInches(placement: Placement) {
 export const EYE_LEVEL_INCHES = 58;
 
 /**
- * Returns the top of the piece in WIDTH units, the same units everything else
- * on the stage uses, so proportions survive any shape of photograph.
+ * Eye level as a position: the centre of a hung piece, in WIDTH units, the same
+ * units everything else on the stage uses.
+ *
+ * THE FALLBACK, NOT THE RULE. A measured `placement.hang` is what actually gets
+ * used, because where a piece goes is decided by the furniture underneath it
+ * and eye level only says how high. This is for a placement that has no hang
+ * point worth trusting, which in practice means a customer's own photograph
+ * where the model would not commit to one.
  *
  * `aspect` is the image's height divided by its width, and it is required
  * rather than optional because `floorY` is a fraction of HEIGHT while
@@ -84,10 +107,8 @@ export const EYE_LEVEL_INCHES = 58;
  * unit error, and a quiet one: on a landscape photograph it hangs the piece
  * down at sofa level and still looks like a plausible position.
  */
-export function defaultTop(placement: Placement, pieceHeightInches: number, aspect: number) {
-  const floorInWidthUnits = placement.floorY * aspect;
-  const centre = floorInWidthUnits - EYE_LEVEL_INCHES * placement.widthPerInch;
-  return centre - (pieceHeightInches * placement.widthPerInch) / 2;
+export function eyeLevelY(placement: Pick<Placement, 'floorY' | 'widthPerInch'>, aspect: number) {
+  return placement.floorY * aspect - EYE_LEVEL_INCHES * placement.widthPerInch;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { complete, configured, parseJson } from '@/lib/openrouter';
 import { guard, tooMany } from '@/lib/guard';
+import { eyeLevelY } from '@/lib/stage';
 import type { Placement, Point } from '@/lib/stage';
 
 /**
@@ -51,6 +52,19 @@ export async function POST(request: Request) {
   const image = readDataUrl((body as Record<string, unknown>)?.image);
   if (!image) return Response.json({ error: 'Send a JPEG, PNG or WebP photograph under 4MB.' }, { status: 400 });
 
+  /**
+   * The photograph's height over its width, sent by the browser that shrank it.
+   *
+   * Needed because the model answers in image fractions, x of the width and y
+   * of the height, while a Placement is entirely in image widths so that it
+   * survives being resized. Converting between the two needs the shape of the
+   * picture, and nothing on this side can decode a JPEG to find it out.
+   *
+   * Falls back to 16:9, which is what a phone held sideways gives.
+   */
+  const sent = Number((body as Record<string, unknown>)?.aspect);
+  const aspect = Number.isFinite(sent) && sent > 0.2 && sent < 4 ? sent : 0.5625;
+
   try {
     const result = await complete({
       // Measuring a room is the most reasoning-heavy prompt in the app, and the
@@ -74,9 +88,10 @@ WHAT TO FIND
 2. "reference": name the object you judged real world size from, and "referenceInches" its real width in inches. Use: a three seat sofa 84, a two seat sofa 58, a double bed 60, a king bed 76, a standard interior door 32, a light switch plate 3, a standard wall socket 3, a dining chair back 18, a bedside table 20, a desk 48.
 3. "referenceWidth": how wide that same object appears in the photograph, as a fraction of the image width.
 4. "floorY": where the floor meets the wall, as a fraction of image height. If the floor is not visible, estimate from the furniture and say so in the note.
-5. "light": one of left, right, front, above. Which side the main light comes from.
-6. "wallTone": the wall's average colour as a hex string like "#e8e2d6".
-7. "uncertain": true when there is no object in the photograph whose real size you actually know. Guessing is worse than saying so, because the customer buys against this number.
+5. "hangCentre": where the middle of a single framed piece should sit in this room. Not the middle of the bare wall: a piece hangs over the furniture below it, centred on the sofa, the headboard, the console table, and that is usually not the middle of the wall. Height: about 58 inches from the floor, or high enough to leave 8 to 10 inches of clear wall above the back of a sofa or a headboard, whichever is lower.
+6. "light": one of left, right, front, above. Which side the main light comes from.
+7. "wallTone": the wall's average colour as a hex string like "#e8e2d6".
+8. "uncertain": true when there is no object in the photograph whose real size you actually know. Guessing is worse than saying so, because the customer buys against this number.
 
 RULES
 - Never invent a reference object that is not visible in the photograph.
@@ -84,7 +99,7 @@ RULES
 - No em dashes.
 
 Reply with json only, no prose around it. Return json in exactly this shape:
-{"wall":[{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number}],"reference":string,"referenceInches":number,"referenceWidth":number,"floorY":number,"light":"left"|"right"|"front"|"above","wallTone":string,"uncertain":boolean,"note":string}`,
+{"wall":[{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number}],"reference":string,"referenceInches":number,"referenceWidth":number,"floorY":number,"hangCentre":{"x":number,"y":number},"light":"left"|"right"|"front"|"above","wallTone":string,"uncertain":boolean,"note":string}`,
         },
         {
           role: 'user',
@@ -126,11 +141,39 @@ Reply with json only, no prose around it. Return json in exactly this shape:
 
     const wallTone = /^#[0-9a-f]{6}$/i.test(String(parsed.wallTone)) ? String(parsed.wallTone) : '#e8e2d6';
 
+    const floorY = clamp01(parsed.floorY, 0.92);
+
+    /**
+     * The hang point, converted into image widths and sanity checked.
+     *
+     * A model that has just been told not to use the middle of the wall will
+     * still sometimes hand back the middle of the wall, or a point on the
+     * floor, so this is checked rather than trusted. The fallback is the old
+     * behaviour: centred on the wall, 58 inches up from the floor.
+     *
+     * `y` leaves here as a fraction of the image WIDTH, like everything else in
+     * a Placement. It arrived as a fraction of the HEIGHT. Mixing the two is
+     * the bug that hangs pieces at sofa level on a landscape photograph, and it
+     * is quiet, because the result still looks like a position somebody chose.
+     */
+    const wallCentreX = (wall[0].x + wall[1].x) / 2;
+    const eye = eyeLevelY({ floorY, widthPerInch }, aspect);
+    const fallback = { x: wallCentreX, y: Math.max(0.06, eye) };
+
+    const asked = parsed.hangCentre as Record<string, unknown> | undefined;
+    const askedX = Number(asked?.x);
+    const askedY = Number(asked?.y);
+    const sane = Number.isFinite(askedX) && askedX > 0.05 && askedX < 0.95
+      && Number.isFinite(askedY) && askedY > 0.02 && askedY < floorY;
+
+    const hang = sane ? { x: askedX, y: askedY * aspect } : fallback;
+
     const placement: Placement = {
       wall,
       widthPerInch,
       reference: typeof parsed.reference === 'string' ? parsed.reference.trim().slice(0, 60) : '',
-      floorY: clamp01(parsed.floorY, 0.92),
+      floorY,
+      hang,
       light,
       wallTone,
       uncertain: parsed.uncertain === true || !usable,

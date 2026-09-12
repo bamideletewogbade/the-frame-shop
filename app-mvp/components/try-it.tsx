@@ -12,8 +12,13 @@ const WHATSAPP = '2348168572880';
 const MAX_EDGE = 1400;
 
 /** Same reasoning as the concierge: a phone photo is megabytes of detail that
- *  does not help measure a wall, and the upload happens on a Lagos connection. */
-function shrink(file: File): Promise<string> {
+ *  does not help measure a wall, and the upload happens on a Lagos connection.
+ *
+ *  Returns the shape as well as the picture. The measuring endpoint has to turn
+ *  a point the model gave in image fractions into the image widths everything
+ *  else on the stage uses, and it cannot decode the photograph to find out how
+ *  tall it is. Here it is already known. */
+function shrink(file: File): Promise<{ url: string; aspect: number }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('read failed'));
@@ -28,7 +33,7 @@ function shrink(file: File): Promise<string> {
         const context = canvas.getContext('2d');
         if (!context) { reject(new Error('no canvas')); return; }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        resolve({ url: canvas.toDataURL('image/jpeg', 0.84), aspect: canvas.height / canvas.width });
       };
       image.src = String(reader.result);
     };
@@ -68,11 +73,11 @@ export function TryIt({ pieces, initialSlug }: { pieces: Piece[]; initialSlug?: 
       const photo = await shrink(file);
       const response = await fetch('/api/stage', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ image: photo }),
+        body: JSON.stringify({ image: photo.url, aspect: photo.aspect }),
       });
       const data = await response.json() as { placement?: Placement; error?: string };
       if (!response.ok || !data.placement) { setError(data.error || 'That photograph did not work.'); return; }
-      setScene({ photo, placement: data.placement, label: 'Your room', own: true });
+      setScene({ photo: photo.url, placement: data.placement, label: 'Your room', own: true });
     } catch {
       setError('Could not measure that photograph. Try a wider shot showing the floor.');
     } finally { setMeasuring(false); }

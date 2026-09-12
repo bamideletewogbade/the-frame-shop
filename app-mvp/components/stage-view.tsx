@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { blockSize, defaultTop, type Dims, type Placement } from '@/lib/stage';
+import { blockSize, type Dims, type Placement } from '@/lib/stage';
 
 /**
  * Hangs a real piece on a real wall, to scale.
@@ -118,20 +118,25 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
     return () => observer.disconnect();
   }, []);
 
-  // Placed at eye level on the middle of the wall the first time, and reset
-  // whenever the piece or the room changes, because a position that made sense
-  // for a nine piece set is nonsense for a single portrait.
-  // Waits for the measured size, because the eye level calculation needs the
-  // image's aspect ratio to convert the floor line into the same units as
-  // everything else.
+  /**
+   * Dropped on the room's hang point the first time, and reset whenever the
+   * piece or the room changes, because a position that made sense for a nine
+   * piece set is nonsense for a single portrait.
+   *
+   * THE SAME POINT THE SERVER USES. lib/composite.ts draws the WhatsApp
+   * preview from `placement.hang` too, so the two channels put the piece in the
+   * same place. They did not before: this centred on the wall polygon and hung
+   * at eye level, which in the bedroom is beside the bed rather than over it.
+   *
+   * `hang` is a centre and `at` is a top left corner, both in image widths.
+   */
   useEffect(() => {
     if (!block || !size.width || !size.height) return;
     setScale(1);
-    const wallCentreX = (placement.wall[0].x + placement.wall[1].x) / 2;
     setAt(keepOnScreen(
       {
-        x: wallCentreX - (block.blockWidth * placement.widthPerInch) / 2,
-        y: defaultTop(placement, block.blockHeight, size.height / size.width),
+        x: placement.hang.x - (block.blockWidth * placement.widthPerInch) / 2,
+        y: placement.hang.y - (block.blockHeight * placement.widthPerInch) / 2,
       },
       block.blockWidth * placement.widthPerInch,
       block.blockHeight * placement.widthPerInch,

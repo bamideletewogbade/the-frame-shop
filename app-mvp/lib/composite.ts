@@ -27,21 +27,35 @@ import { blockSize } from '@/lib/stage';
 /**
  * Reads a static file as a data URL.
  *
- * THROUGH THE ASSETS BINDING, NOT OVER HTTP, and this is the whole reason the
- * production preview was a frame floating on a blank field while dev looked
- * perfect. A Worker cannot fetch its own origin: the request routes straight
- * back into the same Worker. Satori's image fetches returned nothing, silently,
- * and it rendered what it had, which was the frame and no photograph.
+ * THROUGH THE ASSETS BINDING WHERE THERE IS ONE, and that is the whole reason
+ * the production preview was a frame floating on a blank field while dev looked
+ * perfect. A deployed Worker cannot fetch its own origin: the request routes
+ * straight back into the same Worker. Satori's image fetches returned nothing,
+ * silently, and it rendered what it had, which was the frame and no photograph.
  *
  * `env.ASSETS.fetch` reads the file from the asset store without leaving the
  * isolate. The URL passed to it is a formality; only the path is used.
+ *
+ * AND OVER HTTP WHERE THERE IS NOT. The dev server has no asset store, so
+ * binding-only meant every preview came back 500 with "room photograph
+ * unavailable" on the machine where this is actually worked on. In dev the
+ * origin is a separate process and fetching it is ordinary.
  */
-async function assetDataUrl(path: string): Promise<string | null> {
+async function assetDataUrl(path: string, origin: string): Promise<string | null> {
   try {
     const binding = (env as { ASSETS?: { fetch: (request: Request) => Promise<Response> } }).ASSETS;
-    if (!binding) return null;
 
-    const response = await binding.fetch(new Request(`https://assets.local${path}`));
+    let response: Response | null = null;
+    if (binding) {
+      const served = await binding.fetch(new Request(`https://assets.local${path}`));
+      if (served.ok) response = served;
+      else console.warn('[composite asset] binding returned', served.status, 'for', path);
+    }
+
+    // The binding is present in dev and answers 404, because the asset store is
+    // only populated by a build. Falling back on the status rather than on the
+    // binding's absence is what makes this work in both places.
+    if (!response) response = await fetch(`${origin}${path}`);
     if (!response.ok) return null;
 
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -61,9 +75,22 @@ async function assetDataUrl(path: string): Promise<string | null> {
   }
 }
 
-/** Big enough to read on a phone, small enough to send quickly. */
+/**
+ * THE OUTPUT MATCHES THE PHOTOGRAPHS' OWN SHAPE, and that is not cosmetic.
+ *
+ * This rendered 1000x750, a 4:3 box, from source photographs that are 1376x768,
+ * which is 16:9. With `objectFit: cover` the sides were being cropped, so every
+ * measured x coordinate in data/rooms.ts pointed at a slightly different part of
+ * the picture than it did when it was measured. The piece drifted sideways and
+ * the cause looked like a bad hang point rather than a crop.
+ *
+ * Rendering at the source aspect means a fraction of the image width is a
+ * fraction of the image width, in both places, and the numbers mean what they
+ * say. All five rooms are 1376x768.
+ */
 const WIDTH = 1000;
-const HEIGHT = 750;
+const SOURCE_ASPECT = 768 / 1376;
+const HEIGHT = Math.round(WIDTH * SOURCE_ASPECT);
 
 export type CompositeRequest = {
   /** Absolute, because the renderer fetches the room photograph over HTTP. */
@@ -100,25 +127,29 @@ export async function compositePiece(request: CompositeRequest): Promise<Respons
    * the image HEIGHT. Getting this wrong is the bug that once hung pieces at
    * sofa level, and it is wrong in a way that looks plausible.
    */
-  const widthFraction = footprintInches * room.placement.widthPerInch;
-  const heightFraction = (heightInches * room.placement.widthPerInch) / (HEIGHT / WIDTH);
+  const pixelWidth = Math.round(footprintInches * room.placement.widthPerInch * WIDTH);
+  const pixelHeight = Math.round(heightInches * room.placement.widthPerInch * WIDTH);
 
-  const pixelWidth = Math.round(widthFraction * WIDTH);
-  const pixelHeight = Math.round(heightFraction * HEIGHT);
-
-  // Centred on the wall, hung at eye level rather than floating.
-  const wallXs = room.placement.wall.map((point) => point.x);
-  const centreX = (Math.min(...wallXs) + Math.max(...wallXs)) / 2;
-  const left = Math.round(centreX * WIDTH - pixelWidth / 2);
-
-  const eyeLevelFraction = room.placement.floorY - (58 * room.placement.widthPerInch) / (HEIGHT / WIDTH);
-  const top = Math.round(Math.max(12, eyeLevelFraction * HEIGHT - pixelHeight / 2));
+  /**
+   * THE MEASURED HANG POINT, not the middle of the wall.
+   *
+   * Deriving the centre from the wall polygon put the bedroom piece beside the
+   * bed rather than over it, because the bare wall and the furniture are not
+   * centred on each other in any of these photographs. You hang over the sofa,
+   * over the headboard, over the console. That is a thing to look at and write
+   * down, which is what `placement.hang` is.
+   *
+   * Both values are fractions of the image WIDTH, `y` included, so multiplying
+   * by WIDTH is correct for both and nothing changes if the output size does.
+   */
+  const left = Math.round(room.placement.hang.x * WIDTH - pixelWidth / 2);
+  const top = Math.round(room.placement.hang.y * WIDTH - pixelHeight / 2);
 
   // Read as bytes, in parallel, before anything is laid out. Satori is handed
   // data URLs and never makes a request of its own.
   const [roomImage, artwork] = await Promise.all([
-    assetDataUrl(room.photo),
-    product.image ? assetDataUrl(`/artwork/${product.image}`) : Promise.resolve(null),
+    assetDataUrl(room.photo, request.origin),
+    product.image ? assetDataUrl(`/artwork/${product.image}`, request.origin) : Promise.resolve(null),
   ]);
 
   // Without the room there is no preview worth sending, and a frame on a blank

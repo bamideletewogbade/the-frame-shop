@@ -12,6 +12,18 @@
  *
  * REGENERATING: the scripts that made and measured these are described in
  * README.md under "The sample rooms". Both are offline, one-time steps.
+ *
+ * MEASURE AT THE WALL PLANE, NOT AT THE NEAREST EDGE OF THE FURNITURE. The
+ * bedroom and the hotel room were both measured against the foot of the bed,
+ * which is the part closest to the camera and therefore the widest part of it
+ * in the picture. The bed is 60 inches either way, so the number looked
+ * reasonable, and it made every piece hang about 1.8 times too large.
+ *
+ * The check that catches it: measure something small that is definitely flat
+ * against the wall or right beside it, a bedside table, a socket, a door, and
+ * see whether its width in inches comes out believable. The hotel bedside
+ * tables come out at 27 inches under the corrected scale and came out at 15
+ * under the old one.
  */
 
 import type { Room } from '@/lib/stage';
@@ -27,6 +39,7 @@ export const rooms: Room[] = [
       widthPerInch: 0.509 / 84,
       reference: 'three seat sofa',
       floorY: 0.862,
+      hang: { x: 0.494, y: 0.145 },
       light: 'left',
       wallTone: '#e7e4d6',
       uncertain: false,
@@ -40,13 +53,14 @@ export const rooms: Room[] = [
     photo: '/rooms/bedroom.jpg',
     placement: {
       wall: [{ x: 0.181, y: 0.025 }, { x: 0.735, y: 0.025 }, { x: 0.735, y: 0.525 }, { x: 0.335, y: 0.525 }],
-      widthPerInch: 0.58 / 60,
-      reference: 'double bed',
-      floorY: 0.79,
+      widthPerInch: 0.323 / 60,
+      reference: 'headboard',
+      floorY: 0.787,
+      hang: { x: 0.497, y: 0.16 },
       light: 'right',
       wallTone: '#e8e1cf',
       uncertain: false,
-      note: 'Measured against the bed, taken as 60 inches wide.',
+      note: 'Measured across the headboard, taken as 60 inches wide.',
     },
   },
   {
@@ -56,13 +70,14 @@ export const rooms: Room[] = [
     photo: '/rooms/hallway.jpg',
     placement: {
       wall: [{ x: 0.606, y: 0.01 }, { x: 0.948, y: 0.01 }, { x: 0.948, y: 0.7 }, { x: 0.565, y: 0.7 }],
-      widthPerInch: 0.114 / 32,
-      reference: 'doorway',
+      widthPerInch: 0.145 / 40,
+      reference: 'console table',
       floorY: 0.76,
+      hang: { x: 0.672, y: 0.31 },
       light: 'front',
       wallTone: '#e8e1cf',
       uncertain: false,
-      note: 'Measured against the door, taken as 32 inches wide.',
+      note: 'Measured across the console table, taken as 40 inches wide. The far door is the wrong reference here: it is at the end of the hall, several metres behind the wall a piece would hang on.',
     },
   },
   {
@@ -72,13 +87,14 @@ export const rooms: Room[] = [
     photo: '/rooms/hotel-room.jpg',
     placement: {
       wall: [{ x: 0.12, y: 0 }, { x: 0.87, y: 0 }, { x: 0.87, y: 0.235 }, { x: 0.12, y: 0.235 }],
-      widthPerInch: 0.65 / 76,
-      reference: 'king bed',
-      floorY: 0.86,
+      widthPerInch: 0.3525 / 76,
+      reference: 'headboard',
+      floorY: 0.807,
+      hang: { x: 0.496, y: 0.135 },
       light: 'right',
       wallTone: '#dedbd1',
       uncertain: false,
-      note: 'Measured against the bed, taken as 76 inches wide.',
+      note: 'Measured across the headboard, taken as 76 inches wide.',
     },
   },
   {
@@ -88,9 +104,10 @@ export const rooms: Room[] = [
     photo: '/rooms/office.jpg',
     placement: {
       wall: [{ x: 0.19, y: 0.02 }, { x: 0.99, y: 0.02 }, { x: 0.99, y: 0.79 }, { x: 0.65, y: 0.79 }],
-      widthPerInch: 0.58 / 48,
+      widthPerInch: 0.458 / 48,
       reference: 'desk',
-      floorY: 0.81,
+      floorY: 0.84,
+      hang: { x: 0.62, y: 0.175 },
       light: 'left',
       wallTone: '#d9d7ce',
       uncertain: false,

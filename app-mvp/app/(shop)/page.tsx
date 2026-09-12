@@ -9,31 +9,24 @@ const BRAND = 'tfs';
 const WHATSAPP = '2348168572880';
 
 /**
- * The three rooms the hero offers, with the scale measured for each.
+ * The three rooms the hero offers. Every number comes from data/rooms.ts.
  *
- * `widthPerInch` comes straight from data/rooms.ts, where it was measured once
- * against a known object in that photograph, so the number the hero shows is a
- * real measurement in whichever room is chosen. `centreX` and `centreY` are
- * where the piece hangs by default, in fractions of the image WIDTH, picked to
- * land on bare wall above the furniture.
+ * It used to carry its own table of hang points, tuned by eye against the
+ * hero's cropped box, which drifted away from the measured ones the /try page
+ * and the WhatsApp preview use. The crop is now undone inside the sizer, so
+ * there is one set of measurements and three things reading it.
  */
 const HERO_ROOMS = ['living-room', 'bedroom', 'hotel-room'].flatMap((id) => {
   const room = roomById(id);
   if (!room) return [];
-  const spot: Record<string, { x: number; y: number; ref: string }> = {
-    'living-room': { x: 0.44, y: 0.30, ref: 'sofa' },
-    'bedroom': { x: 0.45, y: 0.22, ref: 'bed' },
-    'hotel-room': { x: 0.49, y: 0.14, ref: 'bed' },
-  };
-  const at = spot[id];
   return [{
     id: room.id,
     name: room.name,
     photo: room.photo,
     widthPerInch: room.placement.widthPerInch,
-    centreX: at.x,
-    centreY: at.y,
-    reference: at.ref,
+    centreX: room.placement.hang.x,
+    centreY: room.placement.hang.y,
+    reference: room.placement.reference,
   }];
 });
 

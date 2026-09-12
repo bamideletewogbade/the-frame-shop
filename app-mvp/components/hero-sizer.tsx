@@ -25,13 +25,25 @@ import { Ruler } from '@/lib/icons';
  * gesture and the room should hold still for it.
  */
 
+/**
+ * Everything here is in fractions of the PHOTOGRAPH's width, straight out of
+ * data/rooms.ts, and the component converts into what is on screen.
+ *
+ * That conversion is the reason this used to carry a second, hand-tuned table
+ * of hang points that disagreed with the real one. The hero shows the
+ * photograph cropped, `object-fit: cover` inside a box whose shape changes at
+ * every breakpoint, so a point measured on the photograph is simply not at that
+ * fraction of the box. Rather than keep a set of numbers tuned by eye against
+ * one breakpoint, `cover` is undone below, which works at all of them and
+ * leaves data/rooms.ts as the only place a hang point is written down.
+ */
 export type SizerRoom = {
   id: string;
   name: string;
   photo: string;
   /** Fractions of the image width, per inch. Measured, not guessed. */
   widthPerInch: number;
-  /** Where to hang by default, as fractions of the image width. */
+  /** Where to hang by default, as fractions of the image width. Both of them. */
   centreX: number;
   centreY: number;
   reference: string;
@@ -60,6 +72,11 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  /** The photograph's own shape, read off the element once it has decoded.
+   *  Every room photo is 16:9 today, which is the starting value, but reading
+   *  it means a photograph swapped for a differently shaped one still lands in
+   *  the right place instead of quietly drifting. */
+  const [photoAspect, setPhotoAspect] = useState(768 / 1376);
 
   const room = rooms[roomIndex] ?? rooms[0];
   const piece = pieces[pieceIndex] ?? pieces[0];
@@ -77,7 +94,10 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
     return () => observer.disconnect();
   }, []);
 
-  // Hangs itself at the room's default spot whenever the room or piece changes.
+  // Hangs itself at the room's measured hang point whenever the room or piece
+  // changes. `at` is kept in the photograph's coordinates, not the box's, so a
+  // resize or a breakpoint change moves the piece with the wall behind it
+  // rather than sliding it across the room.
   useEffect(() => {
     setScale(1);
     setAt({ x: room.centreX, y: room.centreY });
@@ -121,15 +141,45 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
 
   const widthInches = piece.widthInches * scale;
   const heightInches = piece.heightInches * scale;
-  const w = widthInches * room.widthPerInch;
-  const h = heightInches * room.widthPerInch;
   const aspect = box.w ? box.h / box.w : 0.66;
 
-  /** Keeps the piece on the photograph, in the same width units as everything else. */
-  const clamp = (point: { x: number; y: number }) => ({
-    x: Math.min(Math.max(point.x, w / 2 + 0.02), Math.max(w / 2 + 0.02, 1 - w / 2 - 0.02)),
-    y: Math.min(Math.max(point.y, h / 2 + 0.02), Math.max(h / 2 + 0.02, aspect - h / 2 - 0.02)),
+  /**
+   * Undoing `object-fit: cover`.
+   *
+   * The photograph is scaled until it covers the box and the overflow is
+   * cropped away, so one photograph width is `cover` box widths on screen and
+   * the middle of the box is the middle of the photograph. Everything measured
+   * on the photograph passes through those two facts to become something that
+   * can be written into a style.
+   */
+  const cover = Math.max(1, aspect / photoAspect);
+  const perInch = room.widthPerInch * cover;
+  const w = widthInches * perInch;
+  const h = heightInches * perInch;
+
+  /** Photograph coordinates to box coordinates. Both in widths of their own. */
+  const toBox = (point: { x: number; y: number }) => ({
+    x: (point.x - 0.5) * cover + 0.5,
+    y: (point.y - photoAspect / 2) * cover + aspect / 2,
   });
+
+  /**
+   * Keeps the piece on the part of the photograph that is actually visible,
+   * which under a crop is narrower than the photograph. Bounds are worked out
+   * in the photograph's coordinates because that is what `at` holds.
+   */
+  const clamp = (point: { x: number; y: number }) => {
+    const halfW = w / cover / 2 + 0.02;
+    const halfH = h / cover / 2 + 0.02;
+    const seenX = 0.5 / cover;
+    const seenY = aspect / cover / 2;
+    const limit = (value: number, centre: number, seen: number, half: number) =>
+      Math.min(Math.max(value, centre - seen + half), Math.max(centre - seen + half, centre + seen - half));
+    return {
+      x: limit(point.x, 0.5, seenX, halfW),
+      y: limit(point.y, photoAspect / 2, seenY, halfH),
+    };
+  };
 
   const onGripDown = useCallback((event: React.PointerEvent) => {
     event.stopPropagation();
@@ -141,12 +191,12 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
   const onGripMove = useCallback((event: React.PointerEvent) => {
     const state = grip.current;
     if (!state || state.pointer !== event.pointerId || !box.w) return;
-    const base = piece.widthInches * room.widthPerInch * box.w;
+    const base = piece.widthInches * perInch * box.w;
     if (base < 1) return;
     // Doubled, because the corner is dragged outward and the piece grows both ways.
     const next = state.fromScale + ((event.clientX - state.fromX) * 2) / base;
     setScale(Math.min(2.1, Math.max(0.5, next)));
-  }, [box.w, piece.widthInches, room.widthPerInch]);
+  }, [box.w, piece.widthInches, perInch]);
 
   const onFrameDown = useCallback((event: React.PointerEvent) => {
     if (!at) return;
@@ -158,17 +208,20 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
   const onFrameMove = useCallback((event: React.PointerEvent) => {
     const state = move.current;
     if (!state || state.pointer !== event.pointerId || !box.w) return;
+    // Divided by `cover` as well as by the box width: a pixel of pointer travel
+    // crosses less of the photograph than of the box when the photograph has
+    // been scaled up to fill it, and without this the piece outruns the cursor.
     setAt(clamp({
-      x: state.atX + (event.clientX - state.fromX) / box.w,
-      y: state.atY + (event.clientY - state.fromY) / box.w,
+      x: state.atX + (event.clientX - state.fromX) / box.w / cover,
+      y: state.atY + (event.clientY - state.fromY) / box.w / cover,
     }));
-  }, [box.w, w, h, aspect]);
+  }, [box.w, w, h, aspect, cover, photoAspect]);
 
   const release = useCallback(() => {
     grip.current = null; move.current = null; setBusy(false);
   }, []);
 
-  const spot = at ? clamp(at) : { x: room.centreX, y: room.centreY };
+  const spot = toBox(clamp(at ?? { x: room.centreX, y: room.centreY }));
   const toY = (value: number) => `${(value * box.w) / (box.h || 1) * 100}%`;
 
   return (
@@ -179,7 +232,16 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
       onPointerLeave={rest}
     >
       <div className="sizer-scene" ref={sceneRef}>
-        <img className="sizer-room" src={room.photo} alt={`A ${room.name.toLowerCase()} with a bare wall`} draggable={false} />
+        <img
+          className="sizer-room"
+          src={room.photo}
+          alt={`A ${room.name.toLowerCase()} with a bare wall`}
+          draggable={false}
+          onLoad={(event) => {
+            const image = event.currentTarget;
+            if (image.naturalWidth) setPhotoAspect(image.naturalHeight / image.naturalWidth);
+          }}
+        />
 
         <div
           className={touched ? 'sizer-frame' : 'sizer-frame sizer-idle'}
