@@ -67,22 +67,41 @@ async function applySchema() {
 }
 
 /**
- * EVERY TABLE IN schema.sql MUST BE LISTED HERE. Adding one to the schema and
- * forgetting it here does not fail, it silently half-resets: `payments` was
- * missed when it was added, so every reset left the old rows behind. DROP TABLE
- * ... CASCADE drops the dependent CONSTRAINT, not the rows in the other table,
- * so those payments survived as orphans pointing at order ids that no longer
- * existed, and kept counting toward the month's takings. The first symptom was
- * a takings figure of ₦558,000 where the list underneath it showed ₦249,000.
+ * READ OUT OF schema.sql, NOT MAINTAINED BY HAND.
+ *
+ * This was a hand written list twice, and both times a new table was added to
+ * the schema and not to the list. It does not fail when that happens, it
+ * silently half-resets, which is the worst way for it to be wrong:
+ *
+ *   `payments` was missed, so every reset left orphaned payment rows that kept
+ *   counting toward the month's takings. Production reported ₦558,000 received
+ *   where the list underneath it showed ₦249,000.
+ *
+ *   `conversations` was missed, so a conversation survived a reset still
+ *   pointing at a customer id the reset had destroyed. The agent stopped
+ *   recognising a customer it had greeted by name ten minutes earlier.
+ *
+ * DROP TABLE ... CASCADE drops the dependent CONSTRAINT, not the rows in the
+ * other table, which is why the leftovers dangle rather than disappear.
+ *
+ * Deriving the list means the schema is the single source of truth and this
+ * class of bug cannot happen a third time.
  */
-const TABLES = ['customer_sessions', 'payments', 'expenses', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
+async function tableNames() {
+  const text = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
+  const names = [...text.matchAll(/create table if not exists\s+(\w+)/gi)].map((match) => match[1]);
+  if (!names.length) throw new Error('No tables found in db/schema.sql. The regex needs updating.');
+  return names;
+}
 
 async function dropEverything() {
-  // Order matters only for readability: cascade handles the references.
-  for (const table of TABLES) {
+  const tables = await tableNames();
+  // Reversed so children go before parents. Cascade would handle it either way;
+  // this just keeps the log readable.
+  for (const table of tables.reverse()) {
     await sql.query(`drop table if exists ${table} cascade`);
   }
-  console.log(`tables dropped (${TABLES.length})`);
+  console.log(`tables dropped (${tables.length}): ${tables.join(', ')}`);
 }
 
 const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);

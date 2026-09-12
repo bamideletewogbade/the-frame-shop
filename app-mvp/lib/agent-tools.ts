@@ -1,0 +1,399 @@
+﻿/**
+ * What the agent can do, and nothing else.
+ *
+ * SERVER ONLY.
+ *
+ * THE POINT OF THIS FILE. Every tool here is a thin wrapper over a function the
+ * website already calls. There is no second implementation of the shop: the
+ * agent prices a cart with `priceCart`, places an order with `createOrder`, and
+ * reads the catalogue from `data/catalogue.ts`, exactly as /api/cart and
+ * /api/checkout do. The day a price changes, both change, because there is only
+ * one of them.
+ *
+ * THE RULE, unchanged from everywhere else in this build:
+ *
+ *     The model returns identifiers. The server resolves them against real data.
+ *
+ * Every argument below is a slug, a quantity, a reference or an area. Nothing
+ * takes a price, a size, a stock level or a delivery date, so no amount of
+ * confident nonsense from a model can produce a wrong charge.
+ *
+ * AUTHORITY IS TIERED, and the tier is enforced by which tools are even
+ * offered, not by telling the model to be careful. A capability the agent does
+ * not have cannot be talked out of it.
+ *
+ *   tier 0, anyone        catalogue, sizing, leaving a name and number
+ *   tier 1, known phone   own orders, cart, placing an order
+ *   tier 2, never here    changing an email or phone, refunds, discounts
+ *
+ * Tier 2 is deliberately absent. Nigerian numbers get recycled, so possession
+ * of a phone must not be enough to take an account over. Those live on the
+ * website behind a password, and the agent's answer is a link.
+ */
+
+import { products, money, categories } from '@/data/catalogue';
+import { addToCart, clearCart, priceCart, readCart, setCartQty } from '@/lib/cart';
+import { createOrder, findOrder, captureLead } from '@/lib/repo';
+import { db } from '@/lib/db';
+import { isCustomerNumber } from '@/lib/phone';
+import type { Conversation } from '@/lib/conversations';
+import { setHandledBy, setState } from '@/lib/conversations';
+
+type Row = Record<string, unknown>;
+const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
+const num = (value: unknown) => (typeof value === 'number' ? value : Number(value ?? 0) || 0);
+
+/** What a tool gives back. `say` is for the customer; `data` is for the model. */
+export type ToolResult = { ok: boolean; say: string; data?: unknown };
+
+export type ToolContext = {
+  conversation: Conversation;
+  /** Null when the number has never bought anything and has no account. */
+  customerId: string | null;
+};
+
+/* ---- tier 0: no identity needed ---------------------------------------- */
+
+export async function searchCatalogue(query: string): Promise<ToolResult> {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+  const hits = products
+    .map((product) => {
+      const haystack = `${product.name} ${product.sizeLabel} ${product.finish} ${product.blurb} ${
+        categories.find((c) => c.id === product.categoryId)?.name ?? ''
+      }`.toLowerCase();
+      return { product, score: words.filter((word) => haystack.includes(word)).length };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  const list = (hits.length ? hits.map((h) => h.product) : products.slice(0, 5));
+
+  return {
+    ok: true,
+    say: list.map((p) => `${p.name}, ${p.sizeLabel}, ${p.finish}, ${money(p.priceMinor)}`).join('\n'),
+    // The model gets slugs so it can refer to a piece in a later tool call
+    // without having to spell the name back correctly.
+    data: list.map((p) => ({ slug: p.slug, name: p.name, sizeLabel: p.sizeLabel, finish: p.finish, price: money(p.priceMinor) })),
+  };
+}
+
+export async function pieceDetail(slug: string): Promise<ToolResult> {
+  const product = products.find((candidate) => candidate.slug === slug);
+  if (!product) return { ok: false, say: 'I could not find that piece.' };
+
+  return {
+    ok: true,
+    say: `${product.name}. ${product.sizeLabel}, ${product.finish}. ${money(product.priceMinor)}. ${product.blurb}`,
+    data: {
+      slug: product.slug, name: product.name, sizeLabel: product.sizeLabel,
+      finish: product.finish, price: money(product.priceMinor),
+      madeToOrder: product.madeToOrder,
+    },
+  };
+}
+
+/**
+ * Records a lead. The same validation the website's assistant uses, because a
+ * model told to look for Nigerian mobiles will otherwise hand back a price, a
+ * size, or the shop's own number.
+ */
+export async function leaveDetails(
+  context: ToolContext,
+  input: { name: string; phone: string; summary: string },
+): Promise<ToolResult> {
+  if (!isCustomerNumber(input.phone)) {
+    return { ok: false, say: 'That number does not look right. Could you send it again?' };
+  }
+
+  await captureLead({
+    name: input.name || 'Name not given',
+    phone: input.phone,
+    channel: context.conversation.channel === 'instagram' ? 'instagram' : 'whatsapp',
+    message: input.summary,
+    capturedByAssistant: true,
+  });
+
+  return { ok: true, say: 'Thank you. The shop has your details and will come back to you.' };
+}
+
+/* ---- tier 1: needs a known number --------------------------------------- */
+
+function needsAccount(): ToolResult {
+  return {
+    ok: false,
+    say: 'I need to know who you are first. If you have ordered before, tell me the name on the order, '
+      + 'or create an account at theframeshop.ng/account and I will find you.',
+  };
+}
+
+export async function showCart(context: ToolContext): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+  const priced = priceCart(await readCart(context.customerId));
+
+  if (!priced.lines.length) return { ok: true, say: 'Your cart is empty.', data: priced };
+
+  return {
+    ok: true,
+    say: priced.lines.map((l) => `${l.qty} x ${l.name}, ${l.sizeLabel}, ${money(l.lineMinor)}`).join('\n')
+      + `\nTotal before delivery: ${money(priced.itemsMinor)}`,
+    data: priced,
+  };
+}
+
+export async function cartAdd(context: ToolContext, slug: string, qty = 1): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+  const product = products.find((candidate) => candidate.slug === slug);
+  if (!product) return { ok: false, say: 'I could not find that piece.' };
+
+  await addToCart(context.customerId, slug, qty);
+  return showCart(context);
+}
+
+export async function cartSet(context: ToolContext, slug: string, qty: number): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+  await setCartQty(context.customerId, slug, qty);
+  return showCart(context);
+}
+
+/**
+ * Prices the cart for an area. Says what it WOULD cost and commits to nothing.
+ *
+ * Separate from placing the order on purpose: the agent can quote as often as
+ * it likes, and committing is a different verb behind a different gate.
+ */
+export async function quoteCart(context: ToolContext, area: string): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+
+  /**
+   * AN EMPTY AREA IS REFUSED, not stored.
+   *
+   * Found in testing: the model called this without an area even though the
+   * customer had given one. A quote with no destination was staged anyway,
+   * `placeOrder` then refused it for having no area, and the customer said yes
+   * four times to a confirmation that could never complete. Refusing here turns
+   * a silent loop into one clear instruction the model can act on.
+   */
+  if (!area.trim()) {
+    // Addressed to the MODEL, not the customer. Saying "which part of town" here
+    // made the agent demand a street name from somebody who had already said
+    // Ikeja GRA, because it repeated the question outwards instead of noticing
+    // it had failed to pass an argument it already had.
+    return {
+      ok: false,
+      say: 'You did not pass the area argument. Call quote_cart again with area set to whatever '
+        + 'place the customer named. An area as broad as a district is fine.',
+    };
+  }
+
+  const priced = priceCart(await readCart(context.customerId));
+  if (!priced.lines.length) return { ok: false, say: 'There is nothing in your cart yet.' };
+
+  // Staged rather than acted on. The next thing that happens is a confirmation,
+  // and the confirmation reads this, so a "yes" cannot apply to a cart that has
+  // changed since the quote was given.
+  await setState(context.conversation.id, {
+    pending: { kind: 'order', area, itemsMinor: priced.itemsMinor, count: priced.count },
+  });
+
+  return {
+    ok: true,
+    say: priced.lines.map((l) => `${l.qty} x ${l.name}, ${l.sizeLabel}, ${money(l.lineMinor)}`).join('\n')
+      + `\n\nPieces: ${money(priced.itemsMinor)}`
+      + `\nDelivery to ${area}: quoted by the shop before you pay.`,
+    data: { ...priced, area },
+  };
+}
+
+/**
+ * Places the order. THE ONLY TOOL THAT WRITES SOMETHING A CUSTOMER IS BILLED
+ * FOR, and it will not run on its own.
+ *
+ * It requires a `pending` order staged by `quoteCart`, which means the customer
+ * has been shown exactly what they are agreeing to. An agent that could jump
+ * straight here would be one ambiguous message away from ordering ninety
+ * thousand naira of frames because somebody typed "ok".
+ */
+export async function placeOrder(context: ToolContext): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+
+  const pending = (context.conversation.state.pending ?? null) as { kind?: string; area?: string } | null;
+  if (!pending || pending.kind !== 'order' || !pending.area) {
+    return { ok: false, say: 'Let me confirm what you are ordering and where it is going first.' };
+  }
+
+  const lines = await readCart(context.customerId);
+  const priced = priceCart(lines);
+  if (!priced.lines.length) return { ok: false, say: 'There is nothing in your cart.' };
+
+  const sql = db();
+  const person = await sql`select name, phone from customers where id = ${context.customerId}` as Row[];
+
+  /**
+   * THE PHONE IS THE CONVERSATION, never asked for.
+   *
+   * This used to take a `phone` argument, so the agent asked a customer on
+   * WhatsApp to tell it their phone number. They are messaging FROM it. The
+   * number Meta verified on the way in is better evidence than anything they
+   * could type, and asking makes the shop look like it is not paying attention.
+   */
+  const order = await createOrder({
+    customerName: str(person[0]?.name) || 'Customer',
+    phone: str(person[0]?.phone) || context.conversation.phoneKey,
+    area: pending.area,
+    channel: context.conversation.channel === 'instagram' ? 'instagram' : 'whatsapp',
+    items: priced.lines.map((line) => ({
+      productSlug: line.slug, name: line.name, sizeLabel: line.sizeLabel,
+      finish: line.finish, qty: line.qty, unitMinor: line.unitMinor,
+    })),
+    deliveryMinor: 0,
+  });
+
+  await sql`update orders set customer_id = ${context.customerId} where id = ${order.id}`;
+  await clearCart(context.customerId);
+  await setState(context.conversation.id, { pending: null });
+
+  return {
+    ok: true,
+    say: `Done. Your order is ${order.reference}, ${money(priced.itemsMinor)} for the pieces. `
+      + 'The shop will confirm delivery and how to pay. Nothing has been charged yet.',
+    data: { reference: order.reference },
+  };
+}
+
+export async function myOrders(context: ToolContext): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+
+  const sql = db();
+  const rows = await sql`
+    select o.reference, o.status, o.payment,
+           to_char(o.due_date, 'YYYY-MM-DD') as due_date,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor
+    from orders o left join order_items i on i.order_id = o.id
+    where o.customer_id = ${context.customerId}
+    group by o.id order by o.created_at desc limit 5
+  ` as Row[];
+
+  if (!rows.length) return { ok: true, say: 'You have no orders with us yet.' };
+
+  const LABEL: Record<string, string> = {
+    new: 'received', confirmed: 'confirmed', in_production: 'being made',
+    ready: 'ready', out_for_delivery: 'on the way', delivered: 'delivered', cancelled: 'cancelled',
+  };
+
+  return {
+    ok: true,
+    say: rows.map((row) =>
+      `${str(row.reference)}: ${LABEL[str(row.status)] ?? str(row.status)}, ${money(num(row.total_minor))}, promised ${str(row.due_date)}`,
+    ).join('\n'),
+    data: rows.map((row) => ({ reference: str(row.reference), status: str(row.status) })),
+  };
+}
+
+export async function orderStatus(context: ToolContext, reference: string): Promise<ToolResult> {
+  if (!context.customerId) return needsAccount();
+
+  const sql = db();
+  // Scoped to the caller IN THE QUERY. There is no path that reads any order
+  // and then checks whether it belongs to them, so there is nothing to forget.
+  const rows = await sql`
+    select id from orders
+    where customer_id = ${context.customerId} and upper(reference) = upper(${reference})
+  ` as Row[];
+
+  if (!rows.length) return { ok: false, say: `I cannot find ${reference} on your account.` };
+
+  const order = await findOrder(str(rows[0].id));
+  if (!order) return { ok: false, say: `I cannot find ${reference} on your account.` };
+
+  return {
+    ok: true,
+    say: `${order.reference}: ${order.status.replace(/_/g, ' ')}, ${order.payment.replace(/_/g, ' ')}. `
+      + `Promised for ${order.dueDate}.`,
+    data: { reference: order.reference, status: order.status, payment: order.payment },
+  };
+}
+
+/* ---- always available --------------------------------------------------- */
+
+/**
+ * Fetches a person, and stops the agent talking.
+ *
+ * Not a fallback. Some things should always reach a human: a complaint, a hotel
+ * project, anything about money that has gone wrong. Flipping the flag is what
+ * makes the promise real, because the loop checks it before calling the model
+ * at all.
+ */
+export async function handoff(context: ToolContext, reason: string): Promise<ToolResult> {
+  await setHandledBy(context.conversation.id, 'human');
+
+  /**
+   * THE NAME IS LOOKED UP, NOT INVENTED.
+   *
+   * This passed the literal string "WhatsApp customer", and captureLead upserts
+   * the customer record, so asking for a person RENAMED Tunde Bakare to
+   * "WhatsApp customer" in the shop's own database. His next order then went to
+   * the admin under that name. A placeholder that reaches a write is not a
+   * placeholder, it is data.
+   */
+  let name = 'Unnamed customer';
+  if (context.customerId) {
+    const sql = db();
+    const found = await sql`select name from customers where id = ${context.customerId}` as Row[];
+    if (found.length && str(found[0].name)) name = str(found[0].name);
+  }
+
+  await captureLead({
+    name,
+    phone: context.conversation.phoneKey,
+    channel: 'whatsapp',
+    message: `Asked for a person: ${reason}`.slice(0, 400),
+    capturedByAssistant: true,
+  }).catch(() => {});
+
+  return { ok: true, say: 'Let me get someone from the shop to take this. They will reply here shortly.' };
+}
+
+/* ---- the schema the model sees ------------------------------------------ */
+
+/**
+ * Descriptions are written for the model, not for us, and say what a tool is
+ * FOR rather than what it does. "Use when the customer asks where their order
+ * is" routes better than "returns order status".
+ */
+export const TOOL_SCHEMA = [
+  { name: 'search_catalogue', description: 'Find pieces the shop sells. Use for any question about what is available, sizes, finishes or prices.', input: { query: 'string' } },
+  { name: 'piece_detail', description: 'Everything about one piece, by its slug.', input: { slug: 'string' } },
+  { name: 'show_cart', description: 'What the customer currently has in their cart.', input: {} },
+  { name: 'cart_add', description: 'Put a piece in the cart. Needs the slug.', input: { slug: 'string', qty: 'number' } },
+  { name: 'cart_set', description: 'Change the quantity of a piece already in the cart. Zero removes it.', input: { slug: 'string', qty: 'number' } },
+  { name: 'quote_cart', description: 'Price the cart for a delivery area and show it back for confirmation. ALWAYS use this before placing an order.', input: { area: 'string' } },
+  { name: 'place_order', description: 'Place the order the customer has just confirmed. Only after quote_cart and only after they have clearly agreed. Takes no arguments: you already know who they are.', input: {} },
+  { name: 'my_orders', description: 'The customer\'s recent orders. Use for "where is my order".', input: {} },
+  { name: 'order_status', description: 'One order by its reference, like TFS-1042.', input: { reference: 'string' } },
+  { name: 'leave_details', description: 'Save a name and number so the shop can call back.', input: { name: 'string', phone: 'string', summary: 'string' } },
+  { name: 'handoff', description: 'Fetch a person. Use for complaints, refunds, hotel or bulk projects, or anything you are unsure about.', input: { reason: 'string' } },
+] as const;
+
+export type ToolName = typeof TOOL_SCHEMA[number]['name'];
+
+/** One place that maps a name to a function, so the loop cannot invent a tool. */
+export async function runTool(context: ToolContext, name: string, input: Record<string, unknown>): Promise<ToolResult> {
+  switch (name) {
+    case 'search_catalogue': return searchCatalogue(str(input.query));
+    case 'piece_detail': return pieceDetail(str(input.slug));
+    case 'show_cart': return showCart(context);
+    case 'cart_add': return cartAdd(context, str(input.slug), num(input.qty) || 1);
+    case 'cart_set': return cartSet(context, str(input.slug), num(input.qty));
+    case 'quote_cart': return quoteCart(context, str(input.area));
+    case 'place_order': return placeOrder(context);
+    case 'my_orders': return myOrders(context);
+    case 'order_status': return orderStatus(context, str(input.reference));
+    case 'leave_details': return leaveDetails(context, {
+      name: str(input.name), phone: str(input.phone), summary: str(input.summary),
+    });
+    case 'handoff': return handoff(context, str(input.reason));
+    default: return { ok: false, say: '', data: { error: `No such tool: ${name}` } };
+  }
+}

@@ -230,6 +230,51 @@ create table if not exists expenses (
 create index if not exists expenses_spent_idx on expenses (spent_at);
 create index if not exists expenses_category_idx on expenses (category);
 
+-- CONVERSATIONS, one per person per channel.
+--
+-- The website holds conversation state in the browser. WhatsApp has no browser,
+-- so it lives here, keyed on the normalised phone number, which is the same key
+-- customers and enquiries already use.
+--
+-- `handled_by` is the handoff. While it says 'human' the agent stays silent and
+-- a person answers. Without a flag like this, "hand off to a human" means the
+-- agent says it is fetching someone and then keeps talking over them.
+create table if not exists conversations (
+  id          text primary key,
+  channel     text not null default 'whatsapp'
+              check (channel in ('whatsapp', 'instagram', 'website', 'console')),
+  phone_key   text not null,
+  customer_id text references customers(id) on delete set null,
+  handled_by  text not null default 'agent' check (handled_by in ('agent', 'human')),
+  -- Whatever the agent is in the middle of: a cart being confirmed, a size
+  -- being asked about. Small, and a conversation is not a database.
+  state       jsonb not null default '{}'::jsonb,
+  last_at     timestamptz not null default now(),
+  created_at  timestamptz not null default now(),
+  unique (channel, phone_key)
+);
+
+create index if not exists conversations_last_idx on conversations (last_at desc);
+
+create table if not exists conversation_messages (
+  id              bigint generated always as identity primary key,
+  conversation_id text not null references conversations(id) on delete cascade,
+  direction       text not null check (direction in ('in', 'out')),
+  body            text not null default '',
+  -- The platform's own id for the message. UNIQUE, and that is the whole
+  -- idempotency story: Meta redelivers a webhook when it does not get a fast
+  -- 200, and a retried "place my order" that orders twice is the worst bug
+  -- available here. The insert fails, and nothing downstream runs.
+  external_id     text,
+  created_at      timestamptz not null default now()
+);
+
+create unique index if not exists conversation_messages_external_idx
+  on conversation_messages (external_id) where external_id is not null;
+
+create index if not exists conversation_messages_convo_idx
+  on conversation_messages (conversation_id, created_at);
+
 create table if not exists stock (
   product_slug text primary key,
   qty          integer not null default 0 check (qty >= 0),

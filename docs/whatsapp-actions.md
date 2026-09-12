@@ -177,17 +177,27 @@ Paystack must be CBN-licensed for this, which it is, and transaction records hav
 
 Since July 2025 Meta bills **per delivered template message**, priced by category and country, with volume tiers for utility and authentication and deliberately **no volume discount on marketing**. Replies inside the 24-hour service window are free.
 
-This changes the shape of the bill completely, and in the shop's favour:
+### And it changes again on 1 October 2026
 
-| What | Cost |
-|---|---|
-| Every reply within 24h of the customer's message | **free** |
-| "Your order is ready" outside the window | one **utility** template, cheap, volume-discounted |
-| "New pieces in stock, 20% off" | one **marketing** template, expensive, no discount |
+Checked on 12 September 2026, which is **nineteen days before this takes effect**, so it is worth getting into the plan now rather than discovering it in the first invoice.
 
-So the agent being *conversational* is nearly free. The bill is driven entirely by **how many notifications the shop pushes out**, and promotional blasting is where it gets expensive, which is exactly what Meta intends.
+| What | Until 30 Sep 2026 | From 1 Oct 2026 |
+|---|---|---|
+| Free-form reply within 24h | free, unlimited | **free for the first 1,000 a month per number**, then charged |
+| Utility template inside the window | free | **charged from the first one** |
+| Utility template outside the window | charged | charged |
+| Marketing template | charged, no volume discount | unchanged |
 
-**The practical rule: be reactive by default, proactive by exception.** Order status updates earn their template. Promotions need a reason.
+The allowance is **per phone number per month and does not roll over**. The 72-hour free entry point for people arriving from a click-to-WhatsApp ad survives.
+
+**What this means for this shop.** A thousand free service messages a month is roughly thirty a day. For a shop fielding a handful of enquiries a day that is comfortably free, and for a shop having genuine conversations at scale it is not. Since an agent replying conversationally sends far more messages than a human would, **the agent's chattiness now has a price**, which it did not last month.
+
+Two consequences worth designing for:
+
+1. **Say it in one message.** An agent that sends "Sure!" then "Let me check" then the answer has spent three of the thousand to do one message's work. Buttons and Flows help here as well as with clarity.
+2. **Count it.** `lib/guard.ts` meters model spend and knows nothing about Meta's. Outbound WhatsApp messages need the same treatment, against the monthly allowance rather than a daily budget.
+
+**The practical rule is unchanged and now better supported: be reactive by default, proactive by exception.**
 
 This is the number that should replace the guess in the proposal. It is not "₦30,000 of AI"; it is model tokens, which are measured and small, plus a per-notification fee that scales with outbound volume and nothing else.
 
