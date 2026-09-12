@@ -36,6 +36,7 @@ import { addToCart, clearCart, priceCart, readCart, setCartQty } from '@/lib/car
 import { createOrder, findOrder, captureLead } from '@/lib/repo';
 import { db } from '@/lib/db';
 import { isCustomerNumber } from '@/lib/phone';
+import { describeWidth, fitWall, parseWallWidth } from '@/lib/sizing';
 import type { Conversation } from '@/lib/conversations';
 import { setHandledBy, setState } from '@/lib/conversations';
 
@@ -54,8 +55,27 @@ export type ToolContext = {
 
 /* ---- tier 0: no identity needed ---------------------------------------- */
 
+/**
+ * Words that carry no signal in a frame shop's catalogue.
+ *
+ * "How much are your frames?" was matching on the word FRAMES, which appears in
+ * every multi-panel size label, so the answer was the gallery sets and the
+ * hotel room set: the shop was quoted as starting at ₦64,000 when it starts at
+ * ₦38,000, and a per-project price was offered as a retail one. In a shop that
+ * sells frames, "frame" is not a search term, it is punctuation.
+ */
+const NOISE = new Set([
+  'frame', 'frames', 'framed', 'framing', 'wall', 'walls', 'art', 'artwork',
+  'piece', 'pieces', 'print', 'prints', 'picture', 'pictures',
+  'how', 'much', 'are', 'your', 'you', 'the', 'a', 'an', 'is', 'do', 'have',
+  'got', 'any', 'what', 'for', 'and', 'me', 'my', 'i', 'want', 'need', 'like',
+  'please', 'can', 'get', 'buy', 'looking', 'in', 'of', 'to', 'on', 'with',
+]);
+
 export async function searchCatalogue(query: string): Promise<ToolResult> {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = query.toLowerCase()
+    .split(/\W+/)
+    .filter((word) => word.length > 1 && !NOISE.has(word));
 
   const hits = products
     .map((product) => {
@@ -68,7 +88,21 @@ export async function searchCatalogue(query: string): Promise<ToolResult> {
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
 
-  const list = (hits.length ? hits.map((h) => h.product) : products.slice(0, 5));
+  /**
+   * NO MATCH RETURNS THE CHEAPEST FEW, not an arbitrary slice.
+   *
+   * `products.slice(0, 5)` answered "how much are your frames?" with whatever
+   * happened to be first in the file, which included the hotel room set: a per
+   * project price, not a retail frame. The customer was told the shop starts at
+   * ₦64,000 when it starts at ₦38,000, which is both wrong and the kind of
+   * wrong that loses a sale before it starts.
+   */
+  const list = hits.length
+    ? hits.map((h) => h.product)
+    : [...products]
+        .filter((product) => !product.madeToOrder)
+        .sort((a, b) => a.priceMinor - b.priceMinor)
+        .slice(0, 5);
 
   return {
     ok: true,
@@ -91,6 +125,86 @@ export async function pieceDetail(slug: string): Promise<ToolResult> {
       finish: product.finish, price: money(product.priceMinor),
       madeToOrder: product.madeToOrder,
     },
+  };
+}
+
+/**
+ * The things the shop gets asked twenty times a week.
+ *
+ * Every one of these used to be a handoff. "Do you deliver to Abuja" was
+ * fetching a human to read out a line that is printed on the website, which
+ * wastes Ope's time, makes the agent look useless, and after 1 October costs a
+ * message to say nothing.
+ *
+ * The facts live here rather than in the prompt so they cannot be paraphrased
+ * into something slightly wrong. The model quotes them; it does not compose
+ * them.
+ */
+export async function shopFacts(topic: string): Promise<ToolResult> {
+  const FACTS: Record<string, string> = {
+    delivery: 'Lagos mainland: 2 to 3 working days. Lagos island including Lekki, Ikoyi, VI and Ajah: '
+      + '2 to 4 working days. Outside Lagos: usually 3 to 7 working days, by courier. '
+      + 'The cost is quoted per order once we know the area, and confirmed before you pay.',
+    payment: 'Bank transfer, cash, or card. Nothing is charged when you place an order: the shop '
+      + 'confirms the total including delivery first, then sends payment details.',
+    leadTime: 'Pieces in stock are ready to ship. Made to order pieces take about two weeks.',
+    location: 'The shop is at 60 Shipeolu Street, Palmgrove, Lagos.',
+    custom: 'Yes, custom sizes are made to order. Send the measurements or a photograph of the wall '
+      + 'and the shop will work out what fits and quote it.',
+    returns: 'If a piece arrives damaged the shop replaces it. Tell us within a few days and send a photograph.',
+    installation: 'Every piece arrives wired and ready to hang. For hotels and larger projects the shop installs.',
+  };
+
+  const wanted = topic.toLowerCase();
+  const matched = Object.entries(FACTS).filter(([key, value]) =>
+    wanted.includes(key.toLowerCase()) || value.toLowerCase().split(/\W+/).some((word) => word.length > 4 && wanted.includes(word)));
+
+  const chosen = matched.length ? matched : Object.entries(FACTS);
+
+  return {
+    ok: true,
+    say: chosen.map(([, value]) => value).join('\n\n'),
+    data: Object.fromEntries(chosen),
+  };
+}
+
+/**
+ * What size suits a wall. The question this shop exists to answer.
+ *
+ * Takes whatever the customer said about their wall, so "about 3 metres",
+ * "120cm" and "8 foot" all work. If no measurement can be read out of it, that
+ * is said plainly rather than guessed at, because a confident recommendation
+ * from a made up wall width is worse than asking again.
+ */
+export async function sizeForWall(description: string): Promise<ToolResult> {
+  const inches = parseWallWidth(description);
+
+  if (!inches || inches < 12 || inches > 600) {
+    return {
+      ok: false,
+      say: 'Ask how wide the wall is. Metres, feet or centimetres are all fine, and roughly is fine too.',
+    };
+  }
+
+  const fit = fitWall(inches);
+
+  if (!fit.matches.length) {
+    return {
+      ok: false,
+      say: `A wall of ${describeWidth(inches)} is smaller than anything in the catalogue. `
+        + 'Offer a custom size and use handoff.',
+    };
+  }
+
+  return {
+    ok: true,
+    say: `For a wall ${describeWidth(fit.wallInches)}, the piece should span about `
+      + `${fit.idealLowInches} to ${fit.idealHighInches} inches across. These suit it:\n`
+      + fit.matches.map((match) =>
+        `${match.name}, ${match.sizeLabel}, ${match.finish}, ${match.price}. `
+        + `Spans ${match.footprintInches} inches, covering ${Math.round(match.coverage * 100)}% of the wall.`,
+      ).join('\n'),
+    data: fit,
   };
 }
 
@@ -120,11 +234,23 @@ export async function leaveDetails(
 
 /* ---- tier 1: needs a known number --------------------------------------- */
 
+/**
+ * Addressed to the MODEL, not repeated at the customer.
+ *
+ * It used to read "tell me the name on your previous order", which the agent
+ * then said verbatim to somebody who had just asked for "the big black one"
+ * and never ordered anything. They got asked about an order they had never
+ * placed instead of being helped to buy a frame.
+ *
+ * A cart is not something to gatekeep. Keep selling, and get the number at the
+ * point it is actually needed.
+ */
 function needsAccount(): ToolResult {
   return {
     ok: false,
-    say: 'I need to know who you are first. If you have ordered before, tell me the name on the order, '
-      + 'or create an account at theframeshop.ng/account and I will find you.',
+    say: 'This number has no account, so there is no cart to use. Do NOT ask about previous orders. '
+      + 'Carry on helping them choose, and when they are ready to order, use leave_details to take '
+      + 'their name and number so the shop can finish it with them.',
   };
 }
 
@@ -365,6 +491,8 @@ export async function handoff(context: ToolContext, reason: string): Promise<Too
 export const TOOL_SCHEMA = [
   { name: 'search_catalogue', description: 'Find pieces the shop sells. Use for any question about what is available, sizes, finishes or prices.', input: { query: 'string' } },
   { name: 'piece_detail', description: 'Everything about one piece, by its slug.', input: { slug: 'string' } },
+  { name: 'shop_facts', description: 'Delivery times and cost, payment, lead times, the address, custom sizes, damage and installation. Use this INSTEAD of handoff for any of those; never answer them from memory.', input: { topic: 'string' } },
+  { name: 'size_for_wall', description: 'What size suits a wall. Use whenever someone describes a wall or asks what size to get. Pass their whole description, however they phrased the measurement.', input: { description: 'string' } },
   { name: 'show_cart', description: 'What the customer currently has in their cart.', input: {} },
   { name: 'cart_add', description: 'Put a piece in the cart. Needs the slug.', input: { slug: 'string', qty: 'number' } },
   { name: 'cart_set', description: 'Change the quantity of a piece already in the cart. Zero removes it.', input: { slug: 'string', qty: 'number' } },
@@ -383,6 +511,8 @@ export async function runTool(context: ToolContext, name: string, input: Record<
   switch (name) {
     case 'search_catalogue': return searchCatalogue(str(input.query));
     case 'piece_detail': return pieceDetail(str(input.slug));
+    case 'shop_facts': return shopFacts(str(input.topic));
+    case 'size_for_wall': return sizeForWall(str(input.description));
     case 'show_cart': return showCart(context);
     case 'cart_add': return cartAdd(context, str(input.slug), num(input.qty) || 1);
     case 'cart_set': return cartSet(context, str(input.slug), num(input.qty));
