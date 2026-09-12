@@ -22,7 +22,7 @@ import { ImageResponse } from 'next/og';
 import { env } from 'cloudflare:workers';
 import { products } from '@/data/catalogue';
 import { rooms } from '@/data/rooms';
-import { blockSize } from '@/lib/stage';
+import { blockSize, foreshorten, vanishingPoint } from '@/lib/stage';
 
 /**
  * Reads a static file as a data URL.
@@ -127,7 +127,12 @@ export async function compositePiece(request: CompositeRequest): Promise<Respons
    * the image HEIGHT. Getting this wrong is the bug that once hung pieces at
    * sofa level, and it is wrong in a way that looks plausible.
    */
-  const pixelWidth = Math.round(footprintInches * room.placement.widthPerInch * WIDTH);
+  /**
+   * A turned wall squashes what hangs on it sideways and leaves heights alone,
+   * which is why only the width is divided down here.
+   */
+  const squash = foreshorten(room.placement);
+  const pixelWidth = Math.round(footprintInches * room.placement.widthPerInch * squash * WIDTH);
   const pixelHeight = Math.round(heightInches * room.placement.widthPerInch * WIDTH);
 
   /**
@@ -144,6 +149,30 @@ export async function compositePiece(request: CompositeRequest): Promise<Respons
    */
   const left = Math.round(room.placement.hang.x * WIDTH - pixelWidth / 2);
   const top = Math.round(room.placement.hang.y * WIDTH - pixelHeight / 2);
+
+  /**
+   * PUTTING THE PIECE IN THE PLANE OF THE WALL, as far as this renderer can.
+   *
+   * On the hallway's wall every real line, the skirting, the top of the console
+   * table, runs away toward a vanishing point, and a frame whose edges are
+   * dead horizontal reads as a sticker laid on a photograph rather than an
+   * object in the room. Sloping the top and bottom to aim at that same point
+   * is most of what fixes it.
+   *
+   * WHAT IS MISSING, and it is worth being straight about. A real frame on a
+   * turned wall is a trapezoid: its far side is genuinely shorter than its near
+   * side. That takes a perspective transform, and satori has only the flat
+   * kind, so this is a parallelogram. The browser does draw the trapezoid, in
+   * components/stage-view.tsx, because CSS has real 3D. Both are the same size
+   * in inches, which is the part a customer buys against; only the corners
+   * differ, and only on the one wall in five that is turned at all.
+   */
+  const vanish = vanishingPoint(room.placement);
+  const skewDegrees = vanish
+    ? (Math.atan(
+        (vanish.y * HEIGHT - (top + pixelHeight / 2)) / (vanish.x * WIDTH - (left + pixelWidth / 2)),
+      ) * 180) / Math.PI
+    : 0;
 
   // Read as bytes, in parallel, before anything is laid out. Satori is handed
   // data URLs and never makes a request of its own.
@@ -173,6 +202,7 @@ export async function compositePiece(request: CompositeRequest): Promise<Respons
                 display: 'flex',
                 position: 'absolute',
                 left, top, width: pixelWidth, height: pixelHeight,
+                ...(skewDegrees ? { transform: `skewY(${skewDegrees.toFixed(2)}deg)` } : {}),
                 // The frame itself. A moulding and a mount, drawn rather than
                 // photographed, so the proportions stay honest at any size.
                 border: `${Math.max(3, Math.round(pixelWidth * 0.022))}px solid #1c1a17`,

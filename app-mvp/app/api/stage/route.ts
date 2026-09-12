@@ -90,8 +90,9 @@ WHAT TO FIND
 4. "floorY": where the floor meets the wall, as a fraction of image height. If the floor is not visible, estimate from the furniture and say so in the note.
 5. "hangCentre": where the middle of a single framed piece should sit in this room. Not the middle of the bare wall: a piece hangs over the furniture below it, centred on the sofa, the headboard, the console table, and that is usually not the middle of the wall. Height: about 58 inches from the floor, or high enough to leave 8 to 10 inches of clear wall above the back of a sofa or a headboard, whichever is lower.
 6. "light": one of left, right, front, above. Which side the main light comes from.
-7. "wallTone": the wall's average colour as a hex string like "#e8e2d6".
-8. "uncertain": true when there is no object in the photograph whose real size you actually know. Guessing is worse than saying so, because the customer buys against this number.
+7. "tilt": how far that wall is turned away from the camera, in degrees from -75 to 75. 0 means you are looking straight at it and its corners form a rectangle in the photograph. Negative means its LEFT edge is further from the camera, positive means its RIGHT edge is. Judge it from lines you know are horizontal in the room, the skirting board, the top of a door frame, the join with the ceiling: if they run flat across the photograph the wall is square on and the answer is 0, and the more steeply they slope the more it is turned. A wall down the side of a corridor is often 50 or more. Most walls photographed head on are under 10.
+8. "wallTone": the wall's average colour as a hex string like "#e8e2d6".
+9. "uncertain": true when there is no object in the photograph whose real size you actually know. Guessing is worse than saying so, because the customer buys against this number.
 
 RULES
 - Never invent a reference object that is not visible in the photograph.
@@ -99,7 +100,7 @@ RULES
 - No em dashes.
 
 Reply with json only, no prose around it. Return json in exactly this shape:
-{"wall":[{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number}],"reference":string,"referenceInches":number,"referenceWidth":number,"floorY":number,"hangCentre":{"x":number,"y":number},"light":"left"|"right"|"front"|"above","wallTone":string,"uncertain":boolean,"note":string}`,
+{"wall":[{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number},{"x":number,"y":number}],"reference":string,"referenceInches":number,"referenceWidth":number,"floorY":number,"hangCentre":{"x":number,"y":number},"tilt":number,"light":"left"|"right"|"front"|"above","wallTone":string,"uncertain":boolean,"note":string}`,
         },
         {
           role: 'user',
@@ -168,9 +169,28 @@ Reply with json only, no prose around it. Return json in exactly this shape:
 
     const hang = sane ? { x: askedX, y: askedY * aspect } : fallback;
 
+    /**
+     * How far the wall is turned, clamped hard and rounded to whole degrees.
+     *
+     * CLAMPED BECAUSE THE COST IS ASYMMETRIC. The scale is divided by the
+     * cosine of this, so an answer of 85 when the truth is 10 multiplies every
+     * piece by eleven. A wall genuinely seen at more than 75 degrees is a
+     * sliver no one would hang anything on, so refusing to believe the extremes
+     * loses nothing real and rules out the disaster.
+     *
+     * Note that `widthPerInch` above is measured off the photograph and is
+     * therefore already squashed by the turn, while a Placement wants the
+     * unsquashed scale. Dividing here is what keeps a customer's own room
+     * consistent with the five that were measured by hand.
+     */
+    const askedTilt = Number(parsed.tilt);
+    const tilt = Number.isFinite(askedTilt) ? Math.round(Math.min(75, Math.max(-75, askedTilt))) : 0;
+    const squash = Math.cos((tilt * Math.PI) / 180);
+
     const placement: Placement = {
       wall,
-      widthPerInch,
+      widthPerInch: widthPerInch / squash,
+      tilt,
       reference: typeof parsed.reference === 'string' ? parsed.reference.trim().slice(0, 60) : '',
       floorY,
       hang,

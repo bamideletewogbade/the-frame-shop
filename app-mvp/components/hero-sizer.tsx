@@ -46,6 +46,8 @@ export type SizerRoom = {
   /** Where to hang by default, as fractions of the image width. Both of them. */
   centreX: number;
   centreY: number;
+  /** How far the wall is turned from the lens, in degrees. See lib/stage.ts. */
+  tilt: number;
   reference: string;
 };
 
@@ -253,6 +255,12 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
             // the container width and then adds the borders on top, which drew
             // the piece 2.8% taller than the number claimed.
             aspectRatio: `${piece.widthInches} / ${piece.heightInches}`,
+            // Into the plane of the wall, then out from it. Overrides the
+            // translateZ in the stylesheet, which cannot know the wall's angle.
+            // All three hero rooms are photographed square on so the rotation
+            // is currently zero in every one of them, and it is written this
+            // way so that swapping in a room that is not stays correct.
+            transform: `rotateY(${room.tilt}deg) translateZ(${FRAME_Z}px)`,
           }}
           onPointerDown={onFrameDown}
           onPointerMove={onFrameMove}

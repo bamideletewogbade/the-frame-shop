@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { blockSize, type Dims, type Placement } from '@/lib/stage';
+import { blockSize, FOCAL_WIDTHS, type Dims, type Placement } from '@/lib/stage';
 
 /**
  * Hangs a real piece on a real wall, to scale.
@@ -80,6 +80,19 @@ function shadowFor(light: Placement['light'], scale: number) {
   return `${x}px ${y}px ${blur}px rgba(18, 16, 13, .38)`;
 }
 
+/** How far the room leans with the pointer. Small: a room that swings is broken. */
+const LEAN_DEG = 2.6;
+
+/**
+ * How far a framed piece stands off the wall, in inches.
+ *
+ * A real one is about this, moulding plus the hanging hardware, and using the
+ * true figure rather than a pixel count means the stand-off scales with the
+ * room like everything else here: it is bigger on a near wall and smaller on a
+ * far one, without a second rule to maintain.
+ */
+const DEPTH_INCHES = 1.6;
+
 export function StageView({ photo, placement, piece, busy, onMeasure }: {
   photo: string;
   placement: Placement;
@@ -91,6 +104,8 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
   onMeasure?: (inches: { width: number; height: number; custom: boolean; fits: boolean }) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const lean = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [artMissing, setArtMissing] = useState(false);
 
@@ -169,6 +184,9 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
 
   const onPointerDown = useCallback((event: React.PointerEvent) => {
     if (!at) return;
+    // Stand the room up before the drag starts. Sizing is a precise gesture and
+    // a leaning room moves under it.
+    if (sceneRef.current) sceneRef.current.style.transform = '';
     (event.target as Element).setPointerCapture?.(event.pointerId);
     drag.current = { pointer: event.pointerId, fromX: event.clientX, fromY: event.clientY, atX: at.x, atY: at.y };
   }, [at]);
@@ -183,6 +201,49 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
   }, [size.width]);
 
   const onPointerUp = useCallback(() => { drag.current = null; grip.current = null; }, []);
+
+  /**
+   * The room leans with the pointer, a couple of degrees.
+   *
+   * WHAT IT IS FOR, because a tilting photograph on its own is a gimmick. The
+   * frame stands off the wall on the Z axis, so when the scene turns it
+   * parallaxes against the wall behind it: it moves by a different amount from
+   * the picture it is hanging on. That is the thing the eye reads as "object in
+   * a room" rather than "rectangle on a JPEG", and it is the whole argument
+   * this page exists to make.
+   *
+   * Held still while the piece is being dragged or resized. Sizing is a precise
+   * gesture and the room should not move under it. Skipped on touch, where
+   * there is no hovering pointer to drive it and every move is a drag.
+   */
+  const onLean = useCallback((event: React.PointerEvent) => {
+    const scene = sceneRef.current;
+    const element = boxRef.current;
+    if (!scene || !element || event.pointerType === 'touch' || drag.current || grip.current) return;
+    // Asked for in JavaScript rather than overridden in the stylesheet: an
+    // !important transform there would also beat the one `composite()` sets to
+    // stand the room upright before reading coordinates off the DOM.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = element.getBoundingClientRect();
+    const mx = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+    const my = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    if (lean.current) cancelAnimationFrame(lean.current);
+    lean.current = requestAnimationFrame(() => {
+      // `scale(var(--bleed))` carries the stylesheet's resting scale through the
+      // lean. Leaving it off would shrink the piece by 4% the moment the
+      // pointer arrived, on the one page whose whole claim is that what is on
+      // screen is the size that arrives.
+      scene.style.transform =
+        `rotateY(${(mx * LEAN_DEG).toFixed(2)}deg) rotateX(${(my * -LEAN_DEG * 0.65).toFixed(2)}deg) scale(var(--bleed))`;
+      lean.current = 0;
+    });
+  }, []);
+
+  const onRest = useCallback(() => {
+    if (lean.current) cancelAnimationFrame(lean.current);
+    lean.current = 0;
+    if (sceneRef.current) sceneRef.current.style.transform = '';
+  }, []);
 
   const onGripDown = useCallback((event: React.PointerEvent) => {
     event.stopPropagation();
@@ -238,8 +299,30 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
   const borderPx = Math.max(2, pieceWidthPx * 0.045);
   const shadowScale = Math.max(0.4, pieceWidthPx / 220);
 
+  /**
+   * THE PERSPECTIVE IS THE PHOTOGRAPH'S OWN, not a number chosen because it
+   * looked nice. A phone sees about 65 degrees across, which puts its focal
+   * length near 1.1 image widths, so setting the CSS perspective to 1.1 times
+   * the displayed width makes the browser's camera the same shape as the one
+   * that took the picture. Turning a piece into the plane of the wall then
+   * lands its edges on the same vanishing point as the skirting board.
+   *
+   * It also makes the lean read as the room turning rather than as the image
+   * being sheared, which a wrong perspective always looks like.
+   */
+  const perspectivePx = Math.max(240, size.width * FOCAL_WIDTHS);
+  const depthPx = DEPTH_INCHES * placement.widthPerInch * size.width;
+
   return (
-    <div className="stage" ref={boxRef} data-busy={busy ? 'true' : 'false'}>
+    <div
+      className="stage"
+      ref={boxRef}
+      data-busy={busy ? 'true' : 'false'}
+      style={{ perspective: `${perspectivePx}px` }}
+      onPointerMove={onLean}
+      onPointerLeave={onRest}
+    >
+    <div className="stage-scene" ref={sceneRef}>
       <img src={photo} alt="Your room" draggable={false} />
 
       <div
@@ -252,6 +335,9 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
           gridTemplateColumns: `repeat(${block.columns}, 1fr)`,
           gap: `${gapPx}px`,
           filter: `drop-shadow(${shadowFor(placement.light, shadowScale)})`,
+          // Into the plane of the wall, then out from it by the thickness of a
+          // real frame. The second half is what parallaxes when the room leans.
+          transform: `rotateY(${placement.tilt}deg) translateZ(${depthPx.toFixed(1)}px)`,
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -299,6 +385,10 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
         />
       </div>
 
+      {/* Inside the scene, so it travels with the room rather than sliding
+          away from the piece it is labelling every time the room leans. It
+          stays on the wall plane, not out on the frame's Z, because it is the
+          interface talking and not part of the furniture. */}
       <span
         className={inches.width === Math.round(block.blockWidth) ? 'stage-size' : 'stage-size custom'}
         style={{ left: toPercentX(at.x), top: toPercentY(at.y + blockHeightFraction) }}
@@ -306,6 +396,7 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
         {inches.width} x {inches.height} in
         {Math.abs(scale - 1) > 0.04 ? <em>made to order</em> : null}
       </span>
+    </div>
     </div>
   );
 }

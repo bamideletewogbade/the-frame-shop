@@ -40,6 +40,7 @@ export const rooms: Room[] = [
       reference: 'three seat sofa',
       floorY: 0.862,
       hang: { x: 0.494, y: 0.145 },
+      tilt: 0,
       light: 'left',
       wallTone: '#e7e4d6',
       uncertain: false,
@@ -57,6 +58,7 @@ export const rooms: Room[] = [
       reference: 'headboard',
       floorY: 0.787,
       hang: { x: 0.497, y: 0.16 },
+      tilt: 0,
       light: 'right',
       wallTone: '#e8e1cf',
       uncertain: false,
@@ -70,10 +72,20 @@ export const rooms: Room[] = [
     photo: '/rooms/hallway.jpg',
     placement: {
       wall: [{ x: 0.606, y: 0.01 }, { x: 0.948, y: 0.01 }, { x: 0.948, y: 0.7 }, { x: 0.565, y: 0.7 }],
-      widthPerInch: 0.145 / 40,
+      /**
+       * The one turned wall, so this is the one scale that is NOT what a ruler
+       * held against the photograph would read.
+       *
+       * The console table is 40 inches along the wall and covers 0.145 of the
+       * image, but only because the wall is seen at an angle. Undoing the
+       * angle gives the scale the wall would have square on, which is what the
+       * renderers expect, and they put the angle back.
+       */
+      widthPerInch: 0.145 / 40 / Math.cos((55 * Math.PI) / 180),
       reference: 'console table',
       floorY: 0.76,
       hang: { x: 0.672, y: 0.31 },
+      tilt: -55,
       light: 'front',
       wallTone: '#e8e1cf',
       uncertain: false,
@@ -91,6 +103,7 @@ export const rooms: Room[] = [
       reference: 'headboard',
       floorY: 0.807,
       hang: { x: 0.496, y: 0.135 },
+      tilt: 0,
       light: 'right',
       wallTone: '#dedbd1',
       uncertain: false,
@@ -108,6 +121,10 @@ export const rooms: Room[] = [
       reference: 'desk',
       floorY: 0.84,
       hang: { x: 0.62, y: 0.175 },
+      // Very slightly turned: the camera sits left of centre, so the right of
+      // this wall is a touch further away. Small enough to argue about, big
+      // enough that a dead flat rectangle looks stuck on.
+      tilt: 4,
       light: 'left',
       wallTone: '#d9d7ce',
       uncertain: false,

@@ -96,8 +96,26 @@ export function TryIt({ pieces, initialSlug }: { pieces: Piece[]; initialSlug?: 
   function composite(): string | null {
     const stage = document.querySelector('.stage') as HTMLElement | null;
     const photo = stage?.querySelector('img') as HTMLImageElement | null;
-    const stageBox = stage?.getBoundingClientRect();
-    if (!photo || !stageBox || !photo.naturalWidth) return null;
+    if (!photo || !stage || !photo.naturalWidth) return null;
+
+    /**
+     * Stand the room upright first.
+     *
+     * This reads positions out of the DOM with getBoundingClientRect, and that
+     * returns an axis aligned box: under the lean it is the box AROUND a
+     * rotated frame, which is wider than the frame and in the wrong place. The
+     * saved picture would have come out subtly bigger than the measurement it
+     * is supposed to prove, which is the one error this whole tool exists to
+     * avoid.
+     *
+     * Clearing the transform and reading in the same synchronous block means no
+     * paint happens in between, so nothing flickers. The lean comes back on the
+     * next pointer move either way.
+     */
+    const scene = stage.querySelector('.stage-scene') as HTMLElement | null;
+    const leaning = scene?.style.transform ?? '';
+    if (scene) scene.style.transform = 'none';
+    const stageBox = stage.getBoundingClientRect();
 
     const canvas = document.createElement('canvas');
     canvas.width = photo.naturalWidth;
@@ -122,6 +140,8 @@ export function TryIt({ pieces, initialSlug }: { pieces: Piece[]; initialSlug?: 
       const inset = Math.max(2, w * 0.05);
       context.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
     }
+
+    if (scene) scene.style.transform = leaning;
     return canvas.toDataURL('image/jpeg', 0.9);
   }
 

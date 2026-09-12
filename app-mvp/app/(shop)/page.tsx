@@ -26,6 +26,7 @@ const HERO_ROOMS = ['living-room', 'bedroom', 'hotel-room'].flatMap((id) => {
     widthPerInch: room.placement.widthPerInch,
     centreX: room.placement.hang.x,
     centreY: room.placement.hang.y,
+    tilt: room.placement.tilt,
     reference: room.placement.reference,
   }];
 });

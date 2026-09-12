@@ -535,12 +535,75 @@ h1, .display { font-weight: 300; }
      biggest thing on the page, and claiming the gesture across all of it meant
      a phone could not scroll past it. The draggable piece and its grip claim
      the gesture themselves, which is where it belongs. */
+
+  /* `perspective` itself is written inline by components/stage-view.tsx,
+     because it is derived from the measured width of this box: the browser's
+     camera is set to the same shape as the one that took the photograph. The
+     origin stays at the middle, which is where a camera's own axis is, so a
+     piece turned into the plane of the wall aims at the same vanishing point
+     as the skirting board does. */
+  perspective-origin: 50% 50%;
 }
+
+/* The room itself, which leans. Separate from .stage so that the size readout
+   can sit outside it and stay upright: interface that tips over is just hard
+   to read. */
+.stage-scene {
+  position: relative; transform-style: preserve-3d;
+  transition: transform .5s var(--ease);
+
+  /* A little wider than the box that holds it, so turning it never drags a
+     corner of the photograph inside the frame and shows the background behind.
+     At the couple of degrees this leans, a corner moves about 2% of the width.
+
+     CONSTANT, not something that switches on while the pointer is over it. A
+     scale that appears on hover would change the size of the piece on screen by
+     4%, and this page's entire promise is that the size on screen is the size
+     that arrives. Held still it costs a 2% crop off each edge of the room,
+     which nobody will ever notice, and the piece keeps exactly its true
+     proportion to the sofa either way.
+
+     The number lives here and components/stage-view.tsx writes the lean as
+     `scale(var(--bleed))`, so there is one of it. */
+  --bleed: 1.04;
+  transform: scale(var(--bleed));
+}
+.stage-scene > img { display: block; width: 100%; height: auto; user-select: none; }
 .stage > img { display: block; width: 100%; height: auto; user-select: none; }
 
-/* Positioned in percentages of the container so it holds on any screen. */
-.stage-piece { position: absolute; display: grid; cursor: grab; touch-action: none; }
+/* Positioned in percentages of the container so it holds on any screen.
+   `transform` is inline: it carries the wall's own angle, so the piece sits in
+   the plane of the wall rather than flat against the lens, and then stands off
+   that wall by the real thickness of a frame. The stand-off is what parallaxes
+   when the room leans, and parallax against the wall behind it is the thing the
+   eye reads as an object in a room. */
+.stage-piece {
+  position: absolute; display: grid; cursor: grab; touch-action: none;
+  transform-style: preserve-3d;
+}
 .stage-piece:active { cursor: grabbing; }
+
+/* A sliver of the moulding's depth, so the frame has a side as well as a face.
+   Drawn rather than photographed, like the frame itself, and it only shows on
+   a wall that is turned enough to see one. */
+.stage-frame::after {
+  content: ''; position: absolute; top: 0; bottom: 0; right: -1px; width: 2px;
+  background: linear-gradient(to right, rgba(255,255,255,.16), rgba(0,0,0,.34));
+  pointer-events: none;
+}
+
+/* The lean goes; the wall's own angle stays. One is motion and the other is
+   geometry, and a piece drawn flat against the lens on a corridor wall is not
+   an accessibility improvement, it is just wrong.
+
+   The lean is switched off in components/stage-view.tsx rather than overridden
+   here with !important, because an !important transform would also beat the
+   one the download compositor sets to stand the room upright before it reads
+   coordinates, and the saved picture would come out 4% off. */
+@media (prefers-reduced-motion: reduce) {
+  .stage-scene { transition: none; }
+  .try-rooms button:hover, .try-rooms button:active { transform: none; }
+}
 .stage-frame {
   position: relative; display: block; border-style: solid; overflow: hidden;
   background: #F4F0E8;
@@ -575,13 +638,23 @@ h1, .display { font-weight: 300; }
   color: var(--faint); font-weight: 500;
 }
 
-.try-rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* The pickers are rooms too, so they behave like rooms: each one leans back a
+   little as the pointer reaches it, the way you tip a photograph toward you to
+   look at it. Same perspective trick as the stage, one tenth of the commitment,
+   because these are a choice to make and not a thing to study. */
+.try-rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; perspective: 800px; }
 .try-rooms button {
   padding: 0; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden;
   background: var(--paper); cursor: pointer; display: grid; text-align: left;
-  transition: border-color var(--quick), transform var(--quick);
+  transform-origin: 50% 90%;
+  transition: border-color var(--quick), transform var(--smooth), box-shadow var(--smooth);
 }
-.try-rooms button:hover { transform: translateY(-2px); border-color: var(--brass-line); }
+.try-rooms button:hover {
+  transform: translateY(-3px) rotateX(9deg) scale(1.02);
+  border-color: var(--brass-line);
+  box-shadow: 0 12px 20px -12px rgba(20,19,16,.55);
+}
+.try-rooms button:active { transform: translateY(-1px) rotateX(4deg) scale(1.005); }
 .try-rooms button.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
 .try-rooms img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .try-rooms span { padding: 6px 8px; font-size: .75rem; color: var(--warm); }
@@ -710,8 +783,18 @@ h1, .display { font-weight: 300; }
 
 /* The piece settles onto the wall when you change room or product, so the
    change reads as a move rather than a jump cut. Not applied while dragging,
-   because a transition on a drag feels like lag. */
-.stage-piece { animation: settle .34s var(--ease) both; }
+   because a transition on a drag feels like lag.
+
+   ON THE FRAMES, NOT ON THE BLOCK, and that placement is load bearing. It sat
+   on .stage-piece, which is also the element carrying the wall's angle, and a
+   keyframe animation beats an inline style in the cascade: `both` keeps the
+   final frame applied forever, so `transform: none` quietly cancelled the
+   rotation for good. The piece went on being drawn flat against the lens with
+   no error anywhere and an inline style in the DOM saying otherwise.
+
+   Moving it one level in costs nothing, because the fade and the small rise
+   read exactly the same on the frames themselves. */
+.stage-frame { animation: settle .34s var(--ease) both; }
 @keyframes settle {
   from { opacity: 0; transform: translateY(-6px) scale(.985); }
   to { opacity: 1; transform: none; }
@@ -1524,7 +1607,7 @@ h1, .display { font-weight: 300; }
    the word, and the swatches show the art rather than naming it. */
 .sizer-rooms, .sizer-pieces {
   position: absolute; z-index: 5; display: flex; gap: 7px;
-  padding: 7px; border-radius: 13px;
+  padding: 7px; border-radius: 13px; perspective: 600px;
   background: color-mix(in srgb, var(--ink) 76%, transparent);
   backdrop-filter: blur(10px);
 }
@@ -1534,12 +1617,15 @@ h1, .display { font-weight: 300; }
 .sizer-rooms button, .sizer-pieces button {
   width: 46px; height: 40px; padding: 0; overflow: hidden; cursor: pointer;
   border: 1px solid rgba(232,227,218,.22); border-radius: 8px; background: none;
-  transition: border-color var(--quick), transform var(--quick), opacity var(--quick);
+  transform-origin: 50% 88%;
+  transition: border-color var(--quick), transform var(--smooth), opacity var(--quick);
   opacity: .62;
 }
 .sizer-pieces button { width: 34px; height: 40px; }
 .sizer-rooms button img, .sizer-pieces button img { width: 100%; height: 100%; object-fit: cover; }
-.sizer-rooms button:hover, .sizer-pieces button:hover { opacity: 1; transform: translateY(-2px); }
+.sizer-rooms button:hover, .sizer-pieces button:hover {
+  opacity: 1; transform: translateY(-2px) rotateX(10deg) scale(1.03);
+}
 .sizer-rooms button.on, .sizer-pieces button.on {
   opacity: 1; border-color: var(--brass-lit);
   box-shadow: 0 0 0 1px var(--brass-lit);

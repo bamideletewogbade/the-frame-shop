@@ -52,6 +52,24 @@ export type Placement = {
    * piece well to the right of the bed.
    */
   hang: Point;
+  /**
+   * How far the wall is turned away from the camera, in degrees, read as a CSS
+   * `rotateY`: 0 is a wall square on to the lens, positive turns its right edge
+   * away, negative turns its left edge away.
+   *
+   * WHY A FLAT NUMBER IS NOT ENOUGH. Four of these rooms are photographed
+   * square on and a frame drawn as a plain rectangle looks hung. The hallway is
+   * not: its wall runs away toward the front door, so every real line on it
+   * slopes and its far end is smaller than its near end. A rectangle there
+   * reads as a sticker on a photograph, which is the one thing this tool cannot
+   * afford to look like.
+   *
+   * `widthPerInch` is the TRUE scale at the wall, before the turn squashes it.
+   * The renderer applies the turn, the same way a camera did. Keeping the two
+   * apart is what lets the browser draw a real trapezoid and the server draw
+   * its best flat approximation from one set of numbers.
+   */
+  tilt: number;
   /** Which side the light comes from, so the shadow falls the right way. */
   light: 'left' | 'right' | 'front' | 'above';
   /** Average wall colour as #rrggbb, so the shadow blends instead of smearing grey. */
@@ -73,15 +91,56 @@ export type Room = {
   placement: Placement;
 };
 
-/** Inches of wall a placement can actually hold, for sanity checks and copy. */
+/**
+ * How much a turned wall squashes what is drawn on it, from 1 for a wall square
+ * on to the lens down toward 0 for one seen nearly edge on.
+ *
+ * The floor is there because a wall at 89 degrees would divide the scale by
+ * almost nothing and produce a piece a mile wide. No photograph worth measuring
+ * shows a wall that steep.
+ */
+export function foreshorten(placement: Pick<Placement, 'tilt'>) {
+  return Math.max(0.2, Math.cos((placement.tilt * Math.PI) / 180));
+}
+
+/**
+ * Inches of wall a placement can actually hold, for sanity checks and copy.
+ *
+ * The polygon is in image coordinates, so on a turned wall it is already
+ * squashed, while `widthPerInch` is the unsquashed scale. Undoing the
+ * foreshortening is what stops the hallway reporting a wall half its real
+ * length. Height is unaffected: turning a wall about its vertical axis does
+ * nothing to vertical distances.
+ */
 export function wallInches(placement: Placement) {
   const [topLeft, topRight, bottomRight] = placement.wall;
   const width = Math.hypot(topRight.x - topLeft.x, topRight.y - topLeft.y);
   const height = Math.hypot(bottomRight.x - topRight.x, bottomRight.y - topRight.y);
   return {
-    width: Math.round(width / placement.widthPerInch),
+    width: Math.round(width / foreshorten(placement) / placement.widthPerInch),
     height: Math.round(height / placement.widthPerInch),
   };
+}
+
+/**
+ * Where the wall's horizontal lines vanish, in the units the compositors use:
+ * `x` a fraction of the image width, `y` a fraction of the image HEIGHT.
+ *
+ * This is the point every real horizontal line on that wall aims at, the
+ * skirting board, the picture rail, the top of the console table, so it is also
+ * what the top and bottom of a frame have to aim at to look hung rather than
+ * stuck on. A wall square on to the lens has no such point and returns null.
+ *
+ * `focal` is the camera's focal length in image widths. 1.1 is a phone held
+ * normally, and it is an assumption rather than a measurement: nothing here
+ * knows what took the photograph. It is only ever used for the slope of a line,
+ * where being a little out is invisible.
+ */
+export const FOCAL_WIDTHS = 1.1;
+
+export function vanishingPoint(placement: Pick<Placement, 'tilt'>) {
+  if (Math.abs(placement.tilt) < 1) return null;
+  return { x: 0.5 + FOCAL_WIDTHS / Math.tan((placement.tilt * Math.PI) / 180), y: 0.5 };
 }
 
 /**
