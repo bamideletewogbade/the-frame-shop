@@ -1,7 +1,16 @@
 ﻿import { body, caught, fail, json, text } from '@/lib/api';
 import { handleMessage } from '@/lib/agent';
-import { listConversations, recentTurns, setHandledBy } from '@/lib/conversations';
+import { listConversations, recentTurns, recordMessage, setHandledBy } from '@/lib/conversations';
 import { signedIn } from '@/lib/session';
+import { sendText, whatsappConfigured } from '@/lib/whatsapp';
+import { db } from '@/lib/db';
+
+/** The number behind a conversation, for sending a staff reply to it. */
+async function conversationPhone(conversationId: string): Promise<string | null> {
+  const sql = db();
+  const rows = await sql`select phone_key from conversations where id = ${conversationId}` as Array<Record<string, unknown>>;
+  return rows.length && typeof rows[0].phone_key === 'string' ? rows[0].phone_key : null;
+}
 
 /**
  * The agent, without Meta.
@@ -26,6 +35,40 @@ export async function POST(request: Request) {
     if (!await signedIn(request)) return fail('Sign in to the admin first.', 401);
 
     const input = await body(request);
+
+    /**
+     * A STAFF REPLY, which is a different thing from a test message.
+     *
+     * `phone` + `text` plays the CUSTOMER, to try the agent out.
+     * `conversationId` + `staffText` speaks AS THE SHOP, which is what the
+     * inbox needs once a person has taken a conversation over. Without it,
+     * "take over" would mark the conversation and then offer no way to say
+     * anything, which is worse than not offering it.
+     *
+     * It reaches the customer only when WhatsApp is configured. Until then it
+     * is recorded so the transcript is complete and the handover is real from
+     * the shop's side.
+     */
+    const conversationId = text(input.conversationId, 64);
+    const staffText = text(input.staffText, 1000);
+
+    if (conversationId && staffText) {
+      await recordMessage(conversationId, 'out', staffText);
+
+      let delivered = false;
+      if (whatsappConfigured()) {
+        const phoneKey = await conversationPhone(conversationId);
+        if (phoneKey) delivered = await sendText(`234${phoneKey}`, staffText);
+      }
+
+      return json({
+        sent: true,
+        delivered,
+        note: delivered ? null : 'Recorded. WhatsApp is not connected, so it has not been delivered.',
+        turns: await recentTurns(conversationId, 50),
+      });
+    }
+
     const phone = text(input.phone, 24);
     const message = text(input.text, 1000);
 

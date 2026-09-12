@@ -41,6 +41,7 @@ export const MODULES = [
   ]},
   { group: 'Shop', items: [
     { href: '/admin/products', label: 'Products & stock', icon: Boxes, built: true },
+    { href: '/admin/agent', label: 'Agent', icon: MessageSquare, built: true },
     { href: '/admin/assistant', label: 'Assistant', icon: Sparkles, built: true },
     { href: '/admin/settings', label: 'Settings', icon: Settings, built: false },
   ]},
