@@ -1619,3 +1619,139 @@ h1, .display { font-weight: 300; }
   .sizer-grip { width: 40px; height: 40px; right: -18px; bottom: -18px; }
   .sizer-frame { border-width: 5px; }
 }
+
+/* ===========================================================================
+   CUSTOMER ACCOUNTS
+   The panel is a dialog over whatever the customer was doing, because it opens
+   at checkout and sending somebody with a full cart to another page is how
+   carts get abandoned.
+   =========================================================================== */
+
+.acc-veil {
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(20,19,16,.5); backdrop-filter: blur(3px);
+  display: grid; place-items: center; padding: 18px;
+  animation: fade .2s var(--ease) both;
+}
+
+.acc-panel {
+  position: relative; width: min(420px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto;
+  background: var(--paper); border-radius: 16px; padding: 30px 26px 26px;
+  box-shadow: 0 40px 80px -30px rgba(20,19,16,.6);
+  animation: rise .3s var(--ease) both;
+}
+
+.acc-panel h2 { font-family: var(--display); font-size: 1.75rem; font-weight: 400; }
+.acc-lede { color: var(--warm); font-size: .9375rem; margin: 6px 0 22px; }
+
+.acc-close {
+  position: absolute; top: 12px; right: 12px;
+  width: 40px; height: 40px; border: 0; border-radius: 999px;
+  background: none; color: var(--warm); font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.acc-close:hover { background: var(--sunk); color: var(--ink); }
+
+.acc-panel form { display: grid; gap: 15px; }
+.acc-panel label { display: grid; gap: 6px; font-size: .8125rem; color: var(--warm); }
+.acc-panel label small { color: var(--faint); font-size: .75rem; }
+
+.acc-input {
+  width: 100%; min-height: 46px; padding: 11px 13px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 1rem;
+}
+.acc-input:focus { outline: 2px solid var(--brass); outline-offset: 1px; border-color: transparent; }
+
+.acc-submit { width: 100%; justify-content: center; margin-top: 4px; }
+
+.acc-google {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 48px; padding: 12px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--paper); color: var(--ink); font-size: .9375rem; font-weight: 500;
+}
+.acc-google:hover { background: var(--sunk); border-color: var(--warm); }
+
+.acc-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--faint); font-size: .75rem; }
+.acc-or::before, .acc-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+.acc-error {
+  margin: 0; padding: 10px 13px; border-radius: 9px; font-size: .875rem;
+  background: color-mix(in srgb, #8E3320 11%, var(--paper));
+  border: 1px solid color-mix(in srgb, #8E3320 35%, var(--line));
+}
+
+.acc-switch { margin: 18px 0 0; font-size: .875rem; color: var(--warm); text-align: center; }
+.acc-switch button { border: 0; background: none; color: var(--brass); font: inherit; cursor: pointer; text-decoration: underline; padding: 6px; }
+
+/* ---- the account page ---- */
+
+.acc-page { max-width: 780px; }
+.acc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 34px; }
+.acc-quiet { color: var(--warm); font-size: .9375rem; }
+.acc-foot { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); font-size: .8125rem; }
+
+.acc-orders h2 { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-size: 1.5rem; font-weight: 400; margin-bottom: 16px; }
+
+.acc-empty { border: 1px dashed var(--line-2); border-radius: 14px; padding: 34px 24px; text-align: center; display: grid; gap: 16px; justify-items: center; }
+
+.acc-order { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 16px; overflow: hidden; background: var(--paper); }
+.acc-order > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 18px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.acc-order > header strong { display: block; font-family: var(--display); font-size: 1.125rem; font-weight: 400; }
+.acc-order > header small { color: var(--warm); font-size: .8125rem; }
+
+.acc-tags { display: flex; gap: 7px; flex-wrap: wrap; }
+.acc-tag { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; background: var(--paper); border: 1px solid var(--line-2); color: var(--warm); }
+.acc-tag.paid { background: color-mix(in srgb, #34613A 13%, var(--paper)); border-color: color-mix(in srgb, #34613A 40%, var(--line)); color: #2C5432; }
+.acc-tag.s-delivered { background: color-mix(in srgb, #34613A 13%, var(--paper)); border-color: color-mix(in srgb, #34613A 40%, var(--line)); color: #2C5432; }
+.acc-tag.s-cancelled { color: #8E3320; border-color: color-mix(in srgb, #8E3320 40%, var(--line)); }
+
+.acc-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--line); }
+.acc-line small { display: block; color: var(--faint); font-size: .8125rem; }
+.acc-line a { color: inherit; }
+.acc-line a:hover { color: var(--brass); }
+.acc-qty { color: var(--warm); font-variant-numeric: tabular-nums; }
+
+.acc-order > footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; font-size: .875rem; color: var(--warm); }
+
+/* ---- checkout inside the cart drawer ---- */
+
+.co-field { display: grid; gap: 6px; font-size: .8125rem; color: var(--warm); margin-bottom: 10px; }
+.co-plain { justify-content: center; margin-top: 4px; }
+.co-done { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: .9375rem; }
+.co-done svg { color: #34613A; flex: none; }
+
+/* A phone keyboard covering a 420px dialog leaves very little of it visible, so
+   the panel goes full width and anchors to the bottom where thumbs are. */
+@media (max-width: 520px) {
+  .acc-veil { padding: 0; place-items: end stretch; }
+  .acc-panel { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; padding: 26px 20px 22px; }
+  .acc-head { flex-direction: column; align-items: stretch; }
+  .acc-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .acc-line .price { grid-column: 2; }
+}
+
+/* The masthead's account control. A fixed min-width so the slot does not resize
+   when "Sign in" becomes a first name. */
+.mast-end { display: flex; align-items: center; gap: 10px; }
+.mast-account {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; padding: 8px 14px; min-width: 96px; justify-content: center;
+  border: 1px solid var(--line-2); border-radius: 999px;
+  background: none; color: var(--ink); font: inherit; font-size: .875rem; cursor: pointer;
+  white-space: nowrap;
+}
+.mast-account:hover { background: var(--sunk); border-color: var(--warm); }
+.mast-account.is-waiting { border-color: transparent; pointer-events: none; }
+
+/* On a phone the label goes and the icon stays: the cart button is the priority
+   in that row and two pill buttons side by side pushes the wordmark off. */
+@media (max-width: 760px) {
+  .mast-account { min-width: 44px; padding: 8px 11px; }
+  .mast-account span { display: none; }
+}
+
+.co-next { margin-top: 0; margin-bottom: 12px; }
+.co-aside { margin: 14px 0 0; font-size: .8125rem; color: var(--faint); text-align: center; }
+.co-aside a { color: var(--warm); text-decoration: underline; }
+.co-aside a:hover { color: var(--brass); }

@@ -34,6 +34,48 @@ create table if not exists customers (
   created_at    timestamptz not null default now()
 );
 
+-- CUSTOMER ACCOUNTS, bolted onto the customer record that already existed.
+--
+-- A customer row is created the first time somebody orders, keyed on their
+-- phone number, and that stays true. An account is something that MAY be
+-- attached to one: a person who has ordered over WhatsApp for a year has a
+-- customer record and no account, and signing up with the same phone number
+-- should find them rather than create a stranger.
+--
+-- phone_key therefore has to become nullable, because an account created with
+-- an email has no phone yet. It stays unique where present.
+alter table customers add column if not exists email          text;
+alter table customers add column if not exists password_hash  text;
+alter table customers add column if not exists google_sub     text;
+alter table customers add column if not exists email_verified boolean not null default false;
+alter table customers add column if not exists last_seen_at   timestamptz;
+alter table customers alter column phone_key drop not null;
+
+-- Case insensitive, because people capitalise their email inconsistently and
+-- two accounts for one person is a support problem forever.
+create unique index if not exists customers_email_idx on customers (lower(email)) where email is not null;
+create unique index if not exists customers_google_idx on customers (google_sub) where google_sub is not null;
+
+-- SESSIONS IN THE DATABASE, not signed into the cookie.
+--
+-- The admin's cookie carries its own expiry and a signature, which is fine for
+-- one shared passcode. Customer sessions need things a self contained token
+-- cannot do: sign out on another device, see where you are signed in, and
+-- revoke everything the moment a password changes.
+--
+-- Only the HASH of the token is stored. A leaked database then yields no usable
+-- sessions, which is the same reason the password column holds a hash.
+create table if not exists customer_sessions (
+  token_hash  text primary key,
+  customer_id text not null references customers(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null,
+  user_agent  text not null default ''
+);
+
+create index if not exists customer_sessions_customer_idx on customer_sessions (customer_id);
+create index if not exists customer_sessions_expiry_idx on customer_sessions (expires_at);
+
 create table if not exists orders (
   id             text primary key,
   reference      text not null unique,

@@ -44,3 +44,4 @@ export { default as Truck } from 'lucide-react/dist/esm/icons/truck.mjs';
 export { default as Users } from 'lucide-react/dist/esm/icons/users.mjs';
 export { default as Wallet } from 'lucide-react/dist/esm/icons/wallet.mjs';
 export { default as X } from 'lucide-react/dist/esm/icons/x.mjs';
+export { default as UserRound } from 'lucide-react/dist/esm/icons/user-round.mjs';

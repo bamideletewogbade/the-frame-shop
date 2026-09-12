@@ -1,7 +1,35 @@
 'use client';
 
 import { CartButton } from '@/components/cart';
+import { useAccount } from '@/components/account';
+import { UserRound } from '@/lib/icons';
 import { liveBrands } from '@/data/catalogue';
+
+/**
+ * Renders nothing until the session is known.
+ *
+ * Showing "Sign in" first and swapping it for a name a moment later makes the
+ * masthead jump on every page load, and briefly tells a signed in customer they
+ * are not. A blank slot of a fixed width costs nothing and never lies.
+ */
+function AccountLink() {
+  const { customer, ready, ask } = useAccount();
+  if (!ready) return <span className="mast-account is-waiting" aria-hidden="true" />;
+
+  if (!customer) {
+    return (
+      <button type="button" className="mast-account" onClick={() => ask()}>
+        <UserRound size={15} /> <span>Sign in</span>
+      </button>
+    );
+  }
+
+  return (
+    <a className="mast-account" href="/account" title={customer.email}>
+      <UserRound size={15} /> <span>{customer.name.split(' ')[0]}</span>
+    </a>
+  );
+}
 
 export function Masthead() {
   return (
@@ -18,7 +46,10 @@ export function Masthead() {
           <a href="/projects">Projects</a>
           <a href="/#visit">Visit</a>
         </nav>
-        <CartButton />
+        <div className="mast-end">
+          <AccountLink />
+          <CartButton />
+        </div>
       </div>
     </header>
   );

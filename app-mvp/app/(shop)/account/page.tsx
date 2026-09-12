@@ -1,0 +1,146 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { ArrowRight, Check, Package } from '@/lib/icons';
+import { useAccount } from '@/components/account';
+import { money } from '@/data/catalogue';
+
+/**
+ * The customer's own page: who they are, and what they have ordered.
+ *
+ * RENDERED ON THE CLIENT, on purpose. This page has nothing a search engine
+ * should index and everything a customer should only see when signed in, and
+ * the session already lives in a cookie the API reads. Server rendering it
+ * would mean a second way of resolving the session and a second place to get it
+ * wrong.
+ */
+
+type Order = {
+  reference: string; status: string; payment: string; area: string;
+  dueDate: string; createdAt: string; totalMinor: number; paidMinor: number;
+  items: Array<{ slug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number }>;
+};
+
+const STATUS: Record<string, string> = {
+  new: 'Received', confirmed: 'Confirmed', in_production: 'Being made', ready: 'Ready',
+  out_for_delivery: 'On the way', delivered: 'Delivered', cancelled: 'Cancelled',
+};
+
+const PAYMENT: Record<string, string> = {
+  unpaid: 'Not paid yet', part_paid: 'Part paid', paid: 'Paid',
+};
+
+export default function AccountPage() {
+  const { customer, ready, signOut, ask } = useAccount();
+  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [notice, setNotice] = useState('');
+
+  // The Google callback sends people back here with a message when something
+  // went wrong, because there is nowhere better to tell them.
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('notice');
+    if (value) {
+      setNotice(value);
+      window.history.replaceState({}, '', '/account');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!customer) { setOrders(null); return; }
+    fetch('/api/account/orders')
+      .then((response) => response.json() as Promise<{ orders: Order[] }>)
+      .then((data) => setOrders(data.orders ?? []))
+      .catch(() => setOrders([]));
+  }, [customer]);
+
+  if (!ready) {
+    return <main className="shell section"><p className="acc-quiet">One moment...</p></main>;
+  }
+
+  if (!customer) {
+    return (
+      <main className="shell section acc-page">
+        <h1>Your account</h1>
+        <p className="acc-quiet">
+          Sign in to see your orders and where each one has got to.
+        </p>
+        {notice ? <p className="acc-error" role="alert">{notice}</p> : null}
+        <div className="hero-actions">
+          <button type="button" className="btn btn-brass" onClick={() => ask('/account')}>
+            Sign in or create an account
+          </button>
+          <a className="btn btn-ghost" href="/#shop">Back to the shop <ArrowRight size={16} /></a>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="shell section acc-page">
+      <header className="acc-head">
+        <div>
+          <p className="eyebrow">Your account</p>
+          <h1>{customer.name}</h1>
+          <p className="acc-quiet">
+            {customer.email}
+            {customer.phone ? ` · ${customer.phone}` : ''}
+            {customer.hasGoogle ? ' · signed in with Google' : ''}
+          </p>
+        </div>
+        <button type="button" className="btn btn-line" onClick={signOut}>Sign out</button>
+      </header>
+
+      {notice ? <p className="acc-error" role="alert">{notice}</p> : null}
+
+      <section className="acc-orders">
+        <h2><Package size={17} /> Your orders</h2>
+
+        {orders === null ? (
+          <p className="acc-quiet">Loading your orders...</p>
+        ) : orders.length === 0 ? (
+          <div className="acc-empty">
+            <p>You have not ordered anything yet.</p>
+            <a className="btn btn-brass" href="/#shop">See the frames <ArrowRight size={16} /></a>
+          </div>
+        ) : orders.map((order) => (
+          <article className="acc-order" key={order.reference}>
+            <header>
+              <div>
+                <strong>{order.reference}</strong>
+                <small>Placed {order.createdAt} · deliver to {order.area || 'to be confirmed'}</small>
+              </div>
+              <div className="acc-tags">
+                <span className={`acc-tag s-${order.status}`}>{STATUS[order.status] ?? order.status}</span>
+                <span className={order.payment === 'paid' ? 'acc-tag paid' : 'acc-tag'}>
+                  {order.payment === 'paid' ? <Check size={12} /> : null}
+                  {PAYMENT[order.payment] ?? order.payment}
+                </span>
+              </div>
+            </header>
+
+            {order.items.map((item) => (
+              <div className="acc-line" key={item.slug}>
+                <span>
+                  <a href={`/shop/${item.slug}`}>{item.name}</a>
+                  <small>{item.sizeLabel} · {item.finish}</small>
+                </span>
+                <span className="acc-qty">&times;{item.qty}</span>
+                <span className="price">{money(item.unitMinor * item.qty)}</span>
+              </div>
+            ))}
+
+            <footer>
+              <span>Promised for {order.dueDate}</span>
+              <strong className="price">{money(order.totalMinor)}</strong>
+            </footer>
+          </article>
+        ))}
+      </section>
+
+      <p className="acc-quiet acc-foot">
+        Delivery is quoted per order once the shop knows the area, so a total here is the pieces
+        before delivery unless the shop has added it.
+      </p>
+    </main>
+  );
+}

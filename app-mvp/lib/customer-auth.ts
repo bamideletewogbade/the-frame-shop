@@ -1,0 +1,313 @@
+/**
+ * Customer accounts: passwords, sessions, and the one function every protected
+ * route calls.
+ *
+ * SERVER ONLY.
+ *
+ * WHY NOT THE ADMIN'S SESSION CODE. lib/session.ts signs an expiry into a
+ * cookie and checks the signature. That is the right size for one shared
+ * passcode, and it cannot do the three things customer accounts need: sign out
+ * a single device, show somebody where they are signed in, and kill every
+ * session the moment a password changes. So sessions live in a table and the
+ * cookie carries an opaque random token and nothing else.
+ *
+ * WHY PBKDF2 AND NOT BCRYPT. This runs on Cloudflare Workers. bcrypt and scrypt
+ * are native modules that are not available there, and reaching for a pure
+ * JavaScript implementation would mean running a deliberately slow algorithm in
+ * a runtime that bills CPU time. PBKDF2-HMAC-SHA256 is in WebCrypto, runs
+ * natively, and at 210,000 iterations is the current OWASP figure for this
+ * algorithm. The cost is real and intentional: roughly a tenth of a second per
+ * attempt, which is nothing to a person signing in and everything to somebody
+ * working through a leaked password list.
+ */
+
+import { db } from '@/lib/db';
+import { phoneKey } from '@/lib/phone';
+
+const ITERATIONS = 210_000;
+const SESSION_DAYS = 30;
+
+export const CUSTOMER_COOKIE = 'tfs_customer';
+
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  area: string;
+  hasPassword: boolean;
+  hasGoogle: boolean;
+  createdAt: string;
+};
+
+type Row = Record<string, unknown>;
+const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
+
+const bytesToBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const base64ToBytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+
+/** URL safe, so a token can sit in a cookie without being re-encoded. */
+function randomToken(size = 32) {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return bytesToBase64(new Uint8Array(digest));
+}
+
+/* ---- passwords --------------------------------------------------------- */
+
+async function derive(password: string, salt: Uint8Array, iterations: number) {
+  const material = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as unknown as BufferSource, iterations, hash: 'SHA-256' },
+    material,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+/**
+ * Stored as `pbkdf2$iterations$salt$hash`, all base64.
+ *
+ * The iteration count travels WITH the hash rather than living only in the
+ * constant above. When the recommended figure goes up, old passwords still
+ * verify at the count they were made with, and can be upgraded on next sign in
+ * instead of locking everybody out.
+ */
+export async function hashPassword(password: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derive(password, salt, ITERATIONS);
+  return `pbkdf2$${ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(hash)}`;
+}
+
+export async function verifyPassword(password: string, stored: string | null) {
+  if (!stored) return false;
+  const [scheme, iterations, salt, expected] = stored.split('$');
+  if (scheme !== 'pbkdf2' || !iterations || !salt || !expected) return false;
+
+  const actual = await derive(password, base64ToBytes(salt), Number(iterations));
+  const want = base64ToBytes(expected);
+  if (actual.length !== want.length) return false;
+
+  // Constant time. A comparison that returns early leaks how much of the hash
+  // matched, one byte at a time.
+  let differences = 0;
+  for (let index = 0; index < actual.length; index += 1) differences |= actual[index] ^ want[index];
+  return differences === 0;
+}
+
+/* ---- sessions ---------------------------------------------------------- */
+
+export async function createSession(customerId: string, userAgent = '') {
+  const sql = db();
+  const token = randomToken();
+  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
+
+  await sql`
+    insert into customer_sessions (token_hash, customer_id, expires_at, user_agent)
+    values (${await sha256(token)}, ${customerId}, ${expires}::timestamptz, ${userAgent.slice(0, 200)})
+  `;
+
+  return token;
+}
+
+export async function destroySession(token: string) {
+  const sql = db();
+  await sql`delete from customer_sessions where token_hash = ${await sha256(token)}`;
+}
+
+/** Everywhere. Used after a password change, and offered as "sign out everywhere". */
+export async function destroyAllSessions(customerId: string) {
+  const sql = db();
+  await sql`delete from customer_sessions where customer_id = ${customerId}`;
+}
+
+function toCustomer(row: Row): Customer {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    email: str(row.email),
+    phone: str(row.phone),
+    area: str(row.area),
+    hasPassword: Boolean(row.password_hash),
+    hasGoogle: Boolean(row.google_sub),
+    createdAt: str(row.created_at),
+  };
+}
+
+/**
+ * The one function protected routes call.
+ *
+ * Returns null for anything not signed in, rather than throwing, so a route can
+ * decide whether that is a 401 or simply a page rendered logged out. Expired
+ * rows are deleted as they are found: no cron, and the table stays honest.
+ */
+export async function currentCustomer(request: Request): Promise<Customer | null> {
+  const token = readCookie(request, CUSTOMER_COOKIE);
+  if (!token) return null;
+
+  const sql = db();
+  const hash = await sha256(token);
+
+  const rows = await sql`
+    select c.id, c.name, c.email, c.phone, c.area, c.password_hash, c.google_sub,
+           to_char(c.created_at, 'YYYY-MM-DD') as created_at,
+           s.expires_at
+    from customer_sessions s
+    join customers c on c.id = s.customer_id
+    where s.token_hash = ${hash}
+  ` as Row[];
+
+  if (!rows.length) return null;
+
+  if (new Date(str(rows[0].expires_at)) < new Date()) {
+    await sql`delete from customer_sessions where token_hash = ${hash}`;
+    return null;
+  }
+
+  return toCustomer(rows[0]);
+}
+
+/* ---- accounts ---------------------------------------------------------- */
+
+export const normaliseEmail = (email: string) => email.trim().toLowerCase();
+
+export async function findByEmail(email: string) {
+  const sql = db();
+  const rows = await sql`
+    select id, name, email, phone, area, password_hash, google_sub,
+           to_char(created_at, 'YYYY-MM-DD') as created_at
+    from customers where lower(email) = ${normaliseEmail(email)}
+  ` as Row[];
+  return rows.length ? { customer: toCustomer(rows[0]), passwordHash: str(rows[0].password_hash) || null } : null;
+}
+
+/**
+ * Creates an account, or attaches one to a customer the shop already knows.
+ *
+ * THE MATCH ON PHONE IS THE POINT. Somebody who has been ordering over WhatsApp
+ * for a year already has a customer row, their orders hang off it, and it has
+ * no email on it. If they sign up with that same number they should find their
+ * own order history, not become a second stranger with the same phone. Without
+ * this, the unique index on phone_key would simply refuse the signup and there
+ * would be no way through it.
+ */
+export async function createAccount(input: {
+  name: string;
+  email: string;
+  password?: string;
+  phone?: string;
+  googleSub?: string;
+}): Promise<{ customer: Customer } | { error: string }> {
+  const sql = db();
+  const email = normaliseEmail(input.email);
+
+  const existing = await findByEmail(email);
+  if (existing) return { error: 'There is already an account with that email.' };
+
+  const passwordHash = input.password ? await hashPassword(input.password) : null;
+  const key = input.phone ? phoneKey(input.phone) : '';
+
+  if (key) {
+    const known = await sql`select id, email from customers where phone_key = ${key}` as Row[];
+    if (known.length) {
+      if (str(known[0].email)) return { error: 'That phone number is already on another account.' };
+
+      const rows = await sql`
+        update customers set
+          name = ${input.name}, email = ${email}, password_hash = ${passwordHash},
+          google_sub = ${input.googleSub ?? null}, phone = ${input.phone ?? ''}
+        where id = ${str(known[0].id)}
+        returning id, name, email, phone, area, password_hash, google_sub,
+                  to_char(created_at, 'YYYY-MM-DD') as created_at
+      ` as Row[];
+      return { customer: toCustomer(rows[0]) };
+    }
+  }
+
+  const rows = await sql`
+    insert into customers (id, name, phone, phone_key, area, email, password_hash, google_sub, email_verified)
+    values (${crypto.randomUUID()}, ${input.name}, ${input.phone ?? ''}, ${key || null}, '',
+            ${email}, ${passwordHash}, ${input.googleSub ?? null}, ${Boolean(input.googleSub)})
+    returning id, name, email, phone, area, password_hash, google_sub,
+              to_char(created_at, 'YYYY-MM-DD') as created_at
+  ` as Row[];
+
+  return { customer: toCustomer(rows[0]) };
+}
+
+/** Finds or creates the account behind a verified Google identity. */
+export async function upsertGoogleAccount(profile: { sub: string; email: string; name: string }) {
+  const sql = db();
+
+  const bySub = await sql`
+    select id, name, email, phone, area, password_hash, google_sub,
+           to_char(created_at, 'YYYY-MM-DD') as created_at
+    from customers where google_sub = ${profile.sub}
+  ` as Row[];
+  if (bySub.length) return toCustomer(bySub[0]);
+
+  // Same person, signed up with a password first and now using the Google
+  // button. Link the two rather than refusing, which would look to them like
+  // the shop had forgotten them.
+  const byEmail = await findByEmail(profile.email);
+  if (byEmail) {
+    const rows = await sql`
+      update customers set google_sub = ${profile.sub}, email_verified = true
+      where id = ${byEmail.customer.id}
+      returning id, name, email, phone, area, password_hash, google_sub,
+                to_char(created_at, 'YYYY-MM-DD') as created_at
+    ` as Row[];
+    return toCustomer(rows[0]);
+  }
+
+  const created = await createAccount({
+    name: profile.name || 'Customer',
+    email: profile.email,
+    googleSub: profile.sub,
+  });
+  if ('error' in created) throw new Error(created.error);
+  return created.customer;
+}
+
+export async function touch(customerId: string) {
+  const sql = db();
+  await sql`update customers set last_seen_at = now() where id = ${customerId}`;
+}
+
+/* ---- cookies ----------------------------------------------------------- */
+
+export function readCookie(request: Request, name: string) {
+  const header = request.headers.get('cookie');
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const [rawName, ...rest] = part.split('=');
+    if (rawName.trim() === name) return decodeURIComponent(rest.join('=').trim());
+  }
+  return null;
+}
+
+/**
+ * SameSite is Lax here, NOT Strict as on the admin cookie, and the difference
+ * is load bearing. Google sends the customer back to this site from
+ * accounts.google.com, and a Strict cookie is withheld on a cross site
+ * navigation. The session would be created, the redirect would arrive, the
+ * cookie would not, and the customer would land on their account page signed
+ * out with nothing in the logs to explain it. Lax sends the cookie on exactly
+ * this kind of top level navigation and withholds it from the cross site POSTs
+ * that CSRF actually cares about.
+ */
+export function setCustomerCookie(token: string) {
+  const secure = process.env.NODE_ENV === 'production' ? ' Secure;' : '';
+  return `${CUSTOMER_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax;${secure} Max-Age=${SESSION_DAYS * 86_400}`;
+}
+
+export function clearCustomerCookie() {
+  const secure = process.env.NODE_ENV === 'production' ? ' Secure;' : '';
+  return `${CUSTOMER_COOKIE}=; Path=/; HttpOnly; SameSite=Lax;${secure} Max-Age=0`;
+}

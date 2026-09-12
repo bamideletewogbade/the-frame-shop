@@ -75,7 +75,7 @@ async function applySchema() {
  * existed, and kept counting toward the month's takings. The first symptom was
  * a takings figure of ₦558,000 where the list underneath it showed ₦249,000.
  */
-const TABLES = ['payments', 'expenses', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
+const TABLES = ['customer_sessions', 'payments', 'expenses', 'order_items', 'orders', 'enquiries', 'customers', 'stock'];
 
 async function dropEverything() {
   // Order matters only for readability: cascade handles the references.
