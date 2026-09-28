@@ -244,16 +244,24 @@ export async function topProducts(period: Period, limit = 5) {
  */
 export async function channelMix(period: Period) {
   const sql = db();
+  // Totalled per ORDER first, then per channel. Grouping straight off the
+  // join counted an order once per line item, so a two piece walk in order was
+  // "2 orders", the channels added up to six while the month had five, and
+  // delivery was charged once per line on anything with more than one piece.
   const rows = await sql`
-    select o.channel,
-           count(*)                                                   as orders,
-           coalesce(sum(i.unit_minor * i.qty), 0) + sum(o.delivery_minor) as revenue_minor
-    from orders o
-    left join order_items i on i.order_id = o.id
-    where o.status <> 'cancelled'
-      and o.created_at >= ${period.from}::date
-      and o.created_at < (${period.to}::date + 1)
-    group by o.channel
+    with per_order as (
+      select o.id, o.channel,
+             o.delivery_minor + coalesce(sum(i.unit_minor * i.qty), 0) as total_minor
+      from orders o
+      left join order_items i on i.order_id = o.id
+      where o.status <> 'cancelled'
+        and o.created_at >= ${period.from}::date
+        and o.created_at < (${period.to}::date + 1)
+      group by o.id
+    )
+    select channel, count(*) as orders, coalesce(sum(total_minor), 0) as revenue_minor
+    from per_order
+    group by channel
     order by revenue_minor desc
   ` as Row[];
 
@@ -329,6 +337,93 @@ export async function agedDebt(): Promise<AgedDebt[]> {
     totalMinor: num(row.total_minor),
     dueDate: str(row.due_date),
     daysOverdue: num(row.days_overdue),
+  }));
+}
+
+/**
+ * Money owed, split by how late it is.
+ *
+ * The boundaries are a business judgement, so they live here in words rather
+ * than in a CASE expression: thirty days is the point where a Lagos shop stops
+ * expecting a transfer and starts making a phone call. The Money screen and the
+ * overview both read this, so the two can never disagree about who is late.
+ */
+export function ageDebts(debts: AgedDebt[]) {
+  const sum = (list: AgedDebt[]) => list.reduce((total, debt) => total + debt.dueMinor, 0);
+  const notYetDue = debts.filter((debt) => debt.daysOverdue <= 0);
+  const upToAWeek = debts.filter((debt) => debt.daysOverdue > 0 && debt.daysOverdue <= 7);
+  const upToAMonth = debts.filter((debt) => debt.daysOverdue > 7 && debt.daysOverdue <= 30);
+  const overAMonth = debts.filter((debt) => debt.daysOverdue > 30);
+  return {
+    totalMinor: sum(debts),
+    orders: debts.length,
+    notYetDueMinor: sum(notYetDue),
+    upToAWeekMinor: sum(upToAWeek),
+    upToAMonthMinor: sum(upToAMonth),
+    overAMonthMinor: sum(overAMonth),
+  };
+}
+
+export type Week = { start: string; soldMinor: number; orders: number; receivedMinor: number; spentMinor: number };
+
+/**
+ * The last `weeks` weeks, oldest first: sold, received and spent per week.
+ *
+ * WEEKS, NOT MONTHS, while the shop is new to the system. A six month chart
+ * with one month of history is five empty columns and one full one, which says
+ * nothing. Twelve weeks shows a direction as soon as there are a few weeks of
+ * orders. Every week is present even when nothing happened in it, because a
+ * missing week and a quiet week are different facts and a chart that skips the
+ * gap draws a trend that did not happen.
+ *
+ * Sold is totalled per order before it is totalled per week, for the same
+ * reason as channelMix: straight off the join, delivery is counted once per
+ * line item.
+ */
+export async function weeklyTrend(weeks = 12): Promise<Week[]> {
+  const sql = db();
+  const rows = await sql`
+    with span as (
+      select generate_series(
+        date_trunc('week', current_date) - (${weeks - 1}::int * interval '1 week'),
+        date_trunc('week', current_date),
+        interval '1 week'
+      )::date as start
+    ),
+    per_order as (
+      select o.id, date_trunc('week', o.created_at)::date as start,
+             o.delivery_minor + coalesce(sum(i.unit_minor * i.qty), 0) as total_minor
+      from orders o
+      left join order_items i on i.order_id = o.id
+      where o.status <> 'cancelled'
+      group by o.id
+    ),
+    sold as (select start, sum(total_minor) as minor, count(*) as orders from per_order group by start),
+    received as (
+      select date_trunc('week', p.received_at)::date as start, sum(p.amount_minor) as minor
+      from payments p join orders o on o.id = p.order_id
+      group by 1
+    ),
+    spent as (
+      select date_trunc('week', spent_at)::date as start, sum(amount_minor) as minor
+      from expenses group by 1
+    )
+    select to_char(span.start, 'YYYY-MM-DD') as start,
+           coalesce(sold.minor, 0) as sold_minor, coalesce(sold.orders, 0) as orders,
+           coalesce(received.minor, 0) as received_minor, coalesce(spent.minor, 0) as spent_minor
+    from span
+    left join sold on sold.start = span.start
+    left join received on received.start = span.start
+    left join spent on spent.start = span.start
+    order by span.start
+  ` as Row[];
+
+  return rows.map((row) => ({
+    start: str(row.start),
+    soldMinor: num(row.sold_minor),
+    orders: num(row.orders),
+    receivedMinor: num(row.received_minor),
+    spentMinor: num(row.spent_minor),
   }));
 }
 
@@ -466,19 +561,6 @@ export async function moneyScreen(period: Period) {
     spendByCategory(period),
   ]);
 
-  // Bucketed here rather than in SQL: the boundaries are a business judgement
-  // and belong somewhere a person can read and argue with them, not buried in a
-  // CASE expression. Thirty days is the point where a Lagos shop stops
-  // expecting a transfer and starts making a phone call.
-  const buckets = {
-    notYetDue: debts.filter((debt) => debt.daysOverdue <= 0),
-    upToAWeek: debts.filter((debt) => debt.daysOverdue > 0 && debt.daysOverdue <= 7),
-    upToAMonth: debts.filter((debt) => debt.daysOverdue > 7 && debt.daysOverdue <= 30),
-    overAMonth: debts.filter((debt) => debt.daysOverdue > 30),
-  };
-
-  const sum = (list: AgedDebt[]) => list.reduce((total, debt) => total + debt.dueMinor, 0);
-
   return {
     period,
     received,
@@ -499,14 +581,7 @@ export async function moneyScreen(period: Period) {
      * the one that decides whether she can pay the rent.
      */
     kept: received.totalMinor - spent.totalMinor,
-    owed: {
-      totalMinor: sum(debts),
-      orders: debts.length,
-      notYetDueMinor: sum(buckets.notYetDue),
-      upToAWeekMinor: sum(buckets.upToAWeek),
-      upToAMonthMinor: sum(buckets.upToAMonth),
-      overAMonthMinor: sum(buckets.overAMonth),
-    },
+    owed: ageDebts(debts),
   };
 }
 
@@ -524,7 +599,7 @@ export async function overview(today = new Date()) {
 
   const [
     salesNow, salesBefore, paidNow, paidBefore, spentNow, spentBefore,
-    owing, due, unanswered, top, channels, conversion,
+    owing, due, unanswered, top, channels, conversion, debts, weeks,
   ] = await Promise.all([
     salesBetween(current),
     salesBetween(previous),
@@ -538,6 +613,8 @@ export async function overview(today = new Date()) {
     topProducts(current),
     channelMix(current),
     enquiryConversion(current),
+    agedDebt(),
+    weeklyTrend(12),
   ]);
 
   return {
@@ -556,6 +633,8 @@ export async function overview(today = new Date()) {
     topProducts: top,
     channels,
     conversion,
+    ageing: ageDebts(debts),
+    weeks,
     /**
      * Honest about what is still not here. Money in minus money out is now
      * answerable and is what `kept` holds. What remains impossible is margin

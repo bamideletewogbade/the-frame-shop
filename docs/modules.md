@@ -1,5 +1,7 @@
 # What the back office needs to run the business
 
+> Historical planning document. For the 28 September 2026 code audit and proposed build sequence, use [Admin research and roadmap](ADMIN-RESEARCH-AND-ROADMAP.md). In particular, the localStorage/database gap, manual order entry gap, and Money stub status described below have since changed.
+
 An honest map of the modules between an enquiry arriving and cash landing, what exists today, and what is missing. Written against how this shop actually works: retail pieces sold mostly over WhatsApp, plus hospitality projects priced per room.
 
 Nothing here is a commitment. It is the list to argue with before anything is built.

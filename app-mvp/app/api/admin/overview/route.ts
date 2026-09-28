@@ -23,6 +23,14 @@ import { money } from '@/data/catalogue';
 
 const naira = (minor: number) => money(minor);
 
+function longestWait(hours: number[]) {
+  if (!hours.length) return 'nobody is waiting';
+  const most = Math.max(...hours);
+  if (most < 24) return `${most} hour${most === 1 ? '' : 's'}`;
+  const days = Math.round(most / 24);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
 function shape(data: Awaited<ReturnType<typeof overview>>) {
   const change = data.sales.previous.totalMinor
     ? Math.round(((data.sales.current.totalMinor - data.sales.previous.totalMinor) / data.sales.previous.totalMinor) * 100)
@@ -47,7 +55,9 @@ function shape(data: Awaited<ReturnType<typeof overview>>) {
     lateOrders: data.late.length,
     dueInThreeDays: data.dueSoon.length,
     customersWaiting: data.waiting.length,
-    longestWaitHours: data.waiting.length ? Math.max(...data.waiting.map((entry) => entry.hours)) : 0,
+    // In words, because the model repeats what it is given: handed hours, it
+    // wrote "the longest wait at 400 hours", which nobody says about a person.
+    longestWait: longestWait(data.waiting.map((entry) => entry.hours)),
     bestSellers: data.topProducts.map((item) => `${item.name}, ${item.qty} sold, ${naira(item.revenueMinor)}`),
     channels: data.channels.map((item) => `${item.channel}: ${item.orders} orders, ${naira(item.revenueMinor)}`),
     enquiriesThisMonth: data.conversion.enquiries,
@@ -101,7 +111,16 @@ export async function GET(request: Request) {
 
     // The note costs a model call, so a screen that only wants figures can skip
     // it. The client asks for it once on load and not on every refocus.
-    const wantsNote = new URL(request.url).searchParams.get('note') !== 'no';
+    //
+    // `note=only` is how the screen gets it: figures first with `note=no`, then
+    // the note in a second request. Asking for both in one response held every
+    // number on the page behind a model call of up to twelve seconds, and the
+    // numbers are the part she opened the screen for.
+    const asked = new URL(request.url).searchParams.get('note');
+    if (asked === 'only') {
+      return Response.json({ note: await note(data) }, { headers: { 'cache-control': 'no-store' } });
+    }
+    const wantsNote = asked !== 'no';
 
     return Response.json(
       { ...data, note: wantsNote ? await note(data) : '' },
