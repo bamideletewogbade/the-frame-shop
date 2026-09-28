@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { blockSize, FOCAL_WIDTHS, type Dims, type Placement } from '@/lib/stage';
+import { artworkUrl } from '@/data/catalogue';
 
 /**
  * Hangs a real piece on a real wall, to scale.
@@ -364,7 +365,7 @@ export function StageView({ photo, placement, piece, busy, onMeasure }: {
                 icon hanging on the customer's wall. Drop the files in and they
                 appear with no code change, exactly like the Artwork component. */}
             {piece.image && !artMissing ? (
-              <img src={`/artwork/${piece.image}`} alt="" draggable={false} onError={() => setArtMissing(true)} />
+              <img src={artworkUrl(piece.image)} alt="" draggable={false} onError={() => setArtMissing(true)} />
             ) : null}
           </span>
         ))}

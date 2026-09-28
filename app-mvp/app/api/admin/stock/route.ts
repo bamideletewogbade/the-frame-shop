@@ -1,6 +1,6 @@
 import { setStock } from '@/lib/repo';
 import { dbError } from '@/lib/db';
-import { products } from '@/data/catalogue';
+import { allProducts } from '@/lib/products';
 
 /**
  * How many of a piece the shop has.
@@ -15,7 +15,7 @@ export async function PATCH(request: Request) {
   const patch = (input ?? {}) as Record<string, unknown>;
 
   const productSlug = String(patch.productSlug ?? '');
-  if (!products.some((product) => product.slug === productSlug)) {
+  if (!(await allProducts()).some((product) => product.slug === productSlug)) {
     return Response.json({ error: 'That piece is not in the catalogue.' }, { status: 400 });
   }
 

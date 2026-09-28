@@ -74,7 +74,7 @@ export default function AdminOrders() {
 
       {/* New orders go on top of the list, and the list switches to Everything
           so a newly saved order is never written to a filter that hides it. */}
-      <NewOrder onCreated={(order) => {
+      <NewOrder products={store.products} onCreated={(order) => {
         setStore((current) => current && ({ ...current, orders: [order, ...current.orders] }));
         setOpenId(order.id);
       }} />

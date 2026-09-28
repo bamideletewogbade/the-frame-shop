@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const room = url.searchParams.get('room') ?? 'living-room';
   const piece = url.searchParams.get('piece') ?? '';
 
-  if (!compositeAvailable(room, piece)) {
+  if (!await compositeAvailable(room, piece)) {
     return Response.json({ error: 'Unknown room or piece.' }, { status: 400 });
   }
 

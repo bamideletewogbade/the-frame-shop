@@ -24,7 +24,7 @@ function lines(value: unknown): CartLine[] {
 }
 
 export const GET = withCustomer('cart', async (_request, customer) =>
-  json(priceCart(await readCart(customer.id))));
+  json(await priceCart(await readCart(customer.id))));
 
 export const POST = withCustomer('cart', async (request, customer) => {
   const input = await body(request);
@@ -35,15 +35,15 @@ export const POST = withCustomer('cart', async (request, customer) => {
     switch (action) {
       case 'add':
         if (!slug) return fail('Which piece?');
-        return json(priceCart(await addToCart(customer.id, slug, Number(input.qty) || 1)));
+        return json(await priceCart(await addToCart(customer.id, slug, Number(input.qty) || 1)));
 
       case 'set':
         if (!slug) return fail('Which piece?');
-        return json(priceCart(await setCartQty(customer.id, slug, Number(input.qty) || 0)));
+        return json(await priceCart(await setCartQty(customer.id, slug, Number(input.qty) || 0)));
 
       case 'clear':
         await clearCart(customer.id);
-        return json(priceCart([]));
+        return json(await priceCart([]));
 
       /**
        * Called once, when somebody signs in with things already in the browser.
@@ -51,7 +51,7 @@ export const POST = withCustomer('cart', async (request, customer) => {
        * is never a moment where two carts both believe they are authoritative.
        */
       case 'merge':
-        return json(priceCart(await mergeCart(customer.id, lines(input.lines))));
+        return json(await priceCart(await mergeCart(customer.id, lines(input.lines))));
 
       default:
         return fail(`Unknown action: ${action}`);

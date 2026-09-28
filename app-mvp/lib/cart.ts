@@ -16,7 +16,7 @@
  */
 
 import { db } from '@/lib/db';
-import { products } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 
 export type CartLine = { slug: string; qty: number };
 
@@ -28,7 +28,9 @@ const MAX_QTY = 99;
 const MAX_LINES = 40;
 
 const clamp = (qty: number) => Math.min(MAX_QTY, Math.max(1, Math.round(qty) || 1));
-const known = (slug: string) => products.some((product) => product.slug === slug);
+// Live pieces only. A hidden or draft piece cannot be added, and one that was
+// taken down while it sat in a cart drops out on the next read.
+const known = async (slug: string) => (await liveProducts()).some((product) => product.slug === slug);
 
 export async function readCart(customerId: string): Promise<CartLine[]> {
   const sql = db();
@@ -40,14 +42,15 @@ export async function readCart(customerId: string): Promise<CartLine[]> {
 
   // A slug that has left the catalogue is dropped rather than returned. The
   // alternative is a line the customer cannot price, remove or order.
+  const live = new Set((await liveProducts()).map((product) => product.slug));
   return rows
     .map((row) => ({ slug: str(row.product_slug), qty: num(row.qty) }))
-    .filter((line) => known(line.slug));
+    .filter((line) => live.has(line.slug));
 }
 
 /** Adds to whatever is already there. The verb people mean by "add". */
 export async function addToCart(customerId: string, slug: string, qty = 1): Promise<CartLine[]> {
-  if (!known(slug)) throw new Error(`Unknown piece: ${slug}`);
+  if (!await known(slug)) throw new Error(`Unknown piece: ${slug}`);
   const sql = db();
 
   await sql`
@@ -62,7 +65,7 @@ export async function addToCart(customerId: string, slug: string, qty = 1): Prom
 
 /** Sets an exact quantity. Zero or less removes the line. */
 export async function setCartQty(customerId: string, slug: string, qty: number): Promise<CartLine[]> {
-  if (!known(slug)) throw new Error(`Unknown piece: ${slug}`);
+  if (!await known(slug)) throw new Error(`Unknown piece: ${slug}`);
   const sql = db();
 
   if (qty <= 0) {
@@ -96,8 +99,9 @@ export async function clearCart(customerId: string): Promise<void> {
  * changed.
  */
 export async function mergeCart(customerId: string, incoming: CartLine[]): Promise<CartLine[]> {
+  const live = new Set((await liveProducts()).map((product) => product.slug));
   const usable = incoming
-    .filter((line) => line && known(line.slug))
+    .filter((line) => line && live.has(line.slug))
     .slice(0, MAX_LINES);
 
   if (!usable.length) return readCart(customerId);
@@ -122,7 +126,8 @@ export async function mergeCart(customerId: string, incoming: CartLine[]): Promi
  * the same numbers from the same place, which is the only way they stay in
  * agreement.
  */
-export function priceCart(lines: CartLine[]) {
+export async function priceCart(lines: CartLine[]) {
+  const products = await liveProducts();
   const priced = lines.flatMap((line) => {
     const product = products.find((candidate) => candidate.slug === line.slug);
     if (!product) return [];

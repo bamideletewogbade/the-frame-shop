@@ -1,5 +1,6 @@
 import { loadStore } from '@/lib/repo';
 import { dbError } from '@/lib/db';
+import { allProducts } from '@/lib/products';
 
 /**
  * The whole back office, in one request.
@@ -12,8 +13,10 @@ import { dbError } from '@/lib/db';
  */
 export async function GET() {
   try {
-    const store = await loadStore();
-    return Response.json(store, {
+    // Every product, drafts and hidden ones included: the back office is where
+    // those are managed, and an order can be taken for any of them.
+    const [store, products] = await Promise.all([loadStore(), allProducts()]);
+    return Response.json({ ...store, products }, {
       headers: { 'cache-control': 'no-store' },
     });
   } catch (error) {

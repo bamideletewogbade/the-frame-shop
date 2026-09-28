@@ -1,12 +1,19 @@
 ﻿/**
- * The catalogue lives here as typed data rather than in a database, so the
- * demo runs anywhere with no setup. The shapes below are deliberately the
- * shapes the tables will have, so moving to Postgres is a change of source,
- * not a change of code: `brands` becomes a table, `products` becomes a table
- * with a brandId foreign key, and every read below becomes a query.
+ * The catalogue's shapes, its brands and categories, and the helpers that
+ * read a list of products.
  *
- * ADDING A SECOND BUSINESS: append to `brands`, tag its products with that
- * brandId, and it appears. Nothing else needs touching.
+ * PRODUCTS NO LONGER LIVE HERE. They are in the `products` table and the shop
+ * edits them in the back office; lib/products.ts reads them. `SEED_PRODUCTS`
+ * below is the catalogue as it was when that move happened: it filled the
+ * table once (scripts/seed-products.mjs) and is the fallback if the database
+ * cannot be reached before anything has been cached. It is not where a price
+ * is changed any more.
+ *
+ * This file stays free of server imports, so the browser can use the types,
+ * `money`, the categories and the helpers too.
+ *
+ * ADDING A SECOND BUSINESS: append to `brands`, give its products that
+ * brandId, and it appears.
  */
 
 import type { Dims } from '@/lib/stage';
@@ -74,7 +81,23 @@ export type Product = {
    * clean artwork.
    */
   previewable?: boolean;
+  /** live is on the shop; draft is being prepared; hidden has been taken down. */
+  status?: ProductStatus;
+  /** Working days to make, for made to order pieces. Null when not stated. */
+  leadTimeDays?: number | null;
 };
+
+export type ProductStatus = 'live' | 'draft' | 'hidden';
+
+/**
+ * Where a product's picture is served from.
+ *
+ * Two kinds of `image`: a file name from the original shoot, served from
+ * /public/artwork, or an absolute path to one uploaded in the back office,
+ * served from the database by /api/images/<id>. Every place that draws a
+ * product picture goes through this, so neither kind can be half supported.
+ */
+export const artworkUrl = (image: string) => (image.startsWith('/') ? image : `/artwork/${image}`);
 
 export const brands: Brand[] = [
   {
@@ -106,7 +129,7 @@ export const categories: Category[] = [
  * nine, and a per room specification whose own label carries no measurements.
  * If a new format appears, give it dims and the wall preview handles it.
  */
-export const products: Product[] = [
+export const SEED_PRODUCTS: Product[] = [
   {
     id: 'p-ashford-3670', brandId: 'tfs', categoryId: 'statement', slug: 'ashford-36x70',
     name: 'Ashford', priceMinor: 8_500_000, sizeLabel: '36 x 70 in',
@@ -215,8 +238,13 @@ export const money = (minor: number) =>
 export const liveBrands = () => brands.filter((brand) => brand.live);
 export const brandById = (id: string) => brands.find((brand) => brand.id === id);
 export const categoriesFor = (brandId: string) => categories.filter((category) => category.brandId === brandId);
-export const productsFor = (brandId: string) => products.filter((product) => product.brandId === brandId);
-export const productBySlug = (slug: string) => products.find((product) => product.slug === slug);
-export const featuredFor = (brandId: string) => productsFor(brandId).filter((product) => product.featured);
-export const relatedTo = (product: Product, limit = 3) =>
-  productsFor(product.brandId).filter((item) => item.id !== product.id && item.categoryId === product.categoryId).slice(0, limit);
+export const categoryById = (id: string) => categories.find((category) => category.id === id);
+
+// Each helper takes the list it reads from. The list comes from the database
+// now, so a helper that quietly read a module-level array would be reading the
+// seed and disagreeing with the shop.
+export const productsFor = (list: Product[], brandId: string) => list.filter((product) => product.brandId === brandId);
+export const productBySlug = (list: Product[], slug: string) => list.find((product) => product.slug === slug);
+export const featuredFor = (list: Product[], brandId: string) => productsFor(list, brandId).filter((product) => product.featured);
+export const relatedTo = (list: Product[], product: Product, limit = 3) =>
+  productsFor(list, product.brandId).filter((item) => item.id !== product.id && item.categoryId === product.categoryId).slice(0, limit);

@@ -297,3 +297,72 @@ create table if not exists stock (
   qty          integer not null default 0 check (qty >= 0),
   updated_at   timestamptz not null default now()
 );
+
+-- THE CATALOGUE, now something the shop edits rather than something we deploy.
+--
+-- It lived in data/catalogue.ts, which meant every new piece or price change
+-- was a code change and a deploy. That file now only seeds this table once.
+--
+-- THE SLUG NEVER CHANGES after a piece is created. It is the product's address
+-- (/shop/<slug>), and stock, carts and order lines all refer to it by that name,
+-- so renaming it would orphan every one of them. The display name is free to
+-- change; the slug is not.
+--
+-- ORDERS DO NOT READ FROM HERE. order_items already copies the name, size,
+-- finish and price at the moment of sale, so editing or hiding a piece can
+-- never rewrite what somebody bought.
+--
+-- `status`: live is on the shop, draft is being prepared and not public,
+-- hidden has been taken down but is kept because it was sold or may return.
+create table if not exists products (
+  id               text primary key,
+  brand_id         text not null default 'tfs',
+  category_id      text not null,
+  slug             text not null unique,
+  name             text not null,
+  price_minor      bigint not null check (price_minor >= 0),
+  size_label       text not null default '',
+  dims             jsonb not null,
+  finish           text not null default '',
+  image            text not null default '',
+  blurb            text not null default '',
+  made_to_order    boolean not null default false,
+  lead_time_days   integer check (lead_time_days is null or lead_time_days between 0 and 365),
+  featured         boolean not null default false,
+  previewable      boolean not null default false,
+  status           text not null default 'live' check (status in ('live', 'draft', 'hidden')),
+  sort             integer not null default 0,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+create index if not exists products_status_idx on products (status, sort);
+
+-- Every price a piece has had, newest last. Written by the app on every change,
+-- so "when did the Ashford go up" has an answer, and so does "what did we
+-- charge before the naira moved".
+create table if not exists product_prices (
+  id          bigserial primary key,
+  product_id  text not null references products(id) on delete cascade,
+  price_minor bigint not null,
+  changed_at  timestamptz not null default now()
+);
+
+create index if not exists product_prices_product_idx on product_prices (product_id, changed_at);
+
+-- PHOTOGRAPHS UPLOADED FROM THE BACK OFFICE.
+--
+-- In the database rather than the site's own files because a deployed Worker
+-- cannot write to its assets, and rather than a bucket because this is a shop
+-- with dozens of pieces, not thousands: the browser shrinks each photograph to
+-- about 300KB before it is sent, and one table works identically in development
+-- and in production with nothing extra to configure. Served by /api/images/<id>
+-- with a year long cache, because an id is never reused for different bytes.
+create table if not exists product_images (
+  id          text primary key,
+  mime        text not null check (mime in ('image/jpeg', 'image/png', 'image/webp')),
+  bytes       bytea not null,
+  width       integer,
+  height      integer,
+  created_at  timestamptz not null default now()
+);

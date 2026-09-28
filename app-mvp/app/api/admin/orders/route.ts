@@ -1,7 +1,8 @@
 import { createOrder, updateOrder } from '@/lib/repo';
 import { dbError } from '@/lib/db';
 import { ORDER_STATUS, PAYMENT_LABEL, type OrderItem, type OrderStatus, type PaymentStatus } from '@/data/admin-store';
-import { products } from '@/data/catalogue';
+import type { Product } from '@/data/catalogue';
+import { allProducts } from '@/lib/products';
 
 /**
  * Orders: create one, or change one.
@@ -28,7 +29,7 @@ const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : undefined;
 
 /** Resolves what the client asked for against the real catalogue. */
-function resolveItems(raw: unknown): OrderItem[] {
+function resolveItems(raw: unknown, products: Product[]): OrderItem[] {
   if (!Array.isArray(raw)) return [];
   const items: OrderItem[] = [];
 
@@ -58,7 +59,9 @@ export async function POST(request: Request) {
   try { input = await request.json(); } catch { return Response.json({ error: 'Send an order.' }, { status: 400 }); }
   const draft = body(input);
 
-  const items = resolveItems(draft.items);
+  // Any piece, not only live ones: the shop can take an order for something it
+  // is still preparing, or for a piece it has taken off the website.
+  const items = resolveItems(draft.items, await allProducts());
   if (!items.length) {
     return Response.json({ error: 'An order needs at least one piece from the catalogue.' }, { status: 400 });
   }

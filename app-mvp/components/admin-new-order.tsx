@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Trash2, X } from '@/lib/icons';
-import { money, products } from '@/data/catalogue';
+import { money, type Product } from '@/data/catalogue';
 import { createOrder } from '@/lib/admin-client';
 import type { Order } from '@/data/admin-store';
 
@@ -39,7 +39,7 @@ const CHANNELS: { id: Order['channel']; label: string }[] = [
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-export function NewOrder({ onCreated }: { onCreated: (order: Order) => void }) {
+export function NewOrder({ products, onCreated }: { products: Product[]; onCreated: (order: Order) => void }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -152,7 +152,7 @@ export function NewOrder({ onCreated }: { onCreated: (order: Order) => void }) {
             >
               {products.map((option) => (
                 <option key={option.slug} value={option.slug}>
-                  {option.name} · {option.sizeLabel}
+                  {option.name} · {option.sizeLabel}{option.status && option.status !== 'live' ? ` (${option.status}, not on the website)` : ''}
                 </option>
               ))}
             </select>

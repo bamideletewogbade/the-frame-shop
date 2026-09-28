@@ -12,6 +12,8 @@
  * a network, a database or a global.
  */
 
+import type { Product } from '@/data/catalogue';
+
 export type OrderStatus = 'new' | 'confirmed' | 'in_production' | 'ready' | 'out_for_delivery' | 'delivered' | 'cancelled';
 export type PaymentStatus = 'unpaid' | 'part_paid' | 'paid';
 
@@ -74,9 +76,13 @@ export type Enquiry = {
 
 export type Customer = { id: string; name: string; phone: string; area: string; note: string };
 
-export type Store = { orders: Order[]; enquiries: Enquiry[]; customers: Customer[]; stock: Record<string, number> };
+export type Store = {
+  orders: Order[]; enquiries: Enquiry[]; customers: Customer[]; stock: Record<string, number>;
+  /** The whole catalogue, whatever each piece's status. See lib/products.ts. */
+  products: Product[];
+};
 
-export const EMPTY_STORE: Store = { orders: [], enquiries: [], customers: [], stock: {} };
+export const EMPTY_STORE: Store = { orders: [], enquiries: [], customers: [], stock: {}, products: [] };
 
 export const orderTotal = (order: Order) =>
   order.items.reduce((sum, item) => sum + item.unitMinor * item.qty, 0) + order.deliveryMinor;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { artworkUrl } from '@/data/catalogue';
 
 /**
  * One image slot for the whole site.
@@ -95,7 +96,7 @@ export function Artwork({ src, alt, tag, ratio, shape = 'rect', fit = 'cover', p
       {show ? (
         <img
           ref={imgRef}
-          src={`/artwork/${src}`}
+          src={artworkUrl(src!)}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}

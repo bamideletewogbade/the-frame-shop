@@ -1,5 +1,7 @@
 import { AccountProvider } from '@/components/account';
 import { CartProvider } from '@/components/cart';
+import { CatalogueProvider } from '@/components/catalogue';
+import { liveProducts } from '@/lib/products';
 import { Masthead, SiteFooter } from '@/components/chrome';
 import { Concierge } from '@/components/concierge';
 import { ScrollMotion } from '@/components/scroll-motion';
@@ -9,8 +11,12 @@ import { ScrollMotion } from '@/components/scroll-motion';
  * signed in so it can send them to checkout or ask them to sign in first;
  * nothing about the account needs to know what is in the cart.
  */
-export default function ShopLayout({ children }: { children: React.ReactNode }) {
+export default async function ShopLayout({ children }: { children: React.ReactNode }) {
+  // The live catalogue, read once here for everything in the browser that
+  // needs it (the cart, mostly). See components/catalogue.tsx.
+  const products = await liveProducts();
   return (
+    <CatalogueProvider products={products}>
     <AccountProvider>
     <CartProvider>
       {/* A rolling line of what the shop actually does. It replaces the old
@@ -33,5 +39,6 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
       <Concierge />
     </CartProvider>
     </AccountProvider>
+    </CatalogueProvider>
   );
 }

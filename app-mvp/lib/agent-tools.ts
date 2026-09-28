@@ -31,7 +31,8 @@
  * website behind a password, and the agent's answer is a link.
  */
 
-import { products, money, categories } from '@/data/catalogue';
+import { money, categories } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 import { addToCart, clearCart, priceCart, readCart, setCartQty } from '@/lib/cart';
 import { createOrder, findOrder, captureLead } from '@/lib/repo';
 import { db } from '@/lib/db';
@@ -79,6 +80,7 @@ export async function searchCatalogue(query: string): Promise<ToolResult> {
     .split(/\W+/)
     .filter((word) => word.length > 1 && !NOISE.has(word));
 
+  const products = await liveProducts();
   const hits = products
     .map((product) => {
       const haystack = `${product.name} ${product.sizeLabel} ${product.finish} ${product.blurb} ${
@@ -116,7 +118,7 @@ export async function searchCatalogue(query: string): Promise<ToolResult> {
 }
 
 export async function pieceDetail(slug: string): Promise<ToolResult> {
-  const product = products.find((candidate) => candidate.slug === slug);
+  const product = (await liveProducts()).find((candidate) => candidate.slug === slug);
   if (!product) return { ok: false, say: 'I could not find that piece.' };
 
   return {
@@ -188,7 +190,7 @@ export async function sizeForWall(description: string): Promise<ToolResult> {
     };
   }
 
-  const fit = fitWall(inches);
+  const fit = await fitWall(inches);
 
   if (!fit.matches.length) {
     return {
@@ -276,11 +278,11 @@ export async function sizeFromPhoto(context: ToolContext, note: string): Promise
  * fetches the link itself, so a megabyte never passes through the Worker.
  */
 export async function previewOnWall(slug: string, roomId: string): Promise<ToolResult> {
-  const product = products.find((candidate) => candidate.slug === slug);
+  const product = (await liveProducts()).find((candidate) => candidate.slug === slug);
   if (!product) return { ok: false, say: 'I could not find that piece.' };
 
   const room = ROOMS.includes(roomId) ? roomId : 'living-room';
-  if (!compositeAvailable(room, slug)) {
+  if (!await compositeAvailable(room, slug)) {
     return { ok: false, say: 'That piece cannot be previewed on a wall yet.' };
   }
 
@@ -366,7 +368,7 @@ function needsAccount(): ToolResult {
 
 export async function showCart(context: ToolContext): Promise<ToolResult> {
   if (!context.customerId) return needsAccount();
-  const priced = priceCart(await readCart(context.customerId));
+  const priced = await priceCart(await readCart(context.customerId));
 
   if (!priced.lines.length) return { ok: true, say: 'Your cart is empty.', data: priced };
 
@@ -380,7 +382,7 @@ export async function showCart(context: ToolContext): Promise<ToolResult> {
 
 export async function cartAdd(context: ToolContext, slug: string, qty = 1): Promise<ToolResult> {
   if (!context.customerId) return needsAccount();
-  const product = products.find((candidate) => candidate.slug === slug);
+  const product = (await liveProducts()).find((candidate) => candidate.slug === slug);
   if (!product) return { ok: false, say: 'I could not find that piece.' };
 
   await addToCart(context.customerId, slug, qty);
@@ -423,7 +425,7 @@ export async function quoteCart(context: ToolContext, area: string): Promise<Too
     };
   }
 
-  const priced = priceCart(await readCart(context.customerId));
+  const priced = await priceCart(await readCart(context.customerId));
   if (!priced.lines.length) return { ok: false, say: 'There is nothing in your cart yet.' };
 
   // Staged rather than acted on. The next thing that happens is a confirmation,
@@ -460,7 +462,7 @@ export async function placeOrder(context: ToolContext): Promise<ToolResult> {
   }
 
   const lines = await readCart(context.customerId);
-  const priced = priceCart(lines);
+  const priced = await priceCart(lines);
   if (!priced.lines.length) return { ok: false, say: 'There is nothing in your cart.' };
 
   const sql = db();

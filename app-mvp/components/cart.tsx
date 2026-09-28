@@ -3,7 +3,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { stableContext } from '@/lib/stable-context';
 import { Check, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
-import { money, productBySlug } from '@/data/catalogue';
+import { money, type Product } from '@/data/catalogue';
+import { useCatalogue } from '@/components/catalogue';
 import { Artwork } from '@/components/artwork';
 import { useAccount } from '@/components/account';
 
@@ -164,6 +165,7 @@ export function AddToBag({ slug, label = 'Add to cart' }: { slug: string; label?
 /** Phone-only. Once the buy button scrolls away the order has to stay reachable. */
 export function BuyBar({ slug }: { slug: string }) {
   const { add } = useCart();
+  const { productBySlug } = useCatalogue();
   const product = productBySlug(slug);
   if (!product) return null;
   return (
@@ -179,7 +181,7 @@ export function BuyBar({ slug }: { slug: string }) {
   );
 }
 
-type Row = { slug: string; qty: number; product: NonNullable<ReturnType<typeof productBySlug>> };
+type Row = { slug: string; qty: number; product: Product };
 
 /**
  * The end of the cart, which is now an order rather than a message.
@@ -334,6 +336,7 @@ function Placed({ order }: { order: Placed }) {
 
 function CartDrawer() {
   const { lines, setQty, setOpen } = useCart();
+  const { productBySlug } = useCatalogue();
   const [placed, setPlaced] = useState<Placed | null>(null);
 
   const rows = lines.flatMap((line) => {

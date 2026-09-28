@@ -1,4 +1,4 @@
-import { products } from '@/data/catalogue';
+import { allProducts } from '@/lib/products';
 import { complete, configured, parseJson } from '@/lib/openrouter';
 import { guard, tooMany } from '@/lib/guard';
 import { redactPayment } from '@/lib/redact';
@@ -32,6 +32,9 @@ export async function POST(request: Request) {
     ? redactPayment(String((body as Record<string, unknown>).conversation)).slice(0, 6000) : '';
   if (!conversation.trim()) return Response.json({ error: 'Paste the conversation first.' }, { status: 400 });
 
+  // Every piece, not only live ones: this is a staff tool, and a customer on
+  // WhatsApp can ask for something the shop has taken off the website.
+  const products = await allProducts();
   const menu = products
     .map((p) => `${p.slug} | ${p.name} | ${p.sizeLabel} | ${p.finish} | ${p.priceMinor / 100} naira`)
     .join('\n');

@@ -76,7 +76,8 @@ function toEnquiry(row: Row): Enquiry {
  * back as one flat query and are grouped here, because asking Postgres for them
  * per order would be one round trip per order on the page.
  */
-export async function loadStore(): Promise<Store> {
+/** Everything but the catalogue, which lib/products.ts owns; the data route joins the two. */
+export async function loadStore(): Promise<Omit<Store, 'products'>> {
   const sql = db();
 
   // `sql.query`, not `sql(...)`. Version 1 of the driver made the bare call a

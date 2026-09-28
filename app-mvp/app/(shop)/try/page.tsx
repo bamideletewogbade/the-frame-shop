@@ -1,5 +1,8 @@
 import { TryIt } from '@/components/try-it';
-import { money, products } from '@/data/catalogue';
+import { money } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'See it on your wall | The Frame Shop',
@@ -23,7 +26,7 @@ export default async function TryPage({ searchParams }: { searchParams: Promise<
    * put a picture of a shop floor on somebody's living room wall, which looked
    * exactly as odd as it sounds. See `previewable` in data/catalogue.ts.
    */
-  const pieces = products.filter((product) => product.previewable).map((product) => ({
+  const pieces = (await liveProducts()).filter((product) => product.previewable && product.image).map((product) => ({
     slug: product.slug,
     name: product.name,
     sizeLabel: product.sizeLabel,

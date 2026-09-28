@@ -20,7 +20,8 @@
 
 import { ImageResponse } from 'next/og';
 import { env } from 'cloudflare:workers';
-import { products } from '@/data/catalogue';
+import { artworkUrl } from '@/data/catalogue';
+import { liveProducts, loadImage } from '@/lib/products';
 import { rooms } from '@/data/rooms';
 import { blockSize, foreshorten, vanishingPoint } from '@/lib/stage';
 
@@ -101,13 +102,33 @@ export type CompositeRequest = {
   widthInches?: number;
 };
 
-export function compositeAvailable(roomId: string, slug: string) {
-  return Boolean(rooms.find((room) => room.id === roomId) && products.find((p) => p.slug === slug));
+export async function compositeAvailable(roomId: string, slug: string) {
+  return Boolean(rooms.find((room) => room.id === roomId) && (await liveProducts()).find((p) => p.slug === slug));
+}
+
+/**
+ * A product picture as a data URL, from wherever it lives.
+ *
+ * Uploaded pictures are read straight from the database rather than fetched
+ * from /api/images, for the same reason the room photographs go through the
+ * assets binding: a deployed Worker fetching its own origin gets its own
+ * request back, and the picture silently never arrives.
+ */
+async function productImageDataUrl(image: string, origin: string) {
+  const uploaded = image.match(/^\/api\/images\/([a-z0-9-]+)$/);
+  if (!uploaded) return assetDataUrl(artworkUrl(image), origin);
+  const stored = await loadImage(uploaded[1]);
+  if (!stored) return null;
+  let binary = '';
+  for (let index = 0; index < stored.bytes.length; index += 8192) {
+    binary += String.fromCharCode(...stored.bytes.subarray(index, index + 8192));
+  }
+  return `data:${stored.mime};base64,${btoa(binary)}`;
 }
 
 export async function compositePiece(request: CompositeRequest): Promise<Response> {
   const room = rooms.find((candidate) => candidate.id === request.roomId);
-  const product = products.find((candidate) => candidate.slug === request.slug);
+  const product = (await liveProducts()).find((candidate) => candidate.slug === request.slug);
   if (!room || !product) throw new Error('unknown room or piece');
 
   const block = blockSize(product.dims);
@@ -178,7 +199,7 @@ export async function compositePiece(request: CompositeRequest): Promise<Respons
   // data URLs and never makes a request of its own.
   const [roomImage, artwork] = await Promise.all([
     assetDataUrl(room.photo, request.origin),
-    product.image ? assetDataUrl(`/artwork/${product.image}`, request.origin) : Promise.resolve(null),
+    product.image ? productImageDataUrl(product.image, request.origin) : Promise.resolve(null),
   ]);
 
   // Without the room there is no preview worth sending, and a frame on a blank

@@ -2,8 +2,14 @@ import { ArrowRight, Truck, Ruler, ShieldCheck } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { HeroSizer } from '@/components/hero-sizer';
 import { AddToBag } from '@/components/cart';
-import { brandById, categoriesFor, featuredFor, money, products, productsFor } from '@/data/catalogue';
+import { brandById, categoriesFor, featuredFor, money, productsFor, type Product } from '@/data/catalogue';
 import { roomById } from '@/data/rooms';
+import { liveProducts } from '@/lib/products';
+
+// Read on every request (through a twenty second cache), because the catalogue
+// is edited in the back office now and a page frozen at build time would keep
+// showing the old prices.
+export const dynamic = 'force-dynamic';
 
 const BRAND = 'tfs';
 const WHATSAPP = '2348168572880';
@@ -32,8 +38,8 @@ const HERO_ROOMS = ['living-room', 'bedroom', 'hotel-room'].flatMap((id) => {
 });
 
 /** Only pieces whose image is the artwork itself. See `previewable`. */
-const HERO_PIECES = products
-  .filter((product) => product.previewable)
+const heroPieces = (list: Product[]) => list
+  .filter((product) => product.previewable && product.image)
   .map((product) => ({
     slug: product.slug,
     name: product.name,
@@ -43,11 +49,13 @@ const HERO_PIECES = products
   }));
 
 
-export default function Home() {
+export default async function Home() {
+  const list = await liveProducts();
+  const HERO_PIECES = heroPieces(list);
   const brand = brandById(BRAND)!;
   const categories = categoriesFor(BRAND);
-  const featured = featuredFor(BRAND);
-  const all = productsFor(BRAND);
+  const featured = featuredFor(list, BRAND);
+  const all = productsFor(list, BRAND);
 
   return (
     <main>

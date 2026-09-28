@@ -15,7 +15,8 @@
  * against it.
  */
 
-import { categories, money, products } from '@/data/catalogue';
+import { categories, money, type Product } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 import { complete, parseJson } from '@/lib/openrouter';
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -31,7 +32,7 @@ export type Fit = {
   costMicros?: number;
 };
 
-function catalogueText() {
+function catalogueText(products: Product[]) {
   return products.map((product) => {
     const category = categories.find((c) => c.id === product.categoryId)?.name ?? '';
     return `${product.slug} | ${product.name} | ${category} | ${product.sizeLabel} | ${product.finish} | ${money(product.priceMinor)}`;
@@ -59,6 +60,7 @@ const clean = (value: unknown, max: number) =>
   typeof value === 'string' ? value.replace(/[—–]/g, ', ').trim().slice(0, max) : '';
 
 export async function fitPhotograph(image: string, note = ''): Promise<Fit> {
+  const products = await liveProducts();
   const result = await complete({
     maxTokens: 900,
     json: true,
@@ -69,7 +71,7 @@ export async function fitPhotograph(image: string, note = ''): Promise<Fit> {
         content: `You look at a photograph of a wall in a Nigerian home or hotel and say what size of frame fits it. You work for The Frame Shop in Palmgrove, Lagos. Warm, direct, plain Nigerian English.
 
 CATALOGUE (slug | name | category | size | finish | price):
-${catalogueText()}
+${catalogueText(products)}
 
 HOW TO JUDGE SCALE
 - Find something in the photograph whose real size is known: a door is about 80 in tall, a three seat sofa about 84 in wide, a light switch about 3 in, a standard doorway about 32 in wide, a dining chair back about 36 in high.

@@ -2,7 +2,8 @@ import { body, fail, json, text, withCustomer } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import { createOrder, findOrder } from '@/lib/repo';
 import { db } from '@/lib/db';
-import { products, money } from '@/data/catalogue';
+import { money } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 import { isCustomerNumber } from '@/lib/phone';
 import type { OrderItem } from '@/data/admin-store';
 
@@ -40,6 +41,9 @@ export const POST = withCustomer('checkout', async (request, customer) => {
 
   const items: OrderItem[] = [];
   const raw = Array.isArray(input.items) ? input.items.slice(0, 40) : [];
+  // Live pieces only: a piece taken down while it sat in the cart cannot be
+  // ordered, and it is priced at today's price, not the one in the browser.
+  const products = await liveProducts();
 
   for (const entry of raw) {
     const line = (entry ?? {}) as Record<string, unknown>;

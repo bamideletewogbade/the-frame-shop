@@ -1,7 +1,10 @@
 import { ArrowLeft, Ruler } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { AddToBag, BuyBar } from '@/components/cart';
-import { money, productBySlug, relatedTo } from '@/data/catalogue';
+import { money, relatedTo } from '@/data/catalogue';
+import { liveProduct, liveProducts } from '@/lib/products';
+
+export const dynamic = 'force-dynamic';
 
 /**
  * Every product page used to carry the site's default title, so thirteen
@@ -12,7 +15,7 @@ import { money, productBySlug, relatedTo } from '@/data/catalogue';
  */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = productBySlug(slug);
+  const product = await liveProduct(slug);
   if (!product) return { title: 'Piece not found | The Frame Shop' };
 
   return {
@@ -23,7 +26,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = productBySlug(slug);
+  // Drafts and hidden pieces answer "not here", the same as a piece that never
+  // existed. A draft is not public until Ope says it is.
+  const list = await liveProducts();
+  const product = list.find((item) => item.slug === slug);
 
   if (!product) {
     return (
@@ -35,7 +41,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     );
   }
 
-  const related = relatedTo(product);
+  const related = relatedTo(list, product);
 
   return (
     <main className="product-page-pad">

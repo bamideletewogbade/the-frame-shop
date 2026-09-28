@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Ruler } from '@/lib/icons';
+import { artworkUrl } from '@/data/catalogue';
 
 /**
  * The hero is the sizing tool, working.
@@ -267,7 +268,7 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
           onPointerUp={release}
           onPointerCancel={release}
         >
-          <img className="sizer-art" src={`/artwork/${piece.image}`} alt="" draggable={false} />
+          <img className="sizer-art" src={artworkUrl(piece.image)} alt="" draggable={false} />
           <button
             type="button"
             className="sizer-grip"
@@ -308,7 +309,7 @@ export function HeroSizer({ rooms, pieces }: { rooms: SizerRoom[]; pieces: Sizer
             aria-label={option.name}
             aria-pressed={index === pieceIndex}
           >
-            <img src={`/artwork/${option.image}`} alt="" />
+            <img src={artworkUrl(option.image)} alt="" />
           </button>
         ))}
       </div>

@@ -1,4 +1,5 @@
-import { categories, money, products } from '@/data/catalogue';
+import { categories, money, type Product } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 import { complete, configured, parseJson, type Message } from '@/lib/openrouter';
 import { guard, tooMany } from '@/lib/guard';
 import { redactPayment } from '@/lib/redact';
@@ -26,10 +27,18 @@ const DELIVERY = [
   'Outside Lagos: quoted per order before payment, usually 3 to 7 working days',
 ];
 
-function catalogueText() {
+/**
+ * The live catalogue as the model sees it. Live pieces only: the assistant must
+ * never recommend a draft or something the shop has taken down. A piece's own
+ * lead time is used when the shop has set one, rather than a blanket estimate.
+ */
+function catalogueText(products: Product[]) {
   return products.map((product) => {
     const category = categories.find((c) => c.id === product.categoryId)?.name ?? '';
-    return `${product.slug} | ${product.name} | ${category} | ${product.sizeLabel} | ${product.finish} | ${money(product.priceMinor)} | ${product.madeToOrder ? 'made to order, about two weeks' : 'ready to ship'} | ${product.blurb}`;
+    const availability = !product.madeToOrder
+      ? 'ready to ship'
+      : product.leadTimeDays ? `made to order, about ${product.leadTimeDays} working days` : 'made to order, about two weeks';
+    return `${product.slug} | ${product.name} | ${category} | ${product.sizeLabel} | ${product.finish} | ${money(product.priceMinor)} | ${availability} | ${product.blurb}`;
   }).join('\n');
 }
 
@@ -65,6 +74,8 @@ export async function POST(request: Request) {
       })
     : [];
 
+  const products = await liveProducts();
+
   try {
     const result = await complete({
       maxTokens: 900,
@@ -76,7 +87,7 @@ export async function POST(request: Request) {
           content: `You are the assistant for The Frame Shop, a wall frame business in Palmgrove, Lagos. You help customers choose a piece and buy it. Warm, direct, plain Nigerian English. Never pushy.
 
 CATALOGUE (slug | name | category | size | finish | price | availability | description):
-${catalogueText()}
+${catalogueText(products)}
 
 DELIVERY:
 ${DELIVERY.join('\n')}

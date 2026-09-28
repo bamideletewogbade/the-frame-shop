@@ -20,7 +20,8 @@
  * the preview draws.
  */
 
-import { products, money } from '@/data/catalogue';
+import { money } from '@/data/catalogue';
+import { liveProducts } from '@/lib/products';
 import { blockSize } from '@/lib/stage';
 
 const CM_PER_INCH = 2.54;
@@ -79,12 +80,12 @@ export function parseWallWidth(text: string): number | null {
  * that lands well rather than being excluded outright. People buy what looks
  * right, not what passes a threshold.
  */
-export function fitWall(wallInches: number): WallFit {
+export async function fitWall(wallInches: number): Promise<WallFit> {
   const idealLow = wallInches * TARGET_LOW;
   const idealHigh = wallInches * TARGET_HIGH;
   const middle = (idealLow + idealHigh) / 2;
 
-  const scored = products.flatMap((product) => {
+  const scored = (await liveProducts()).flatMap((product) => {
     const block = blockSize(product.dims);
     if (!block) return [];
 
