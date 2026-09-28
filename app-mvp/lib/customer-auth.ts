@@ -85,8 +85,23 @@ export async function hashPassword(password: string) {
   return `pbkdf2$${ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(hash)}`;
 }
 
+/**
+ * A real hash of nothing in particular, verified against when there is no
+ * account or no password, so that case costs the same PBKDF2 run as a real one.
+ *
+ * Without it this returned false at once for a missing hash, and an unknown
+ * email answered about a tenth of a second faster than a known one: exactly
+ * the "which of your customers bank here" leak the sign in route says it
+ * prevents. Computed once per isolate, lazily, so cold starts do not pay it.
+ */
+let decoy: Promise<string> | null = null;
+
 export async function verifyPassword(password: string, stored: string | null) {
-  if (!stored) return false;
+  if (!stored) {
+    decoy ??= hashPassword(crypto.randomUUID());
+    await verifyPassword(password, await decoy);
+    return false;
+  }
   const [scheme, iterations, salt, expected] = stored.split('$');
   if (scheme !== 'pbkdf2' || !iterations || !salt || !expected) return false;
 
@@ -255,10 +270,24 @@ export async function upsertGoogleAccount(profile: { sub: string; email: string;
   // Same person, signed up with a password first and now using the Google
   // button. Link the two rather than refusing, which would look to them like
   // the shop had forgotten them.
+  //
+  // BUT A PASSWORD ACCOUNT'S EMAIL WAS NEVER PROVED. Nothing checks it at
+  // registration, so anybody can open an account in someone else's name ahead
+  // of them. Linking straight onto that row handed the real owner's Google
+  // sign in to an account a stranger still holds the password for, and every
+  // order placed afterwards to both of them. Google has just proved the email,
+  // so an unproved row is treated as a squatter: its password and every
+  // session on it are cleared, and the verified owner gets the account.
   const byEmail = await findByEmail(profile.email);
   if (byEmail) {
+    const [state] = await sql`select email_verified from customers where id = ${byEmail.customer.id}` as Row[];
+    if (!state?.email_verified) await destroyAllSessions(byEmail.customer.id);
+
     const rows = await sql`
-      update customers set google_sub = ${profile.sub}, email_verified = true
+      update customers set
+        google_sub = ${profile.sub},
+        password_hash = case when email_verified then password_hash else null end,
+        email_verified = true
       where id = ${byEmail.customer.id}
       returning id, name, email, phone, area, password_hash, google_sub,
                 to_char(created_at, 'YYYY-MM-DD') as created_at

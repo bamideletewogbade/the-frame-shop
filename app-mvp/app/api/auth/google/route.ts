@@ -112,6 +112,13 @@ export async function GET(request: Request) {
 
     if (!claims.sub || !claims.email) throw new Error('id_token missing sub or email');
 
+    // The email is what links a Google sign in to an existing account, so it
+    // has to be one Google has actually confirmed. An unconfirmed address is
+    // just a string somebody typed into their Google profile.
+    if (claims.email_verified !== true) {
+      return landing(url, 'Google has not confirmed that email address yet. Confirm it with Google, or use email and password.');
+    }
+
     const customer = await upsertGoogleAccount({
       sub: claims.sub,
       email: claims.email,
