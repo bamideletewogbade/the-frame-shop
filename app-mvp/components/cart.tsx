@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { stableContext } from '@/lib/stable-context';
 import { Check, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
 import { money, productBySlug } from '@/data/catalogue';
 import { Artwork } from '@/components/artwork';
@@ -20,7 +21,8 @@ type CartApi = {
   setOpen: (open: boolean) => void;
 };
 
-const CartContext = createContext<CartApi | null>(null);
+// Stable across hot reloads. See lib/stable-context.ts for the crash it fixes.
+const CartContext = stableContext<CartApi | null>('cart', null);
 export const useCart = () => {
   const cart = useContext(CartContext);
   if (!cart) throw new Error('useCart used outside CartProvider');

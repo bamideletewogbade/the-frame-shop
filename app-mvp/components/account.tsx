@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { stableContext } from '@/lib/stable-context';
 
 /**
  * Who is signed in, for the whole shop.
@@ -39,7 +40,8 @@ type AccountApi = {
   dismiss: () => void;
 };
 
-const AccountContext = createContext<AccountApi | null>(null);
+// Stable across hot reloads. See lib/stable-context.ts for the crash it fixes.
+const AccountContext = stableContext<AccountApi | null>('account', null);
 
 const SHOP_WHATSAPP = '2348168572880';
 
