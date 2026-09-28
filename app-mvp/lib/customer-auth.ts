@@ -203,14 +203,13 @@ export async function findByEmail(email: string) {
 }
 
 /**
- * Creates an account, or attaches one to a customer the shop already knows.
+ * Creates an account.
  *
- * THE MATCH ON PHONE IS THE POINT. Somebody who has been ordering over WhatsApp
- * for a year already has a customer row, their orders hang off it, and it has
- * no email on it. If they sign up with that same number they should find their
- * own order history, not become a second stranger with the same phone. Without
- * this, the unique index on phone_key would simply refuse the signup and there
- * would be no way through it.
+ * THE MATCH ON PHONE IS THE GOAL, NOT YET THE BEHAVIOUR. Somebody who has been
+ * ordering over WhatsApp for a year already has a customer row, their orders
+ * hang off it, and it has no email on it. Signing up with that number should
+ * eventually show them their own history. It cannot happen on a typed number
+ * alone, because a typed number proves nothing; see the note inside.
  */
 export async function createAccount(input: {
   name: string;
@@ -228,26 +227,32 @@ export async function createAccount(input: {
   const passwordHash = input.password ? await hashPassword(input.password) : null;
   const key = input.phone ? phoneKey(input.phone) : '';
 
+  /**
+   * A NUMBER THE SHOP ALREADY KNOWS IS NOT CLAIMED HERE.
+   *
+   * This used to attach the new account straight onto the existing customer
+   * row, orders and all, which is what the comment above wants. But nothing
+   * proved the person typing the number owns it, so anyone who knew a WhatsApp
+   * customer's number could sign up with it and read their order history:
+   * references, pieces, amounts paid, delivery area.
+   *
+   * Until the number is proved (a WhatsApp code, once the Cloud API is
+   * connected, or Ope confirming it herself), the account keeps the number as
+   * text but not as the key, so it links to nothing. The unique index is on the
+   * key, so this does not collide with the existing row.
+   */
+  let claimKey = key;
   if (key) {
     const known = await sql`select id, email from customers where phone_key = ${key}` as Row[];
     if (known.length) {
       if (str(known[0].email)) return { error: 'That phone number is already on another account.' };
-
-      const rows = await sql`
-        update customers set
-          name = ${input.name}, email = ${email}, password_hash = ${passwordHash},
-          google_sub = ${input.googleSub ?? null}, phone = ${input.phone ?? ''}
-        where id = ${str(known[0].id)}
-        returning id, name, email, phone, area, password_hash, google_sub,
-                  to_char(created_at, 'YYYY-MM-DD') as created_at
-      ` as Row[];
-      return { customer: toCustomer(rows[0]) };
+      claimKey = '';
     }
   }
 
   const rows = await sql`
     insert into customers (id, name, phone, phone_key, area, email, password_hash, google_sub, email_verified)
-    values (${crypto.randomUUID()}, ${input.name}, ${input.phone ?? ''}, ${key || null}, '',
+    values (${crypto.randomUUID()}, ${input.name}, ${input.phone ?? ''}, ${claimKey || null}, '',
             ${email}, ${passwordHash}, ${input.googleSub ?? null}, ${Boolean(input.googleSub)})
     returning id, name, email, phone, area, password_hash, google_sub,
               to_char(created_at, 'YYYY-MM-DD') as created_at
