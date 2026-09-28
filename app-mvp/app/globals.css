@@ -279,7 +279,11 @@ h1, .display { font-weight: 300; }
 .projects-room .art { background: #221F19; }
 .projects-room .art-placeholder { background: linear-gradient(135deg, rgba(201,169,97,.14), transparent 55%), #221F19; }
 .projects-room .art-placeholder i { border-color: rgba(201,169,97,.5); outline-color: #141310; }
-.project-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 36px; }
+/* Four cards, so one, two or four across and never three. auto-fit found room
+   for three at tablet widths and left the fourth alone on a row of its own. */
+.project-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); margin-top: 36px; }
+@media (min-width: 560px) { .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .project-grid .art { aspect-ratio: 4 / 3; margin-bottom: 12px; }
 .project-grid h3 { font-size: 1.125rem; color: var(--bone); }
 .project-grid p { font-size: .875rem; margin: 4px 0 0; }

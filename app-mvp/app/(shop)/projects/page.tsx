@@ -8,11 +8,48 @@ export const metadata = {
   description: 'Hotels, short-lets, restaurants and interior designers. Quoted per room, one specification across a floor, installed to your handover date.',
 };
 
+/**
+ * The kinds of space she works in, not a list of past jobs.
+ *
+ * These were four named projects ("Hotel, Victoria Island, 48 rooms") that
+ * were invented, and they drew empty placeholders because no photographs of
+ * them exist. Putting pictures under invented jobs would have made them read
+ * as real case studies, so the cards now describe the offer and every image
+ * says what it is:
+ *
+ * - `Installed` and `Showroom` are her own photographs, from Instagram.
+ * - `Illustration` is her real artwork drawn into one of the generated sample
+ *   rooms by /api/preview, at its catalogue size, saved once as a static file.
+ *   Regenerate with /api/preview?room=hotel-room&piece=tree-of-life-landscape.
+ *
+ * When she sends real project photographs, swap them in and put the named
+ * projects back.
+ */
 const work = [
-  { title: 'Hotel, Victoria Island', detail: 'Repeated three frame set across 48 rooms, installed over two weekends.' },
-  { title: 'Short-let, Lekki Phase 1', detail: 'Six piece gallery wall in the living area, sized from a photograph.' },
-  { title: 'Private residence, Ikoyi', detail: 'Commissioned statement piece for a double height stairwell.' },
-  { title: 'Restaurant, Yaba', detail: 'Fourteen mixed frames, finished to match the joinery.' },
+  {
+    title: 'Hotels',
+    detail: 'One specification repeated in every room, quoted per room, installed floor by floor.',
+    image: 'projects/hotel-room.jpg', tag: 'Illustration',
+  },
+  {
+    title: 'Short-lets',
+    detail: 'Sized from a photograph of the wall and hung before the first guest arrives.',
+    image: 'tree-diptych.jpg', tag: 'Installed',
+  },
+  {
+    title: 'Homes',
+    detail: 'A statement piece for the living room, the stairwell or the wall above the bed.',
+    image: 'projects/living-room.jpg', tag: 'Illustration',
+  },
+  {
+    title: 'Interior designers',
+    detail: 'Specify from the showroom in Palmgrove, at full size, before the client sees it.',
+    // Not ashford.jpg directly. That photograph is portrait with the person at
+    // its far left edge, so the 4:3 card plus the parallax zoom cut her out of
+    // her own picture, and she is the scale reference the shot exists for. This
+    // is the same photograph whole, on a darkened blur of itself.
+    image: 'projects/showroom.jpg', tag: 'Showroom',
+  },
 ];
 
 export default function Projects() {
@@ -44,7 +81,7 @@ export default function Projects() {
           <div className="project-grid">
             {work.map((item) => (
               <article key={item.title}>
-                <Artwork alt={item.title} />
+                <Artwork src={item.image} alt={item.title} tag={item.tag} />
                 <h3>{item.title}</h3>
                 <p>{item.detail}</p>
               </article>
