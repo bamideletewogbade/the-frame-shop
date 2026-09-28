@@ -2,6 +2,8 @@ import { dbError } from '@/lib/db';
 import { guard, tooMany } from '@/lib/guard';
 import { acceptQuote, findQuoteByToken } from '@/lib/quotes';
 import { quoteTotals, type Quote } from '@/data/admin-store';
+import { getSettings } from '@/lib/settings';
+import type { Business } from '@/data/settings';
 
 /**
  * The customer's side of a quote: read it, and accept it.
@@ -19,8 +21,21 @@ import { quoteTotals, type Quote } from '@/data/admin-store';
  * no link back to the enquiry, nothing the shop keeps for itself.
  */
 
-function forCustomer(quote: Quote) {
+/**
+ * The bank details go out only once the quote is accepted. Before that there
+ * is nothing to pay for, and a page that shows an account number to anyone
+ * holding a link is a page that can be screenshotted into someone else's scam.
+ */
+function forCustomer(quote: Quote, business: Business) {
+  const accepted = quote.status === 'accepted';
   return {
+    shop: {
+      name: business.name,
+      whatsapp: business.whatsapp,
+      pay: accepted && business.accountNumber
+        ? { bankName: business.bankName, accountName: business.accountName, accountNumber: business.accountNumber }
+        : null,
+    },
     reference: quote.reference,
     customerName: quote.customerName,
     area: quote.area,
@@ -47,10 +62,10 @@ export async function POST(request: Request) {
   const token = typeof input.token === 'string' ? input.token : '';
 
   try {
-    const quote = await findQuoteByToken(token);
+    const [quote, { business }] = await Promise.all([findQuoteByToken(token), getSettings()]);
     if (!quote) return Response.json({ error: 'We could not find this quote. Ask the shop to send the link again.' }, { status: 404 });
 
-    if (input.action !== 'accept') return Response.json({ quote: forCustomer(quote) }, { headers: { 'cache-control': 'no-store' } });
+    if (input.action !== 'accept') return Response.json({ quote: forCustomer(quote, business) }, { headers: { 'cache-control': 'no-store' } });
 
     const result = await acceptQuote(quote.id, 'customer');
     if (!result.ok) {
@@ -60,9 +75,9 @@ export async function POST(request: Request) {
         declined: 'This quote was closed. Message the shop if you would like a new one.',
         empty: 'This quote has nothing on it yet. Message the shop.',
       };
-      return Response.json({ error: why[result.reason], quote: result.quote ? forCustomer(result.quote) : undefined }, { status: 409 });
+      return Response.json({ error: why[result.reason], quote: result.quote ? forCustomer(result.quote, business) : undefined }, { status: 409 });
     }
-    return Response.json({ quote: forCustomer(result.quote) }, { headers: { 'cache-control': 'no-store' } });
+    return Response.json({ quote: forCustomer(result.quote, business) }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     console.error('[quote]', error instanceof Error ? error.message : error);
     const { status } = dbError(error);

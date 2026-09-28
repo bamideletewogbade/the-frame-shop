@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     });
 
     if (!reply) {
-      return json({ reply: null, note: 'Nothing sent. A person has taken this conversation over.' });
+      return json({ reply: null, note: 'Nothing sent. A person has taken this conversation over, or the assistant is switched off in Settings.' });
     }
 
     return json({

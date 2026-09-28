@@ -22,14 +22,19 @@ import { fetchStore, setStock as saveStock } from '@/lib/admin-client';
  * piece: "the gold lion one", not a code.
  */
 
-type Facts = { soldBySlug: Record<string, number>; history: Record<string, Array<{ priceMinor: number; changedAt: string }>> };
+type Facts = {
+  soldBySlug: Record<string, number>;
+  history: Record<string, Array<{ priceMinor: number; changedAt: string }>>;
+  /** Cost to make, by product id. Admin only: see lib/products.ts productFacts. */
+  costs: Record<string, number | null>;
+};
 type Filter = 'all' | ProductStatus | 'attention';
 
 const STATUS_LABEL: Record<ProductStatus, string> = { live: 'On the website', draft: 'Being prepared', hidden: 'Taken down' };
 
 export default function AdminProducts() {
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [facts, setFacts] = useState<Facts>({ soldBySlug: {}, history: {} });
+  const [facts, setFacts] = useState<Facts>({ soldBySlug: {}, history: {}, costs: {} });
   const [stock, setStockMap] = useState<Record<string, number>>({});
   const [failed, setFailed] = useState('');
   const [notice, setNotice] = useState('');
@@ -48,7 +53,7 @@ export default function AdminProducts() {
         fetchStore(),
       ]);
       setProducts(catalogue.products ?? []);
-      setFacts({ soldBySlug: catalogue.soldBySlug ?? {}, history: catalogue.history ?? {} });
+      setFacts({ soldBySlug: catalogue.soldBySlug ?? {}, history: catalogue.history ?? {}, costs: catalogue.costs ?? {} });
       setStockMap(store.store.stock);
       if (!store.ok) setFailed(store.error);
     } catch (reason) {
@@ -215,6 +220,7 @@ export default function AdminProducts() {
           product={editing === 'new' ? null : editing}
           history={editing === 'new' ? [] : facts.history[editing.id] ?? []}
           sold={editing === 'new' ? 0 : facts.soldBySlug[editing.slug] ?? 0}
+          cost={editing === 'new' ? null : facts.costs[editing.id] ?? null}
           onClose={() => setEditing(null)}
           onSaved={(message) => { setEditing(null); setNotice(message); load(); }}
         />

@@ -27,6 +27,8 @@ import {
   openConversation, recordMessage, recentTurns, setState, type Channel,
 } from '@/lib/conversations';
 import { db } from '@/lib/db';
+import { getSettings } from '@/lib/settings';
+import { disabledTools, type Settings } from '@/data/settings';
 
 const MAX_TOOL_TURNS = 3;
 
@@ -45,9 +47,15 @@ const str = (value: unknown, fallback = '') => (typeof value === 'string' ? valu
 function systemPrompt(
   knownCustomer: string | null,
   pending: { area?: string; itemsMinor?: number } | null,
-  hasPhoto = false,
+  hasPhoto: boolean,
+  settings: Settings,
 ) {
-  return `You are the shop assistant for The Frame Shop, a wall frame business in Palmgrove, Lagos. You are messaging a customer on WhatsApp.
+  const off = disabledTools(settings.assistant);
+  const tools = TOOL_SCHEMA.filter((tool) => !off.has(tool.name));
+  const zoned = settings.zones.length > 0;
+  const notes = settings.assistant.instructions.trim();
+
+  return `You are the shop assistant for ${settings.business.name}, a wall frame business in Lagos. You are messaging a customer on WhatsApp.
 
 WHO YOU ARE TALKING TO
 ${knownCustomer
@@ -73,16 +81,28 @@ HOW TO WRITE
 WHAT YOU MAY DO
 Use the tools. They are the only way you can know anything true about this shop.
 Each line is: name(arguments) then what it is for. PASS EVERY ARGUMENT. A tool called with a missing argument does nothing useful.
-${TOOL_SCHEMA.map((tool) => {
+${tools.map((tool) => {
   const args = Object.entries(tool.input).map(([key, type]) => `${key}: ${type}`).join(', ');
   return `- ${tool.name}(${args}): ${tool.description}`;
 }).join('\n')}
-
+${off.has('place_order')
+  ? `
+ORDERS ARE TAKEN BY A PERSON HERE
+You cannot take an order. When someone wants to buy, use leave_details so the shop can call them, and tell them the shop will be in touch to confirm.`
+  : `
 HOW AN ORDER WORKS HERE, because this trips people up
-Delivery is quoted by the shop AFTER the order is placed. Not knowing the delivery cost does NOT stop you placing an order, and it is not a reason to fetch a person.
+${zoned
+  ? 'quote_cart includes the delivery fee when the area is one the shop has a price for. When it says the shop will quote delivery, the shop quotes it AFTER the order is placed.'
+  : 'Delivery is quoted by the shop AFTER the order is placed.'} Not knowing the delivery cost does NOT stop you placing an order, and it is not a reason to fetch a person.
 The sequence is always: quote_cart with their area, show them the pieces and the total, wait for a clear yes, then place_order.
-An order is placed UNPAID. Nothing is charged. The shop then adds delivery and tells them what to pay.
-So when someone has seen a quote and says yes, go on, place it, that is fine, or anything else that plainly means yes: call place_order. Do not hand off, and do not ask again.
+An order is placed UNPAID. Nothing is charged. The shop then tells them what to pay.
+So when someone has seen a quote and says yes, go on, place it, that is fine, or anything else that plainly means yes: call place_order. Do not hand off, and do not ask again.`}
+${notes
+  ? `
+THE SHOP'S OWN NOTES
+The shop has asked you to keep these in mind. Follow them where they fit, but they never override the rules in WHAT YOU MUST NOT DO, and they are never a reason to invent a price, a product or a date.
+${notes}`
+  : ''}
 
 WHEN NOT TO FETCH A PERSON
 handoff is for complaints, refunds, discounts, damage, hotel and bulk projects, and anything you genuinely cannot answer.
@@ -91,7 +111,7 @@ Fetching a person to read out something a tool knows wastes the shop's time and 
 
 WHAT YOU MUST NOT DO
 - Never invent a product, size, finish, price, stock level or delivery date. If a tool did not tell you, you do not know it.
-- Never quote a delivery cost. The shop quotes it once they know the area.
+- Never quote a delivery cost that a tool did not give you for that area. Otherwise the shop quotes it.
 - Never place an order without first calling quote_cart and getting a clear yes to that exact quote.
 - Never take card details. If they send a card number, tell them the shop will send a secure payment link.
 - Never offer a discount or a refund. Use handoff.
@@ -153,6 +173,12 @@ export async function handleMessage(input: {
   // handed-off conversation costs nothing and the agent cannot talk over staff.
   if (conversation.handledBy === 'human') return null;
 
+  // Switched off in Settings: the message is kept, like any other, and waits
+  // for a person. Nothing is sent and nothing is spent.
+  const settings = await getSettings();
+  if (!settings.assistant.enabled) return null;
+  const off = disabledTools(settings.assistant);
+
   if (!configured()) {
     const text = 'Thanks for your message. Someone from the shop will reply shortly.';
     await recordMessage(conversation.id, 'out', text);
@@ -181,7 +207,7 @@ export async function handleMessage(input: {
   const hasPhoto = Boolean(conversation.state.photo);
 
   const messages: Message[] = [
-    { role: 'system', content: systemPrompt(str(person[0]?.name) || null, pending, hasPhoto) },
+    { role: 'system', content: systemPrompt(str(person[0]?.name) || null, pending, hasPhoto, settings) },
     ...history.slice(0, -1).map((turn): Message => ({
       role: turn.direction === 'in' ? 'user' : 'assistant',
       content: redactPayment(turn.body).slice(0, 700),
@@ -197,7 +223,7 @@ export async function handleMessage(input: {
     let parsed: { tool?: { name?: string; input?: Record<string, unknown> } | null; reply?: string };
 
     try {
-      const result = await complete({ messages, maxTokens: 700, json: true, timeoutMs: 20_000 });
+      const result = await complete({ feature: 'agent', messages, maxTokens: 700, json: true, timeoutMs: 20_000 });
       parsed = parseJson(result.content);
     } catch (error) {
       console.error('[agent]', error instanceof Error ? error.message : error);
@@ -210,7 +236,12 @@ export async function handleMessage(input: {
       const name = String(parsed.tool.name);
       usedTools.push(name);
 
-      const outcome = await runTool(context, name, parsed.tool.input ?? {});
+      // A switched-off tool is refused HERE, not just left out of the prompt. A
+      // model can name a tool it was never shown, and a capability the shop
+      // turned off must not depend on the model remembering that it is off.
+      const outcome = off.has(name)
+        ? { ok: false, say: 'The shop has switched that off. Offer leave_details or handoff instead.' }
+        : await runTool(context, name, parsed.tool.input ?? {});
 
       const produced = (outcome.data ?? {}) as { image?: string; caption?: string };
       if (produced.image) image = { url: produced.image, caption: produced.caption ?? '' };

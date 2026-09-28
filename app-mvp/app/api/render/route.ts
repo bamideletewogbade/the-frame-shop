@@ -1,4 +1,5 @@
 import { guard, recordSpend, tooMany } from '@/lib/guard';
+import { logCall } from '@/lib/ai-log';
 
 /**
  * Turns the flat mockup into something that looks photographed.
@@ -104,6 +105,11 @@ export async function POST(request: Request) {
     return Response.json({ error: 'That image is too large.' }, { status: 400 });
   }
 
+  // Logged here rather than by lib/openrouter.ts, because this is the one call
+  // that does not go through it (see the note on `models` below).
+  const started = Date.now();
+  let micros = 0;
+  let served = MODEL;
   try {
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -141,15 +147,21 @@ export async function POST(request: Request) {
       model?: string;
     };
 
-    const micros = typeof data.usage?.cost === 'number' ? Math.round(data.usage.cost * 1_000_000) : 0;
+    micros = typeof data.usage?.cost === 'number' ? Math.round(data.usage.cost * 1_000_000) : 0;
+    served = data.model || MODEL;
     if (micros) chargeRender(micros);
 
     const url = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
     if (!url) throw new Error('no image returned');
 
-    return Response.json({ image: url, model: data.model || MODEL, costMicros: micros });
+    await logCall({ feature: 'render', model: served, ok: true, costMicros: micros, latencyMs: Date.now() - started });
+    return Response.json({ image: url, model: served, costMicros: micros });
   } catch (error) {
     console.error('[render]', error instanceof Error ? error.message : error);
+    await logCall({
+      feature: 'render', model: served, ok: false, costMicros: micros, latencyMs: Date.now() - started,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return Response.json(
       { error: 'The photographic preview did not come back. The measured preview above is still exact.' },
       { status: 502 },

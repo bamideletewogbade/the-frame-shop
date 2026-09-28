@@ -20,6 +20,8 @@ import type { QuoteStatus } from '@/data/admin-store';
  */
 
 type CustomerQuote = {
+  /** `pay` is present only once the quote is accepted and the shop has set its bank details. */
+  shop: { name: string; whatsapp: string; pay: { bankName: string; accountName: string; accountNumber: string } | null };
   reference: string;
   customerName: string;
   area: string;
@@ -94,11 +96,14 @@ export default function QuotePage() {
     );
   }
 
-  const { totals } = quote;
+  const { totals, shop } = quote;
   const accepted = quote.status === 'accepted';
+  const firstPayment = quote.depositPct > 0 ? totals.deposit : totals.total;
   const closed = quote.status === 'declined' || quote.status === 'expired';
   const askText = accepted
-    ? `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I pay the deposit?`
+    ? shop.pay
+      ? `Hello, I have paid for order ${quote.orderReference || quote.reference}. Here is my receipt.`
+      : `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I pay the deposit?`
     : `Hello, I have a question about quote ${quote.reference}.`;
 
   return (
@@ -144,7 +149,20 @@ export default function QuotePage() {
       {accepted ? (
         <div className="qp-done" role="status">
           <h2>Thank you. Your order is {quote.orderReference || 'with the shop'}.</h2>
-          <p>Nothing has been charged. The shop will message you on WhatsApp with how to pay the deposit, and work starts when it arrives.</p>
+          {shop.pay ? (
+            <>
+              <p>To start, transfer {money(firstPayment)} to:</p>
+              <dl className="qp-bank">
+                <div><dt>Bank</dt><dd>{shop.pay.bankName}</dd></div>
+                <div><dt>Account name</dt><dd>{shop.pay.accountName}</dd></div>
+                <div><dt>Account number</dt><dd>{shop.pay.accountNumber}</dd></div>
+                <div><dt>Reference</dt><dd>{quote.orderReference || quote.reference}</dd></div>
+              </dl>
+              <p>Then send the shop your receipt on WhatsApp. Work starts when the payment is confirmed.</p>
+            </>
+          ) : (
+            <p>Nothing has been charged. The shop will message you on WhatsApp with how to pay the deposit, and work starts when it arrives.</p>
+          )}
         </div>
       ) : null}
 
@@ -154,8 +172,8 @@ export default function QuotePage() {
             {busy ? 'One moment...' : `Accept this quote, ${money(totals.total)}`} <ArrowRight size={16} />
           </button>
         ) : null}
-        <a className="btn btn-line" href={`https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(askText)}`}>
-          {accepted ? 'Ask how to pay' : 'Ask a question'}
+        <a className="btn btn-line" href={`https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(askText)}`}>
+          {accepted ? (shop.pay ? 'Send my receipt' : 'Ask how to pay') : 'Ask a question'}
         </a>
       </div>
       {!accepted && !closed ? <p className="acc-foot acc-quiet">Accepting tells the shop yes. Nothing is charged here.</p> : null}

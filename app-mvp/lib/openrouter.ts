@@ -8,6 +8,7 @@
  */
 
 import { recordSpend } from '@/lib/guard';
+import { logCall, type Feature } from '@/lib/ai-log';
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -17,6 +18,7 @@ const FALLBACK = 'google/gemini-3.5-flash-lite';
 const MULTIMODAL = 'google/gemini-3.6-flash';
 
 export const MODEL_CHAIN = [PRIMARY, FALLBACK, MULTIMODAL];
+export const PRIMARY_MODEL = PRIMARY;
 
 /**
  * Some models reason by default and cannot be told not to. Uncapped, the
@@ -80,7 +82,39 @@ export function configured() {
  * instead. Asking for the primary on its own with a temperature returns a hard
  * 404: no endpoint can handle the request. Verified against the live API.
  */
+/**
+ * Every call is timed and written to ai_calls, success or failure, by the
+ * wrapper below. `feature` says what asked, so the back office can say where
+ * the money went.
+ */
 export async function complete(options: {
+  messages: Message[];
+  maxTokens?: number;
+  json?: boolean;
+  timeoutMs?: number;
+  feature?: Feature;
+}): Promise<Completion> {
+  const started = Date.now();
+  const feature = options.feature ?? 'other';
+  try {
+    const result = await request(options);
+    await logCall({ feature, model: result.model, ok: true, costMicros: result.costMicros, latencyMs: Date.now() - started });
+    return result;
+  } catch (error) {
+    const failure = error as Error & { model?: string; costMicros?: number };
+    await logCall({
+      feature,
+      model: failure.model ?? '',
+      ok: false,
+      costMicros: failure.costMicros,
+      latencyMs: Date.now() - started,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}
+
+async function request(options: {
   messages: Message[];
   maxTokens?: number;
   json?: boolean;
@@ -141,7 +175,12 @@ export async function complete(options: {
   const content = data.choices?.[0]?.message?.content ?? '';
   if (!content.trim()) {
     // Almost always the reasoning budget: the model thought until it ran out.
-    throw new Error(`Empty reply (finish_reason: ${data.choices?.[0]?.finish_reason ?? 'unknown'})`);
+    // The model and the cost ride along on the error, because an empty reply
+    // is still billed and the log should say what it cost and who served it.
+    throw Object.assign(
+      new Error(`Empty reply (finish_reason: ${data.choices?.[0]?.finish_reason ?? 'unknown'})`),
+      { model: data.model || PRIMARY, costMicros },
+    );
   }
 
   return { content, model: data.model || PRIMARY, costMicros };

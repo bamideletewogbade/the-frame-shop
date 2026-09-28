@@ -33,7 +33,11 @@ export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
   paid: 'Paid',
 };
 
-export type OrderItem = { productSlug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number };
+export type OrderItem = {
+  productSlug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number;
+  /** Cost to make one, when known. Only ever set on the way in; see createOrder. */
+  costMinor?: number | null;
+};
 
 export type Order = {
   id: string;
@@ -103,7 +107,11 @@ export const outstanding = (order: Order) => Math.max(0, orderTotal(order) - ord
  * QUOTES. `productSlug` is a catalogue slug, 'custom' for a job that is not in
  * the catalogue, or 'service' for labour such as installation.
  */
-export type QuoteItem = { productSlug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number };
+export type QuoteItem = {
+  productSlug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number;
+  /** What the line costs the shop, each. Never sent to the customer's link. */
+  costMinor?: number | null;
+};
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired';
 

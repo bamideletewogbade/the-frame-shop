@@ -41,6 +41,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await complete({
+      feature: 'assist',
       maxTokens: 700,
       json: true,
       messages: [

@@ -70,6 +70,7 @@ function toItem(row: Row): QuoteItem {
     finish: str(row.finish),
     qty: num(row.qty) || 1,
     unitMinor: num(row.unit_minor),
+    costMinor: row.cost_minor === null || row.cost_minor === undefined ? null : num(row.cost_minor),
   };
 }
 
@@ -77,7 +78,7 @@ async function itemsFor(ids: string[]): Promise<Map<string, QuoteItem[]>> {
   const map = new Map<string, QuoteItem[]>();
   if (!ids.length) return map;
   const rows = await db().query(
-    `select quote_id, product_slug, name, size_label, finish, qty, unit_minor
+    `select quote_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor
      from quote_items where quote_id = any($1) order by id`, [ids],
   ) as Row[];
   for (const row of rows) {
@@ -185,9 +186,9 @@ export async function saveQuote(draft: QuoteDraft, id?: string): Promise<Quote |
     head,
     sql`delete from quote_items where quote_id = ${quoteId}`,
     ...draft.items.map((item) => sql`
-      insert into quote_items (quote_id, product_slug, name, size_label, finish, qty, unit_minor)
+      insert into quote_items (quote_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor)
       values (${quoteId}, ${item.productSlug}, ${item.name}, ${item.sizeLabel}, ${item.finish},
-              ${item.qty}, ${item.unitMinor}::bigint)
+              ${item.qty}, ${item.unitMinor}::bigint, ${item.costMinor ?? null}::bigint)
     `),
   ]);
 

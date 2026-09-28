@@ -70,6 +70,7 @@ async function note(data: Awaited<ReturnType<typeof overview>>) {
 
   try {
     const result = await complete({
+      feature: 'overview',
       // 220 cut the third sentence off mid-clause. Three sentences of plain
       // English about money runs longer than it looks, because every figure is
       // spelled out with a currency symbol and thousands separators.

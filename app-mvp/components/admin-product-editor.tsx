@@ -24,6 +24,7 @@ type Draft = {
   name: string;
   categoryId: string;
   priceNaira: string;
+  costNaira: string;
   sizeLabel: string;
   width: string;
   height: string;
@@ -46,11 +47,12 @@ const STATUS_CHOICES: Array<{ id: ProductStatus; label: string; hint: string }> 
   { id: 'hidden', label: 'Taken down', hint: 'Off the website, kept for your records.' },
 ];
 
-function fromProduct(product: Product | null): Draft {
+function fromProduct(product: Product | null, cost: number | null): Draft {
   return {
     name: product?.name ?? '',
     categoryId: product?.categoryId ?? categories[0]?.id ?? '',
     priceNaira: product ? String(product.priceMinor / 100) : '',
+    costNaira: cost === null ? '' : String(cost / 100),
     sizeLabel: product?.sizeLabel ?? '',
     width: product ? String(product.dims.width) : '',
     height: product ? String(product.dims.height) : '',
@@ -95,14 +97,21 @@ async function send(path: string, init: RequestInit) {
   return data;
 }
 
-export function ProductEditor({ product, history, sold, onClose, onSaved }: {
+export function ProductEditor({ product, history, sold, cost = null, onClose, onSaved }: {
   product: Product | null;
   history: Array<{ priceMinor: number; changedAt: string }>;
   sold: number;
+  /** What it costs to make, from the admin-only facts. Never on the Product itself. */
+  cost?: number | null;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => fromProduct(product));
+  const [draft, setDraft] = useState<Draft>(() => fromProduct(product, cost));
+  const priceValue = Number(draft.priceNaira.replace(/[^\d.]/g, ''));
+  const costValue = draft.costNaira.trim() === '' ? null : Number(draft.costNaira.replace(/[^\d.]/g, ''));
+  const margin = costValue !== null && Number.isFinite(costValue) && priceValue > 0
+    ? { naira: priceValue - costValue, pct: Math.round(((priceValue - costValue) / priceValue) * 100) }
+    : null;
   const [busy, setBusy] = useState<'' | 'save' | 'photo' | 'write' | 'delete'>('');
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -156,6 +165,7 @@ export function ProductEditor({ product, history, sold, onClose, onSaved }: {
     const payload = {
       ...(product ? { id: product.id } : {}),
       name: draft.name, categoryId: draft.categoryId, priceNaira: Number(draft.priceNaira.replace(/[^\d.]/g, '')),
+      costNaira: draft.costNaira,
       sizeLabel: draft.sizeLabel, finish: draft.finish, image: draft.image, blurb: draft.blurb,
       dims: { width: draft.width, height: draft.height, pieces, layout: draft.layout, shape: draft.shape },
       madeToOrder: draft.madeToOrder, leadTimeDays: draft.madeToOrder ? draft.leadTimeDays : '',
@@ -232,6 +242,16 @@ export function ProductEditor({ product, history, sold, onClose, onSaved }: {
               Price (₦)
               <input className="ad-input" required inputMode="decimal" value={draft.priceNaira} placeholder="85,000"
                 onChange={(event) => set('priceNaira', event.target.value)} />
+            </label>
+            <label>
+              Cost to make (₦)
+              <input className="ad-input" inputMode="decimal" value={draft.costNaira} placeholder="Moulding, glass, print, labour"
+                onChange={(event) => set('costNaira', event.target.value)} />
+              <small className={margin && margin.naira < 0 ? 'pe-loss' : undefined}>
+                {margin
+                  ? `You keep ${money(Math.round(margin.naira * 100))} a piece, ${margin.pct}%.`
+                  : 'Only you see this. It is how the Money screen works out what each piece earns.'}
+              </small>
             </label>
             <label>
               Finish

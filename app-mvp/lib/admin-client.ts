@@ -16,6 +16,8 @@
 
 import type { Enquiry, Job, Order, OrderItem, OrderStatus, Quote, Store, Unscheduled } from '@/data/admin-store';
 import { EMPTY_STORE } from '@/data/admin-store';
+import type { Settings } from '@/data/settings';
+import type { AiUsage } from '@/lib/ai-log';
 
 export type LoadResult =
   | { ok: true; store: Store }
@@ -116,6 +118,16 @@ export async function saveQuote(input: QuoteInput): Promise<Quote> {
 
 export async function quoteAction(id: string, action: 'sent' | 'declined' | 'accept'): Promise<{ quote: Quote; orderReference?: string }> {
   return await send('/api/admin/quotes', { method: 'PATCH', body: JSON.stringify({ id, action }) }) as { quote: Quote; orderReference?: string };
+}
+
+/** Settings, and what the AI has cost. Pass usage: false when only the settings are needed. */
+export async function fetchSettings(usage = true): Promise<{ settings: Settings; usage: AiUsage | null }> {
+  return await send(`/api/admin/settings${usage ? '' : '?usage=0'}`) as { settings: Settings; usage: AiUsage | null };
+}
+
+export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<Settings> {
+  const data = await send('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ key, value }) });
+  return data.settings as Settings;
 }
 
 /** The workshop board. */

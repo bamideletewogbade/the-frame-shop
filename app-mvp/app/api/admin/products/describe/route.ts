@@ -51,6 +51,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await complete({
+      feature: 'describe',
       maxTokens: 220,
       timeoutMs: 15_000,
       messages: [

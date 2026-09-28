@@ -42,6 +42,8 @@ import { fitPhotograph } from '@/lib/fit';
 import { compositeAvailable } from '@/lib/composite';
 import type { Conversation } from '@/lib/conversations';
 import { setHandledBy, setState } from '@/lib/conversations';
+import { getSettings } from '@/lib/settings';
+import { matchZone } from '@/data/settings';
 
 type Row = Record<string, unknown>;
 const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
@@ -145,14 +147,20 @@ export async function pieceDetail(slug: string): Promise<ToolResult> {
  * them.
  */
 export async function shopFacts(topic: string): Promise<ToolResult> {
+  // The address, hours and delivery prices come from Settings, so the shop can
+  // change them without a deploy. Everything else is still written here.
+  const { business, zones } = await getSettings();
   const FACTS: Record<string, string> = {
-    delivery: 'Lagos mainland: 2 to 3 working days. Lagos island including Lekki, Ikoyi, VI and Ajah: '
-      + '2 to 4 working days. Outside Lagos: usually 3 to 7 working days, by courier. '
-      + 'The cost is quoted per order once we know the area, and confirmed before you pay.',
+    delivery: zones.length
+      ? zones.map((zone) => `${zone.name}${zone.places ? ` (${zone.places})` : ''}: ${money(zone.feeMinor)}${zone.days ? `, ${zone.days}` : ''}.`).join(' ')
+        + ' Anywhere else is quoted per order once we know the area, and confirmed before you pay.'
+      : 'Lagos mainland: 2 to 3 working days. Lagos island including Lekki, Ikoyi, VI and Ajah: '
+        + '2 to 4 working days. Outside Lagos: usually 3 to 7 working days, by courier. '
+        + 'The cost is quoted per order once we know the area, and confirmed before you pay.',
     payment: 'Bank transfer, cash, or card. Nothing is charged when you place an order: the shop '
       + 'confirms the total including delivery first, then sends payment details.',
     leadTime: 'Pieces in stock are ready to ship. Made to order pieces take about two weeks.',
-    location: 'The shop is at 60 Shipeolu Street, Palmgrove, Lagos.',
+    location: `The shop is at ${business.address}.${business.hours ? ` Open ${business.hours}.` : ''}`,
     custom: 'Yes, custom sizes are made to order. Send the measurements or a photograph of the wall '
       + 'and the shop will work out what fits and quote it.',
     returns: 'If a piece arrives damaged the shop replaces it. Tell us within a few days and send a photograph.',
@@ -428,19 +436,26 @@ export async function quoteCart(context: ToolContext, area: string): Promise<Too
   const priced = await priceCart(await readCart(context.customerId));
   if (!priced.lines.length) return { ok: false, say: 'There is nothing in your cart yet.' };
 
+  // The fee comes from the shop's own zone list, matched in code. The model
+  // passes an area and never a price, so it cannot talk delivery down.
+  const zone = matchZone(area, (await getSettings()).zones);
+  const deliveryMinor = zone ? zone.feeMinor : null;
+
   // Staged rather than acted on. The next thing that happens is a confirmation,
   // and the confirmation reads this, so a "yes" cannot apply to a cart that has
   // changed since the quote was given.
   await setState(context.conversation.id, {
-    pending: { kind: 'order', area, itemsMinor: priced.itemsMinor, count: priced.count },
+    pending: { kind: 'order', area, itemsMinor: priced.itemsMinor, count: priced.count, deliveryMinor },
   });
 
   return {
     ok: true,
     say: priced.lines.map((l) => `${l.qty} x ${l.name}, ${l.sizeLabel}, ${money(l.lineMinor)}`).join('\n')
       + `\n\nPieces: ${money(priced.itemsMinor)}`
-      + `\nDelivery to ${area}: quoted by the shop before you pay.`,
-    data: { ...priced, area },
+      + (deliveryMinor === null
+        ? `\nDelivery to ${area}: quoted by the shop before you pay.`
+        : `\nDelivery to ${area}: ${money(deliveryMinor)}${zone?.days ? `, ${zone.days}` : ''}\nTotal: ${money(priced.itemsMinor + deliveryMinor)}`),
+    data: { ...priced, area, deliveryMinor },
   };
 }
 
@@ -456,7 +471,7 @@ export async function quoteCart(context: ToolContext, area: string): Promise<Too
 export async function placeOrder(context: ToolContext): Promise<ToolResult> {
   if (!context.customerId) return needsAccount();
 
-  const pending = (context.conversation.state.pending ?? null) as { kind?: string; area?: string } | null;
+  const pending = (context.conversation.state.pending ?? null) as { kind?: string; area?: string; deliveryMinor?: number | null } | null;
   if (!pending || pending.kind !== 'order' || !pending.area) {
     return { ok: false, say: 'Let me confirm what you are ordering and where it is going first.' };
   }
@@ -485,17 +500,24 @@ export async function placeOrder(context: ToolContext): Promise<ToolResult> {
       productSlug: line.slug, name: line.name, sizeLabel: line.sizeLabel,
       finish: line.finish, qty: line.qty, unitMinor: line.unitMinor,
     })),
-    deliveryMinor: 0,
+    // The fee the customer was shown, from the staged quote. Not re-matched
+    // here: if the shop changed a zone price between the quote and the yes,
+    // the customer still pays what they agreed to.
+    deliveryMinor: typeof pending.deliveryMinor === 'number' ? pending.deliveryMinor : 0,
   });
 
   await sql`update orders set customer_id = ${context.customerId} where id = ${order.id}`;
   await clearCart(context.customerId);
   await setState(context.conversation.id, { pending: null });
 
+  const delivery = typeof pending.deliveryMinor === 'number' ? pending.deliveryMinor : null;
   return {
     ok: true,
-    say: `Done. Your order is ${order.reference}, ${money(priced.itemsMinor)} for the pieces. `
-      + 'The shop will confirm delivery and how to pay. Nothing has been charged yet.',
+    say: delivery === null
+      ? `Done. Your order is ${order.reference}, ${money(priced.itemsMinor)} for the pieces. `
+        + 'The shop will confirm delivery and how to pay. Nothing has been charged yet.'
+      : `Done. Your order is ${order.reference}, ${money(priced.itemsMinor + delivery)} including delivery. `
+        + 'The shop will send how to pay. Nothing has been charged yet.',
     data: { reference: order.reference },
   };
 }

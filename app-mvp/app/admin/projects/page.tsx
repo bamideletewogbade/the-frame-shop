@@ -5,7 +5,8 @@ import { AdminShell } from '@/components/admin-shell';
 import { QuoteEditor, type QuoteSeed } from '@/components/admin-quote-editor';
 import { money, type Product } from '@/data/catalogue';
 import { QUOTE_LABEL, quoteTotals, type Enquiry, type Order, type Quote, type QuoteStatus } from '@/data/admin-store';
-import { fetchQuotes, fetchStore, quoteAction } from '@/lib/admin-client';
+import { fetchQuotes, fetchSettings, fetchStore, quoteAction } from '@/lib/admin-client';
+import type { Zone } from '@/data/settings';
 import { waNumber } from '@/lib/phone';
 
 /**
@@ -39,6 +40,7 @@ function whatsappText(quote: Quote) {
 export default function AdminQuotes() {
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
   const [filter, setFilter] = useState<Filter>('open');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Quote | 'new' | null>(null);
@@ -47,6 +49,10 @@ export default function AdminQuotes() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    // Settings are a nicety here (the zone picker), so a failure to load them
+    // does not stop a quote being written.
+    fetchSettings(false).then((result) => setZones(result.settings.zones)).catch(() => {});
+
     Promise.all([fetchQuotes(), fetchStore()])
       .then(([data, store]) => {
         setQuotes(data.quotes);
@@ -134,6 +140,7 @@ export default function AdminQuotes() {
         <QuoteEditor
           key={editing === 'new' ? 'new' : editing.id}
           products={products}
+          zones={zones}
           editing={editing === 'new' ? null : editing}
           seed={editing === 'new' ? seed : null}
           onClose={() => { setEditing(null); setSeed(null); }}

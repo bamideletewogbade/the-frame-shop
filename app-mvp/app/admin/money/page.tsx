@@ -59,6 +59,10 @@ type Money = {
     notYetDueMinor: number; upToAWeekMinor: number; upToAMonthMinor: number; overAMonthMinor: number;
   };
   unpaid: Array<{ id: string; reference: string; customerName: string; dueMinor: number; totalMinor: number }>;
+  margin: {
+    lines: Array<{ slug: string; name: string; qty: number; costedQty: number; revenueMinor: number; costedRevenueMinor: number; costMinor: number; marginMinor: number; marginPct: number | null }>;
+    revenueMinor: number; costedRevenueMinor: number; costMinor: number; marginMinor: number; marginPct: number | null; coveredPct: number;
+  };
   error?: string;
 };
 
@@ -255,6 +259,50 @@ export default function AdminMoney() {
             <small>across {data.owed.orders} order{data.owed.orders === 1 ? '' : 's'}, all time</small>
           </div>
         </div>
+      </div>
+
+      {/* Earned, not taken in. Only lines with a cost count, and the header says
+          how much of the period's sales that covers, so a margin worked out
+          from two costed pieces out of forty never passes for the whole shop. */}
+      <div className="ad-panel">
+        <header>
+          <h2>What each piece earns</h2>
+          <small>
+            {data.margin.revenueMinor === 0
+              ? 'Nothing sold in this period'
+              : data.margin.coveredPct === 100
+                ? 'Price minus cost to make, on everything sold'
+                : `Covers ${data.margin.coveredPct}% of sales. Add costs in Products & stock for the rest.`}
+          </small>
+        </header>
+        {data.margin.costedRevenueMinor > 0 ? (
+          <div className="mn-aged">
+            <div><span>Sold, with a cost</span><strong>{money(data.margin.costedRevenueMinor)}</strong></div>
+            <div><span>Cost to make</span><strong>{money(data.margin.costMinor)}</strong></div>
+            <div className={data.margin.marginMinor < 0 ? 'bad' : ''}>
+              <span>Earned</span><strong>{money(data.margin.marginMinor)}{data.margin.marginPct !== null ? ` · ${data.margin.marginPct}%` : ''}</strong>
+            </div>
+          </div>
+        ) : null}
+        {data.margin.lines.map((line) => (
+          <div className="row mn-margin" key={line.slug}>
+            <div>
+              <strong>{line.name}</strong>
+              <small className="muted">
+                {line.qty} sold · {money(line.revenueMinor)}
+                {line.marginPct !== null && line.costedQty < line.qty ? ` · earned figure is on ${line.costedQty} of ${line.qty}` : ''}
+              </small>
+            </div>
+            {line.marginPct === null ? (
+              <a className="pill pill-soft" href="/admin/products">No cost yet</a>
+            ) : (
+              <>
+                <span className="money">{money(line.marginMinor)}</span>
+                <span className={`pill ${line.marginPct < 20 ? 'pill-warn' : line.marginPct < 40 ? 'pill-part_paid' : 'pill-paid'}`}>{line.marginPct}%</span>
+              </>
+            )}
+          </div>
+        ))}
       </div>
 
       {/* Aged, because the buckets are the decision. Everything in "not due yet"

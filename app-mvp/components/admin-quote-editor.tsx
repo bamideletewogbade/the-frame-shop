@@ -5,6 +5,7 @@ import { Plus, Trash2, X } from '@/lib/icons';
 import { money, type Product } from '@/data/catalogue';
 import { quoteTotals, type Order, type Quote } from '@/data/admin-store';
 import { saveQuote, type QuoteInput } from '@/lib/admin-client';
+import { matchZone, type Zone } from '@/data/settings';
 
 /**
  * Writing a quote, or revising one.
@@ -23,7 +24,8 @@ import { saveQuote, type QuoteInput } from '@/lib/admin-client';
  * as the new order form.
  */
 
-type Line = { key: number; slug: string; name: string; sizeLabel: string; qty: number; price: string };
+/** `cost` is the shop's own cost for a custom line, each. Never shown to the customer. */
+type Line = { key: number; slug: string; name: string; sizeLabel: string; qty: number; price: string; cost: string };
 
 const CHANNELS: { id: Order['channel']; label: string }[] = [
   { id: 'whatsapp', label: 'WhatsApp' },
@@ -38,8 +40,10 @@ const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOS
 
 export type QuoteSeed = Partial<Pick<Quote, 'customerName' | 'phone' | 'area' | 'channel' | 'enquiryId' | 'title' | 'note'>>;
 
-export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
+export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onClose }: {
   products: Product[];
+  /** The shop's delivery zones from Settings. Picking one fills in the fee. */
+  zones?: Zone[];
   editing?: Quote | null;
   seed?: QuoteSeed | null;
   onSaved: (quote: Quote) => void;
@@ -61,6 +65,7 @@ export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
     ? start.items.map((item, index) => ({
         key: index + 1, slug: item.productSlug, name: item.name, sizeLabel: item.sizeLabel,
         qty: item.qty, price: naira(item.unitMinor),
+        cost: item.costMinor === null || item.costMinor === undefined ? '' : naira(item.costMinor),
       }))
     : [blank(1, products[0])]);
   const [saving, setSaving] = useState(false);
@@ -68,8 +73,8 @@ export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
 
   function blank(key: number, product?: Product): Line {
     return product
-      ? { key, slug: product.slug, name: product.name, sizeLabel: product.sizeLabel, qty: 1, price: naira(product.priceMinor) }
-      : { key, slug: 'custom', name: '', sizeLabel: '', qty: 1, price: '' };
+      ? { key, slug: product.slug, name: product.name, sizeLabel: product.sizeLabel, qty: 1, price: naira(product.priceMinor), cost: '' }
+      : { key, slug: 'custom', name: '', sizeLabel: '', qty: 1, price: '', cost: '' };
   }
 
   function change(key: number, patch: Partial<Line>) {
@@ -88,8 +93,13 @@ export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
   const items = lines.map((line) => ({
     productSlug: line.slug, name: line.name.trim(), sizeLabel: line.sizeLabel.trim(), finish: '',
     qty: line.qty, unitMinor: kobo(line.price),
+    // Catalogue pieces carry no cost from here: the order takes the catalogue's.
+    costMinor: (line.slug === 'custom' || line.slug === 'service') && line.cost.trim() ? kobo(line.cost) : null,
   }));
   const totals = quoteTotals({ items, rooms, deliveryMinor: kobo(delivery), depositPct });
+  // The zone the typed area falls in, offered rather than applied: the person
+  // writing the quote may have agreed something different on the phone.
+  const suggested = matchZone(area, zones);
 
   async function save() {
     if (saving) return;
@@ -167,6 +177,13 @@ export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
                     onChange={(e) => change(line.key, { name: e.target.value })} />
                   <input className="ad-input" value={line.sizeLabel} aria-label="Size" placeholder="Size, e.g. 24 x 36 in"
                     onChange={(e) => change(line.key, { sizeLabel: e.target.value })} />
+                  <label className="qe-cost">
+                    <input className="ad-input" value={line.cost} inputMode="numeric" aria-label="Your cost each, in naira" placeholder="Your cost each"
+                      onChange={(e) => change(line.key, { cost: e.target.value })} />
+                    {line.cost.trim() && line.price.trim()
+                      ? <small>you keep {money(kobo(line.price) - kobo(line.cost))} each</small>
+                      : <small>only you see this</small>}
+                  </label>
                 </>
               ) : null}
               <input className="ad-input qe-qty" type="number" min={1} max={999} value={line.qty} aria-label="Quantity"
@@ -207,6 +224,18 @@ export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
         </label>
         <label>Delivery, in naira
           <input className="ad-input" value={delivery} placeholder="0" inputMode="numeric" onChange={(e) => setDelivery(e.target.value)} />
+          {zones.length ? (
+            <select className="ad-select" aria-label="Delivery zone" value=""
+              onChange={(e) => {
+                const zone = zones.find((entry) => entry.id === e.target.value);
+                if (!zone) return;
+                setDelivery(naira(zone.feeMinor));
+                if (!area.trim()) setArea(zone.name);
+              }}>
+              <option value="">{suggested ? `Suggested: ${suggested.name}, ${money(suggested.feeMinor)}` : 'Or pick a delivery zone'}</option>
+              {zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}, {money(zone.feeMinor)}</option>)}
+            </select>
+          ) : null}
         </label>
         <label>Deposit before work starts
           <select className="ad-select" value={depositPct} onChange={(e) => setDepositPct(Number(e.target.value))}>

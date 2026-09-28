@@ -67,6 +67,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await complete({
+      feature: 'stage',
       // Measuring a room is the most reasoning-heavy prompt in the app, and the
       // primary model overruns the 256 token reasoning cap here: observed
       // between 516 and 951 tokens on the same image. At 800 the answer

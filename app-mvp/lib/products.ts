@@ -95,6 +95,8 @@ export type ProductInput = {
   featured: boolean;
   previewable: boolean;
   status: ProductStatus;
+  /** What it costs the shop to make. Null is "not entered", never zero. Admin only. */
+  costMinor: number | null;
 };
 
 const STATUSES: ProductStatus[] = ['live', 'draft', 'hidden'];
@@ -135,6 +137,13 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
   }
 
   const status = STATUSES.includes(raw.status as ProductStatus) ? (raw.status as ProductStatus) : 'draft';
+
+  // A minus sign is refused rather than stripped: "-5" silently becoming five
+  // naira is a wrong number nobody would notice until the margin looked odd.
+  if (typeof raw.costNaira === 'string' && raw.costNaira.includes('-')) return { ok: false, error: 'A cost cannot be below zero.' };
+  const costText = typeof raw.costNaira === 'string' ? raw.costNaira.replace(/[^\d.]/g, '') : raw.costNaira;
+  const cost = costText === '' || costText === null || costText === undefined ? null : Number(costText);
+  if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > 100_000_000)) return { ok: false, error: 'That cost does not look right.' };
   const lead = raw.leadTimeDays === '' || raw.leadTimeDays === null || raw.leadTimeDays === undefined
     ? null : Math.max(0, Math.min(365, Math.round(Number(raw.leadTimeDays) || 0)));
 
@@ -156,6 +165,7 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
       // preview hangs this image in a frame on a customer's wall.
       previewable: Boolean(raw.previewable) && Boolean(image),
       status,
+      costMinor: cost === null ? null : Math.round(cost * 100),
     },
   };
 }
@@ -178,10 +188,11 @@ export async function createProduct(input: ProductInput) {
 
   await sql.transaction([
     sql`insert into products (id, brand_id, category_id, slug, name, price_minor, size_label, dims, finish, image, blurb,
-                              made_to_order, lead_time_days, featured, previewable, status, sort)
+                              made_to_order, lead_time_days, featured, previewable, status, sort, cost_minor)
         values (${id}, 'tfs', ${input.categoryId}, ${slug}, ${input.name}, ${input.priceMinor}, ${input.sizeLabel},
                 ${JSON.stringify(input.dims)}::jsonb, ${input.finish}, ${input.image}, ${input.blurb},
-                ${input.madeToOrder}, ${input.leadTimeDays}, ${input.featured}, ${input.previewable}, ${input.status}, ${num(next)})`,
+                ${input.madeToOrder}, ${input.leadTimeDays}, ${input.featured}, ${input.previewable}, ${input.status}, ${num(next)},
+                ${input.costMinor}::bigint)`,
     sql`insert into product_prices (product_id, price_minor) values (${id}, ${input.priceMinor})`,
   ]);
   forget();
@@ -200,7 +211,7 @@ export async function updateProduct(id: string, input: ProductInput) {
           size_label = ${input.sizeLabel}, dims = ${JSON.stringify(input.dims)}::jsonb, finish = ${input.finish},
           image = ${input.image}, blurb = ${input.blurb}, made_to_order = ${input.madeToOrder},
           lead_time_days = ${input.leadTimeDays}, featured = ${input.featured}, previewable = ${input.previewable},
-          status = ${input.status}, updated_at = now()
+          status = ${input.status}, cost_minor = ${input.costMinor}::bigint, updated_at = now()
         where id = ${id}`,
   ];
   if (num(before.price_minor) !== input.priceMinor) {
@@ -246,20 +257,25 @@ export async function deleteProduct(id: string): Promise<'deleted' | 'sold' | 'm
 /** For the back office list: how many of each piece has sold, and the price history. */
 export async function productFacts() {
   const sql = db();
-  const [sold, prices] = await Promise.all([
+  const [sold, prices, costRows] = await Promise.all([
     sql`select i.product_slug, sum(i.qty)::int as qty
         from order_items i join orders o on o.id = i.order_id
         where o.status <> 'cancelled' group by i.product_slug` as Promise<Row[]>,
     sql`select product_id, price_minor, to_char(changed_at, 'YYYY-MM-DD') as changed_at
         from product_prices order by changed_at` as Promise<Row[]>,
+    // Read separately from the catalogue on purpose: the Product type goes to
+    // customers' browsers, and the cost of a piece must never ride along.
+    sql`select id, cost_minor from products` as Promise<Row[]>,
   ]);
   const soldBySlug: Record<string, number> = {};
   for (const row of sold) soldBySlug[str(row.product_slug)] = num(row.qty);
+  const costs: Record<string, number | null> = {};
+  for (const row of costRows) costs[str(row.id)] = row.cost_minor === null ? null : num(row.cost_minor);
   const history: Record<string, Array<{ priceMinor: number; changedAt: string }>> = {};
   for (const row of prices) {
     (history[str(row.product_id)] ??= []).push({ priceMinor: num(row.price_minor), changedAt: str(row.changed_at) });
   }
-  return { soldBySlug, history };
+  return { soldBySlug, history, costs };
 }
 
 /* ---- pictures ----------------------------------------------------------- */

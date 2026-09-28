@@ -476,3 +476,55 @@ alter table orders add column if not exists install      boolean not null defaul
 alter table orders add column if not exists delivery_on  date;
 alter table orders add column if not exists driver       text not null default '';
 alter table orders add column if not exists delivered_at timestamptz;
+
+-- WHAT A PIECE COSTS TO MAKE, so the shop can see what it earns and not only
+-- what it takes in.
+--
+-- Nullable on purpose: "not entered yet" is different from "costs nothing",
+-- and a margin worked out from a zero cost would be a lie that looks like
+-- good news. Lines with no cost are left out of the margin and counted, so the
+-- screen can say how much of the picture is missing.
+--
+-- Copied onto the order line at the moment of sale, like the price, so a
+-- moulding price rise next month does not rewrite what last month earned.
+--
+-- NEVER SENT TO A CUSTOMER. The storefront reads products through
+-- lib/products.ts, which does not select this column into the Product it
+-- hands to the browser.
+alter table products    add column if not exists cost_minor bigint check (cost_minor is null or cost_minor >= 0);
+alter table order_items add column if not exists cost_minor bigint check (cost_minor is null or cost_minor >= 0);
+alter table quote_items add column if not exists cost_minor bigint check (cost_minor is null or cost_minor >= 0);
+
+-- SETTINGS, the things that were written into the code: the shop's details,
+-- where it delivers and for how much, and what the assistant may do.
+--
+-- Key and value rather than a column per setting, because each group is read
+-- and written whole by one screen, and a new setting should not need a
+-- migration. The shape of each value is checked in lib/settings.ts, which is
+-- the only thing that reads or writes this table.
+create table if not exists shop_settings (
+  key         text primary key,
+  value       jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+-- EVERY CALL TO A LANGUAGE MODEL, one row each.
+--
+-- The AI is a running cost now, like data or diesel, and a cost nobody can see
+-- is one nobody can decide about. This answers what it spent, on what, which
+-- model actually served it, and how often it failed.
+--
+-- No customer text is stored here, only which feature asked. The conversation
+-- itself is already in conversation_messages, where it belongs.
+create table if not exists ai_calls (
+  id           bigint generated always as identity primary key,
+  at           timestamptz not null default now(),
+  feature      text not null,
+  model        text not null default '',
+  ok           boolean not null,
+  cost_micros  bigint not null default 0,
+  latency_ms   integer not null default 0,
+  error        text not null default ''
+);
+
+create index if not exists ai_calls_at_idx on ai_calls (at desc);

@@ -39,12 +39,16 @@ function resolveItems(raw: unknown, products: Product[]): QuoteItem[] | string {
     const typed = line.unitMinor === undefined || line.unitMinor === '' || line.unitMinor === null
       ? null
       : whole(line.unitMinor, 0, 100_000_000_00, 0);
+    // Optional, and null rather than zero when not given: see cost_minor in schema.sql.
+    const costMinor = line.costMinor === undefined || line.costMinor === '' || line.costMinor === null
+      ? null
+      : whole(line.costMinor, 0, 100_000_000_00, 0);
 
     if (slug === 'custom' || slug === 'service') {
       const name = text(line.name, 160);
       if (!name) return 'Every custom line needs a description.';
       if (typed === null) return `"${name}" needs a price.`;
-      items.push({ productSlug: slug, name, sizeLabel: text(line.sizeLabel, 80), finish: text(line.finish, 80), qty, unitMinor: typed });
+      items.push({ productSlug: slug, name, sizeLabel: text(line.sizeLabel, 80), finish: text(line.finish, 80), qty, unitMinor: typed, costMinor });
       continue;
     }
 
@@ -57,6 +61,9 @@ function resolveItems(raw: unknown, products: Product[]): QuoteItem[] | string {
       finish: text(line.finish, 80) || product.finish,
       qty,
       unitMinor: typed ?? product.priceMinor,
+      // Left null for a catalogue piece unless typed: the order then takes the
+      // catalogue's cost at the moment of sale, which is the more current one.
+      costMinor,
     });
   }
   return items;

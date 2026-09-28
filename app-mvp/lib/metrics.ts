@@ -547,10 +547,81 @@ export async function spendByCategory(period: Period) {
   }));
 }
 
+/**
+ * What each piece EARNS, not what it takes in: price minus the cost to make,
+ * on what was sold in the period.
+ *
+ * ONLY LINES WITH A COST COUNT TOWARD THE MARGIN. A line sold before its cost
+ * was entered has no cost, and treating that as zero would report its whole
+ * price as profit. Those lines are left out of the margin and their takings
+ * are reported separately, so the screen can say "this covers 60% of sales"
+ * instead of quietly overstating.
+ *
+ * Custom jobs and services are grouped under one name each, because every
+ * custom line has its own description and a table of fifty one-off rows says
+ * nothing about which kind of work pays.
+ */
+export async function marginBetween(period: Period) {
+  const sql = db();
+  const rows = await sql`
+    select
+      i.product_slug as slug,
+      case when i.product_slug = 'custom' then 'Custom framing'
+           when i.product_slug = 'service' then 'Installation and services'
+           else min(i.name) end as name,
+      sum(i.qty) as qty,
+      coalesce(sum(i.qty) filter (where i.cost_minor is not null), 0) as costed_qty,
+      sum(i.unit_minor * i.qty) as revenue,
+      coalesce(sum(i.unit_minor * i.qty) filter (where i.cost_minor is not null), 0) as costed_revenue,
+      coalesce(sum(i.cost_minor * i.qty) filter (where i.cost_minor is not null), 0) as cost
+    from order_items i
+    join orders o on o.id = i.order_id
+    where o.status <> 'cancelled'
+      and o.created_at >= ${period.from}::date
+      and o.created_at < (${period.to}::date + 1)
+    group by i.product_slug
+    order by revenue desc
+  ` as Row[];
+
+  const lines = rows.map((row) => {
+    const revenueMinor = num(row.revenue);
+    const costedRevenueMinor = num(row.costed_revenue);
+    const costMinor = num(row.cost);
+    const marginMinor = costedRevenueMinor - costMinor;
+    return {
+      slug: str(row.slug),
+      name: str(row.name),
+      qty: num(row.qty),
+      /** How many of `qty` had a cost, so a partly costed line can say so. */
+      costedQty: num(row.costed_qty),
+      revenueMinor,
+      costedRevenueMinor,
+      costMinor,
+      marginMinor,
+      /** Null when nothing sold had a cost, so "no data" never reads as 0%. */
+      marginPct: costedRevenueMinor > 0 ? Math.round((marginMinor / costedRevenueMinor) * 100) : null,
+    };
+  });
+
+  const revenueMinor = lines.reduce((sum, line) => sum + line.revenueMinor, 0);
+  const costedRevenueMinor = lines.reduce((sum, line) => sum + line.costedRevenueMinor, 0);
+  const costMinor = lines.reduce((sum, line) => sum + line.costMinor, 0);
+  return {
+    lines,
+    revenueMinor,
+    costedRevenueMinor,
+    costMinor,
+    marginMinor: costedRevenueMinor - costMinor,
+    marginPct: costedRevenueMinor > 0 ? Math.round(((costedRevenueMinor - costMinor) / costedRevenueMinor) * 100) : null,
+    /** Share of sales the margin figure covers, 0 to 100. */
+    coveredPct: revenueMinor > 0 ? Math.round((costedRevenueMinor / revenueMinor) * 100) : 0,
+  };
+}
+
 export type Money = Awaited<ReturnType<typeof moneyScreen>>;
 
 export async function moneyScreen(period: Period) {
-  const [received, sold, debts, payments, methods, spent, expenses, categories] = await Promise.all([
+  const [received, sold, debts, payments, methods, spent, expenses, categories, margin] = await Promise.all([
     paymentsBetween(period),
     salesBetween(period),
     agedDebt(),
@@ -559,10 +630,12 @@ export async function moneyScreen(period: Period) {
     expensesBetween(period),
     recentExpenses(period),
     spendByCategory(period),
+    marginBetween(period),
   ]);
 
   return {
     period,
+    margin,
     received,
     sold,
     debts,

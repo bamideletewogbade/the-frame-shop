@@ -1987,3 +1987,8 @@ h1, .display { font-weight: 300; }
   .qp-line { grid-template-columns: minmax(0, 1fr) auto; }
   .qp-line span { grid-column: 1; grid-row: 2; }
 }
+.qp-bank { display: grid; gap: 0; margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.qp-bank > div { display: flex; justify-content: space-between; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.qp-bank > div:last-child { border-bottom: 0; }
+.qp-bank dt { color: var(--warm); font-size: .875rem; }
+.qp-bank dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }

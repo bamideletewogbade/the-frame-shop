@@ -256,11 +256,18 @@ export async function createOrder(draft: {
 
   // One statement for every line rather than a loop of inserts, because each
   // round trip over the HTTP driver costs about as much as the whole request.
+  //
+  // The cost is copied at the moment of sale, the same as the price: the one
+  // the line brought with it (a quoted custom job), or else the catalogue's.
+  // Done here because every way an order is made (the shop, the website, the
+  // assistant, an accepted quote) comes through this function.
   for (const item of draft.items) {
     await sql`
-      insert into order_items (order_id, product_slug, name, size_label, finish, qty, unit_minor)
+      insert into order_items (order_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor)
       values (${id}, ${item.productSlug}, ${item.name}, ${item.sizeLabel}, ${item.finish},
-              ${item.qty}, ${item.unitMinor}::bigint)
+              ${item.qty}, ${item.unitMinor}::bigint,
+              coalesce(${item.costMinor ?? null}::bigint,
+                       (select cost_minor from products where slug = ${item.productSlug})))
     `;
   }
 

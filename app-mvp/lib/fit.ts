@@ -62,6 +62,7 @@ const clean = (value: unknown, max: number) =>
 export async function fitPhotograph(image: string, note = ''): Promise<Fit> {
   const products = await liveProducts();
   const result = await complete({
+    feature: 'fit',
     maxTokens: 900,
     json: true,
     timeoutMs: 45_000,

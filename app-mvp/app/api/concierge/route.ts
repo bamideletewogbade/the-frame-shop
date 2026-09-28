@@ -78,6 +78,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await complete({
+      feature: 'concierge',
       maxTokens: 900,
       json: true,
       timeoutMs: 25_000,
