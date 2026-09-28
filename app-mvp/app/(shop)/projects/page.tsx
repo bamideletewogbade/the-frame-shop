@@ -1,5 +1,6 @@
 import { ArrowRight } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
+import { ProjectRun } from '@/components/project-run';
 
 const WHATSAPP = '2348168572880';
 
@@ -90,28 +91,7 @@ export default function Projects() {
         </div>
       </section>
 
-      <section className="shell section">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">How a project runs</p>
-            <h2>Four steps, no surprises.</h2>
-          </div>
-        </div>
-        <div className="grid">
-          {[
-            ['01', 'Send the space', 'Photographs, a floor plan, or just the room count. Enough to understand the scale.'],
-            ['02', 'We specify and quote', 'One specification per room type, priced per room so the total is obvious.'],
-            ['03', 'Made and checked', 'Produced to the agreed finish. You approve a sample before the rest is made.'],
-            ['04', 'Installed', 'We hang it, straight and level, on a date that suits your handover.'],
-          ].map(([number, title, detail]) => (
-            <article className="card" key={number}>
-              <p className="eyebrow">{number}</p>
-              <h3 style={{ marginTop: 8 }}>{title}</h3>
-              <p className="card-meta" style={{ marginTop: 8 }}>{detail}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+      <ProjectRun />
     </main>
   );
 }

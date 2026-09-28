@@ -85,7 +85,9 @@ export const brands: Brand[] = [
     live: true,
   },
   // Ready for package two. Flip `live` and add products to bring them online.
-  { id: 'decors', name: 'Decors Store', tagline: 'Luxury home decor and wall art', instagram: 'decors_store', live: false },
+  // Her Instagram now calls this the "Interior page": full interiors, not only
+  // decor. The footer shows this line, so it has to say that.
+  { id: 'decors', name: 'Decors Store', tagline: 'Interiors and home decor', instagram: 'decors_store', live: false },
   { id: 'gallery', name: 'TFS Gallery', tagline: 'Bespoke wall decor', instagram: 'tfs_gallery', live: false },
 ];
 
