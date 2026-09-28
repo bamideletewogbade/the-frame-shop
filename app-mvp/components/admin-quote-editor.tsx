@@ -1,0 +1,247 @@
+'use client';
+
+import { useState } from 'react';
+import { Plus, Trash2, X } from '@/lib/icons';
+import { money, type Product } from '@/data/catalogue';
+import { quoteTotals, type Order, type Quote } from '@/data/admin-store';
+import { saveQuote, type QuoteInput } from '@/lib/admin-client';
+
+/**
+ * Writing a quote, or revising one.
+ *
+ * A LINE IS A CATALOGUE PIECE, A CUSTOM JOB, OR A SERVICE. Most of what a
+ * framing shop quotes is not on its website: somebody's wedding photograph in
+ * a 24 by 36 walnut frame, forty frames for a hotel, hanging a gallery wall.
+ * A quote that could only hold catalogue pieces would send all of that back to
+ * a WhatsApp message with a number in it.
+ *
+ * THE PRICE BOX IS PRE-FILLED FROM THE CATALOGUE and can be changed, because
+ * a person at the shop is deciding. The catalogue price is shown beside any
+ * line that differs from it, so a discount is always a visible choice.
+ *
+ * NAIRA ON SCREEN, KOBO ON THE WIRE, converted once on the way out, the same
+ * as the new order form.
+ */
+
+type Line = { key: number; slug: string; name: string; sizeLabel: string; qty: number; price: string };
+
+const CHANNELS: { id: Order['channel']; label: string }[] = [
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'walk_in', label: 'Walked in' },
+  { id: 'shop', label: 'The website' },
+];
+
+const naira = (minor: number) => String(Math.round(minor / 100));
+const kobo = (typed: string) => Math.max(0, Math.round(Number(typed.replace(/[^\d.]/g, '')) || 0) * 100);
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+export type QuoteSeed = Partial<Pick<Quote, 'customerName' | 'phone' | 'area' | 'channel' | 'enquiryId' | 'title' | 'note'>>;
+
+export function QuoteEditor({ products, editing, seed, onSaved, onClose }: {
+  products: Product[];
+  editing?: Quote | null;
+  seed?: QuoteSeed | null;
+  onSaved: (quote: Quote) => void;
+  onClose: () => void;
+}) {
+  const start = editing ?? null;
+  const [customerName, setCustomerName] = useState(start?.customerName ?? seed?.customerName ?? '');
+  const [phone, setPhone] = useState(start?.phone ?? seed?.phone ?? '');
+  const [area, setArea] = useState(start?.area ?? seed?.area ?? '');
+  const [channel, setChannel] = useState<Order['channel']>(start?.channel ?? seed?.channel ?? 'whatsapp');
+  const [title, setTitle] = useState(start?.title ?? seed?.title ?? '');
+  const [rooms, setRooms] = useState(start?.rooms ?? 1);
+  const [delivery, setDelivery] = useState(start ? naira(start.deliveryMinor) : '');
+  const [depositPct, setDepositPct] = useState(start?.depositPct ?? 50);
+  const [leadDays, setLeadDays] = useState(start?.leadDays ?? 7);
+  const [validUntil, setValidUntil] = useState(start?.validUntil ?? inDays(7));
+  const [note, setNote] = useState(start?.note ?? seed?.note ?? '');
+  const [lines, setLines] = useState<Line[]>(() => start?.items.length
+    ? start.items.map((item, index) => ({
+        key: index + 1, slug: item.productSlug, name: item.name, sizeLabel: item.sizeLabel,
+        qty: item.qty, price: naira(item.unitMinor),
+      }))
+    : [blank(1, products[0])]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function blank(key: number, product?: Product): Line {
+    return product
+      ? { key, slug: product.slug, name: product.name, sizeLabel: product.sizeLabel, qty: 1, price: naira(product.priceMinor) }
+      : { key, slug: 'custom', name: '', sizeLabel: '', qty: 1, price: '' };
+  }
+
+  function change(key: number, patch: Partial<Line>) {
+    setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
+  }
+
+  /** Picking a different piece resets the price to that piece's, so a stale price never rides along. */
+  function pick(key: number, slug: string) {
+    const product = products.find((candidate) => candidate.slug === slug);
+    if (product) change(key, { slug, name: product.name, sizeLabel: product.sizeLabel, price: naira(product.priceMinor) });
+    else change(key, { slug, name: '', sizeLabel: '', price: '' });
+  }
+
+  const nextKey = () => Math.max(0, ...lines.map((line) => line.key)) + 1;
+
+  const items = lines.map((line) => ({
+    productSlug: line.slug, name: line.name.trim(), sizeLabel: line.sizeLabel.trim(), finish: '',
+    qty: line.qty, unitMinor: kobo(line.price),
+  }));
+  const totals = quoteTotals({ items, rooms, deliveryMinor: kobo(delivery), depositPct });
+
+  async function save() {
+    if (saving) return;
+    if (!customerName.trim()) { setError('Who is the quote for?'); return; }
+    const missing = lines.find((line) => (line.slug === 'custom' || line.slug === 'service') && (!line.name.trim() || !line.price.trim()));
+    if (missing) { setError('Every custom line needs a description and a price.'); return; }
+
+    setSaving(true); setError('');
+    const input: QuoteInput = {
+      id: editing?.id,
+      enquiryId: editing?.enquiryId ?? seed?.enquiryId ?? null,
+      customerName, phone, area, channel, title, rooms, items,
+      deliveryMinor: kobo(delivery), depositPct, leadDays, validUntil, note,
+    };
+    try {
+      onSaved(await saveQuote(input));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The quote did not save.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="ad-panel no-form">
+      <header>
+        <h2>{editing ? `Edit ${editing.reference}` : 'New quote'}</h2>
+        <button type="button" className="ad-btn" onClick={onClose} aria-label="Close">
+          <X size={14} style={{ verticalAlign: -2 }} /> Close
+        </button>
+      </header>
+
+      <div className="row no-grid">
+        <label>Customer
+          <input className="ad-input" value={customerName} placeholder="Their name, or the company" onChange={(e) => setCustomerName(e.target.value)} />
+        </label>
+        <label>Phone
+          <input className="ad-input" value={phone} placeholder="08031234567" inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label>Area
+          <input className="ad-input" value={area} placeholder="Victoria Island" onChange={(e) => setArea(e.target.value)} />
+        </label>
+        <label>How they reached you
+          <select className="ad-select" value={channel} onChange={(e) => setChannel(e.target.value as Order['channel'])}>
+            {CHANNELS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        <label className="no-wide">What it is for
+          <input className="ad-input" value={title} placeholder="Living room gallery wall, or Hotel Vela, standard room" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="row no-lines">
+        <h3>{rooms > 1 ? 'One room' : 'Lines'}</h3>
+        {lines.map((line) => {
+          const product = products.find((candidate) => candidate.slug === line.slug);
+          const custom = !product;
+          const listed = product && kobo(line.price) !== product.priceMinor;
+          return (
+            <div className="qe-line" key={line.key}>
+              <select className="ad-select" value={line.slug} aria-label="What this line is"
+                onChange={(e) => pick(line.key, e.target.value)}>
+                <option value="custom">Custom framing or piece</option>
+                <option value="service">Service: installation, hanging, delivery work</option>
+                <optgroup label="From the catalogue">
+                  {products.map((option) => (
+                    <option key={option.slug} value={option.slug}>{option.name} · {option.sizeLabel}</option>
+                  ))}
+                </optgroup>
+              </select>
+              {custom ? (
+                <>
+                  <input className="ad-input" value={line.name} aria-label="Description"
+                    placeholder={line.slug === 'service' ? 'Installation, 6 frames' : 'Wedding photo, walnut frame, white mount'}
+                    onChange={(e) => change(line.key, { name: e.target.value })} />
+                  <input className="ad-input" value={line.sizeLabel} aria-label="Size" placeholder="Size, e.g. 24 x 36 in"
+                    onChange={(e) => change(line.key, { sizeLabel: e.target.value })} />
+                </>
+              ) : null}
+              <input className="ad-input qe-qty" type="number" min={1} max={999} value={line.qty} aria-label="Quantity"
+                onChange={(e) => change(line.key, { qty: Math.max(1, Number(e.target.value) || 1) })} />
+              <label className="qe-price">
+                <input className="ad-input" value={line.price} inputMode="numeric" aria-label="Price each, in naira" placeholder="Price each"
+                  onChange={(e) => change(line.key, { price: e.target.value })} />
+                {listed ? <small>list {money(product.priceMinor)}</small> : null}
+              </label>
+              <span className="money">{money(kobo(line.price) * line.qty)}</span>
+              {lines.length > 1 ? (
+                <button type="button" className="ad-btn" aria-label="Remove this line"
+                  onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}>
+                  <Trash2 size={14} />
+                </button>
+              ) : <span />}
+            </div>
+          );
+        })}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="ad-btn" onClick={() => setLines((current) => [...current, blank(nextKey(), products[0])])}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> A piece
+          </button>
+          <button type="button" className="ad-btn" onClick={() => setLines((current) => [...current, blank(nextKey())])}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> Custom framing
+          </button>
+          <button type="button" className="ad-btn" onClick={() => setLines((current) => [...current, { ...blank(nextKey()), slug: 'service', name: 'Installation' }])}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> Installation
+          </button>
+        </div>
+      </div>
+
+      <div className="row no-grid">
+        <label>Rooms or units
+          <input className="ad-input" type="number" min={1} max={999} value={rooms}
+            onChange={(e) => setRooms(Math.max(1, Number(e.target.value) || 1))} />
+          <small className="muted">For a hotel or short-let: the lines above are one room.</small>
+        </label>
+        <label>Delivery, in naira
+          <input className="ad-input" value={delivery} placeholder="0" inputMode="numeric" onChange={(e) => setDelivery(e.target.value)} />
+        </label>
+        <label>Deposit before work starts
+          <select className="ad-select" value={depositPct} onChange={(e) => setDepositPct(Number(e.target.value))}>
+            {[0, 30, 50, 60, 70, 100].map((pct) => <option key={pct} value={pct}>{pct === 0 ? 'None' : `${pct}%`}</option>)}
+          </select>
+        </label>
+        <label>Ready in, days after deposit
+          <input className="ad-input" type="number" min={0} max={365} value={leadDays}
+            onChange={(e) => setLeadDays(Math.max(0, Number(e.target.value) || 0))} />
+        </label>
+        <label>Price good until
+          <input className="ad-input" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+        </label>
+        <label className="no-wide">A note to the customer
+          <textarea className="ad-area" style={{ minHeight: 70 }} value={note} placeholder="Anything they should know: what is included, how the pieces will be hung, what we need from them"
+            onChange={(e) => setNote(e.target.value)} />
+        </label>
+      </div>
+
+      {error ? <p className="ad-fail" role="alert" style={{ margin: '0 18px 14px' }}>{error}</p> : null}
+
+      <div className="row no-foot">
+        <div className="no-total">
+          <span>Total</span>
+          <strong className="money">{money(totals.total)}</strong>
+          <small>
+            {rooms > 1 ? `${money(totals.perRoom)} a room x ${rooms}` : `${money(totals.pieces)} for the pieces`}
+            {totals.total - totals.pieces > 0 ? `, plus ${money(totals.total - totals.pieces)} delivery` : ''}
+            {depositPct > 0 ? `. Deposit ${money(totals.deposit)}` : ''}
+          </small>
+        </div>
+        <button type="button" className="ad-btn ad-btn-primary" onClick={save} disabled={saving}>
+          {saving ? 'Saving...' : editing ? 'Save changes' : 'Save the quote'}
+        </button>
+      </div>
+    </div>
+  );
+}

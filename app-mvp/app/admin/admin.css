@@ -860,3 +860,63 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .ov-workday { grid-template-columns: minmax(0, 1fr); }
   .ov-workday-item + .ov-workday-item { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* ---- quotes, production, deliveries ----------------------------------- */
+
+.qt-notice {
+  margin: 0 0 18px; padding: 12px 15px; border: 1px solid var(--brass-line); border-left-width: 3px;
+  border-radius: 8px; background: var(--brass-soft); font-size: .9375rem;
+}
+.pill-q-draft { background: var(--sunk); color: var(--warm); }
+.pill-q-sent { background: #E4EDF5; color: #2B5478; }
+.pill-q-accepted { background: #E7EFE6; color: #34613A; }
+.pill-q-declined, .pill-q-expired { background: #F3E3E0; color: #8E3320; }
+.qt-open { background: var(--sunk); gap: 14px; }
+.qt-lines { display: grid; gap: 6px; font-size: .9375rem; }
+.qt-lines > div { display: flex; justify-content: space-between; gap: 12px; }
+.qt-total { border-top: 1px solid var(--line-2); padding-top: 8px; }
+.qt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.qe-line {
+  display: grid; gap: 10px; align-items: start;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, .8fr) 70px 120px auto auto;
+}
+.qe-line:not(:has(input[aria-label="Description"])) { grid-template-columns: minmax(0, 2.6fr) 70px 120px auto auto; }
+.qe-line .money { align-self: center; }
+.qe-price { display: grid; gap: 3px; }
+.qe-price small { color: var(--brass); font-size: .75rem; }
+
+.pj-order { border-bottom: 1px solid var(--line); }
+.pj-order:last-child { border-bottom: 0; }
+.pj-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 14px 18px 0; }
+.pj-job { grid-template-columns: minmax(0, 1fr) auto 130px 130px minmax(120px, auto); border-bottom: 0; }
+.pj-job > div:first-child, .dl-who { display: grid; gap: 2px; }
+
+.dl-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; align-items: start; }
+.dl-who .pill { justify-self: start; margin-top: 6px; }
+.dl-fields { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: center; }
+.dl-check { display: inline-flex; align-items: center; gap: 7px; font-size: .875rem; color: var(--warm); min-height: 40px; }
+.dl-check input { width: 18px; height: 18px; accent-color: var(--charcoal); }
+.dl-actions { display: grid; gap: 8px; }
+.dl-print { display: none; }
+
+@container admin-workspace (max-width: 820px) {
+  .qe-line, .qe-line:not(:has(input[aria-label="Description"])) { grid-template-columns: minmax(0, 1fr) 70px; }
+  .qe-line > select, .qe-line > input[aria-label="Description"], .qe-line > input[aria-label="Size"] { grid-column: 1 / -1; }
+  .pj-job { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pj-job > div:first-child, .pj-job > button { grid-column: 1 / -1; }
+  .pj-job > .pill { grid-column: 1 / -1; justify-self: start; }
+  .dl-row { grid-template-columns: minmax(0, 1fr); }
+  .dl-actions { grid-auto-flow: column; justify-content: start; }
+}
+
+/* The driver's sheet. Everything else on the page is hidden when it prints. */
+@media print {
+  body * { visibility: hidden; }
+  .dl-print, .dl-print * { visibility: visible; }
+  .dl-print { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; padding: 12mm; color: #000; background: #fff; }
+  .dl-print h1 { font-size: 14pt; margin: 0 0 8mm; font-family: var(--body); font-weight: 600; }
+  .dl-print table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  .dl-print th, .dl-print td { border: 1px solid #999; padding: 6px 8px; text-align: left; vertical-align: top; }
+  .dl-print td:last-child { width: 28mm; }
+}

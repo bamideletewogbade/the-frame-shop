@@ -132,6 +132,18 @@ export async function PATCH(request: Request) {
   const paidRaw = patch.paidMinor;
   const paidMinor = paidRaw === undefined ? undefined : Math.max(0, Math.round(Number(paidRaw) || 0));
 
+  const fulfilment = text(patch.fulfilment, 16);
+  if (fulfilment && fulfilment !== 'delivery' && fulfilment !== 'collection') {
+    return Response.json({ error: `Unknown fulfilment: ${fulfilment}` }, { status: 400 });
+  }
+
+  // Unlike the promised date, the delivery day CAN be cleared: "not planned
+  // yet" is a true state for something still in the workshop.
+  const deliveryOn = text(patch.deliveryOn, 10);
+  if (deliveryOn && !/^\d{4}-\d{2}-\d{2}$/.test(deliveryOn)) {
+    return Response.json({ error: 'The delivery day should be YYYY-MM-DD.' }, { status: 400 });
+  }
+
   try {
     const order = await updateOrder(id, {
       status: status as OrderStatus | undefined,
@@ -140,6 +152,11 @@ export async function PATCH(request: Request) {
       dueDate,
       note: text(patch.note, 500),
       area: text(patch.area, 120),
+      fulfilment: fulfilment as 'delivery' | 'collection' | undefined,
+      address: text(patch.address, 300),
+      install: typeof patch.install === 'boolean' ? patch.install : undefined,
+      deliveryOn,
+      driver: text(patch.driver, 60),
     });
     if (!order) return Response.json({ error: 'That order is not here any more.' }, { status: 404 });
     return Response.json({ order }, { headers: { 'cache-control': 'no-store' } });

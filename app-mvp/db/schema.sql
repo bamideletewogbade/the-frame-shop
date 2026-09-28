@@ -366,3 +366,113 @@ create table if not exists product_images (
   height      integer,
   created_at  timestamptz not null default now()
 );
+
+-- QUOTES, the step between "how much?" and an order.
+--
+-- An enquiry could be marked "quoted" before this existed, but there was no
+-- quote behind the word: the price lived in a WhatsApp message, the customer
+-- had nothing to say yes to, and a yes still had to be typed in as an order by
+-- hand. A quote is now a thing with a link. The customer opens it, accepts it,
+-- and the order is written from the quote, never from the request.
+--
+-- PRICES ON A QUOTE ARE THE SHOP'S. Unlike the orders endpoint, a quote line
+-- may carry a price that is not the catalogue's, because pricing a custom job
+-- or a hotel's forty rooms IS the shop deciding a price. The customer can only
+-- accept what was written, and the assistant has no tool that writes here.
+--
+-- `rooms` is the project multiplier: one room's specification, priced once,
+-- times the number of rooms. On acceptance every line's quantity is multiplied
+-- by it, so the order says 44 frames rather than "2 frames x 22".
+--
+-- EXPIRED IS NOT A STATUS. It is a draft or sent quote whose valid_until has
+-- passed, worked out when it is read, so nothing has to run at midnight.
+--
+-- The token is the customer's link and is stored as it is, unlike a password
+-- reset. The shop has to be able to send the same link again, and the worst a
+-- stolen link can do is accept a quote into an unpaid order that the shop then
+-- confirms by hand before anything is made.
+create table if not exists quotes (
+  id              text primary key,
+  reference       text not null unique,
+  token           text not null unique,
+  enquiry_id      text references enquiries(id) on delete set null,
+  customer_name   text not null,
+  phone           text not null default '',
+  area            text not null default '',
+  channel         text not null default 'whatsapp'
+                  check (channel in ('shop', 'whatsapp', 'instagram', 'walk_in')),
+  title           text not null default '',
+  rooms           integer not null default 1 check (rooms between 1 and 999),
+  delivery_minor  bigint not null default 0 check (delivery_minor >= 0),
+  deposit_pct     integer not null default 50 check (deposit_pct between 0 and 100),
+  lead_days       integer not null default 7 check (lead_days between 0 and 365),
+  valid_until     date not null,
+  note            text not null default '',
+  status          text not null default 'draft'
+                  check (status in ('draft', 'sent', 'accepted', 'declined')),
+  sent_at         timestamptz,
+  accepted_at     timestamptz,
+  order_id        text references orders(id) on delete set null,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create index if not exists quotes_status_idx on quotes (status, created_at desc);
+
+-- product_slug is 'custom' for a line that is not in the catalogue, such as
+-- framing a customer's own artwork, and 'service' for installation, hanging
+-- or anything else that is labour rather than a piece.
+create table if not exists quote_items (
+  id           bigint generated always as identity primary key,
+  quote_id     text not null references quotes(id) on delete cascade,
+  product_slug text not null default 'custom',
+  name         text not null,
+  size_label   text not null default '',
+  finish       text not null default '',
+  qty          integer not null default 1 check (qty between 1 and 999),
+  unit_minor   bigint not null check (unit_minor >= 0)
+);
+
+create index if not exists quote_items_quote_idx on quote_items (quote_id);
+
+-- PRODUCTION, one job card per order line that has to be made.
+--
+-- A line gets a card when its piece is made to order or is a custom job.
+-- Ready made stock does not: a card that says "cut, mount, frame" for a piece
+-- already hanging in the shop is noise on the one screen the workshop reads.
+-- The shop can still send any line to the workshop by hand.
+--
+-- The name, size and finish are read from order_items, not copied, because a
+-- job is always about exactly the line it points at.
+--
+-- The stages are a fixed list for now, in the order a frame is made. Adding
+-- one is a change here and in data/admin-store.ts.
+create table if not exists production_jobs (
+  id          bigint generated always as identity primary key,
+  order_id    text not null references orders(id) on delete cascade,
+  item_id     bigint not null references order_items(id) on delete cascade,
+  stage       text not null default 'waiting'
+              check (stage in ('waiting', 'print', 'cut', 'frame', 'check', 'done')),
+  assignee    text not null default '',
+  note        text not null default '',
+  started_at  timestamptz,
+  done_at     timestamptz,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create unique index if not exists production_jobs_item_idx on production_jobs (item_id);
+create index if not exists production_jobs_order_idx on production_jobs (order_id);
+
+-- DELIVERY, on the order it belongs to.
+--
+-- An order only ever has one delivery, so these are columns rather than a
+-- table. `area` already existed and is what deliveries are grouped by, so one
+-- trip can cover several drops. `address` is the part the driver needs.
+alter table orders add column if not exists fulfilment   text not null default 'delivery'
+  check (fulfilment in ('delivery', 'collection'));
+alter table orders add column if not exists address      text not null default '';
+alter table orders add column if not exists install      boolean not null default false;
+alter table orders add column if not exists delivery_on  date;
+alter table orders add column if not exists driver       text not null default '';
+alter table orders add column if not exists delivered_at timestamptz;

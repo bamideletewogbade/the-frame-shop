@@ -30,7 +30,10 @@ const ORDER_COLUMNS = `
   id, reference, customer_id, customer_name, phone, area, channel,
   delivery_minor, status, payment, paid_minor, note,
   to_char(due_date, 'YYYY-MM-DD') as due_date,
-  to_char(created_at, 'YYYY-MM-DD') as created_at
+  to_char(created_at, 'YYYY-MM-DD') as created_at,
+  fulfilment, address, install, driver,
+  coalesce(to_char(delivery_on, 'YYYY-MM-DD'), '') as delivery_on,
+  coalesce(to_char(delivered_at at time zone 'Africa/Lagos', 'YYYY-MM-DD HH24:MI'), '') as delivered_at
 `;
 
 function toOrder(row: Row, items: OrderItem[]): Order {
@@ -49,6 +52,12 @@ function toOrder(row: Row, items: OrderItem[]): Order {
     note: str(row.note),
     dueDate: str(row.due_date),
     createdAt: str(row.created_at),
+    fulfilment: str(row.fulfilment, 'delivery') as Order['fulfilment'],
+    address: str(row.address),
+    install: row.install === true,
+    deliveryOn: str(row.delivery_on),
+    driver: str(row.driver),
+    deliveredAt: str(row.delivered_at),
   };
 }
 
@@ -142,17 +151,36 @@ export async function updateOrder(id: string, patch: {
   dueDate?: string;
   note?: string;
   area?: string;
+  fulfilment?: Order['fulfilment'];
+  address?: string;
+  install?: boolean;
+  /** An empty string clears the planned day. */
+  deliveryOn?: string;
+  driver?: string;
 }): Promise<Order | null> {
   const sql = db();
+  const status = patch.status ?? null;
 
+  // delivered_at follows the status rather than being sent, so "when did it
+  // actually arrive" cannot disagree with "has it arrived". Moving an order
+  // back out of delivered clears it.
   const rows = await sql`
     update orders set
-      status     = coalesce(${patch.status ?? null}, status),
-      payment    = coalesce(${patch.payment ?? null}, payment),
-      paid_minor = coalesce(${patch.paidMinor ?? null}::bigint, paid_minor),
-      due_date   = coalesce(${patch.dueDate ?? null}::date, due_date),
-      note       = coalesce(${patch.note ?? null}, note),
-      area       = coalesce(${patch.area ?? null}, area)
+      status       = coalesce(${status}, status),
+      payment      = coalesce(${patch.payment ?? null}, payment),
+      paid_minor   = coalesce(${patch.paidMinor ?? null}::bigint, paid_minor),
+      due_date     = coalesce(${patch.dueDate ?? null}::date, due_date),
+      note         = coalesce(${patch.note ?? null}, note),
+      area         = coalesce(${patch.area ?? null}, area),
+      fulfilment   = coalesce(${patch.fulfilment ?? null}, fulfilment),
+      address      = coalesce(${patch.address ?? null}, address),
+      install      = coalesce(${patch.install ?? null}::boolean, install),
+      driver       = coalesce(${patch.driver ?? null}, driver),
+      delivery_on  = case when ${patch.deliveryOn ?? null}::text is null then delivery_on
+                          else nullif(${patch.deliveryOn ?? null}::text, '')::date end,
+      delivered_at = case when ${status}::text = 'delivered' then coalesce(delivered_at, now())
+                          when ${status}::text is not null then null
+                          else delivered_at end
     where id = ${id}
     returning id
   ` as Row[];
@@ -208,6 +236,7 @@ export async function createOrder(draft: {
   note?: string;
   deliveryMinor?: number;
   dueDate?: string;
+  install?: boolean;
 }): Promise<Order> {
   const sql = db();
 
@@ -218,10 +247,11 @@ export async function createOrder(draft: {
 
   await sql`
     insert into orders (id, reference, customer_id, customer_name, phone, area, channel,
-                        delivery_minor, status, payment, paid_minor, note, due_date)
+                        delivery_minor, status, payment, paid_minor, note, due_date, install)
     values (${id}, ${reference}, ${customerId}, ${draft.customerName || 'Unnamed customer'},
             ${draft.phone || ''}, ${draft.area || ''}, ${draft.channel},
-            ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date)
+            ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
+            ${draft.install ?? false})
   `;
 
   // One statement for every line rather than a loop of inserts, because each

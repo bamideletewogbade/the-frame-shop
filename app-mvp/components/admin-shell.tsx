@@ -28,13 +28,13 @@ export const MODULES = [
   ]},
   { group: 'Sales', items: [
     { href: '/admin/enquiries', label: 'Enquiries', icon: MessageSquare, built: true },
-    { href: '/admin/projects', label: 'Quotes & projects', icon: BarChart3, built: false },
+    { href: '/admin/projects', label: 'Quotes & projects', icon: BarChart3, built: true },
     { href: '/admin/orders', label: 'Orders', icon: Package, built: true },
     { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
   ]},
   { group: 'Workshop', items: [
-    { href: '/admin/production', label: 'Production', icon: Hammer, built: false },
-    { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: false },
+    { href: '/admin/production', label: 'Production', icon: Hammer, built: true },
+    { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: true },
   ]},
   { group: 'Money', items: [
     { href: '/admin/money', label: 'Money', icon: Wallet, built: true },

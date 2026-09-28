@@ -14,7 +14,7 @@
  * seconds earlier on the laptop. One request changes one row.
  */
 
-import type { Enquiry, Order, OrderItem, Store } from '@/data/admin-store';
+import type { Enquiry, Job, Order, OrderItem, OrderStatus, Quote, Store, Unscheduled } from '@/data/admin-store';
 import { EMPTY_STORE } from '@/data/admin-store';
 
 export type LoadResult =
@@ -53,8 +53,11 @@ export async function fetchStore(): Promise<LoadResult> {
   }
 }
 
-export async function patchOrder(id: string, patch: Partial<Pick<Order,
-  'status' | 'payment' | 'paidMinor' | 'dueDate' | 'note' | 'area'>>): Promise<Order> {
+export type OrderPatch = Partial<Pick<Order,
+  'status' | 'payment' | 'paidMinor' | 'dueDate' | 'note' | 'area'
+  | 'fulfilment' | 'address' | 'install' | 'deliveryOn' | 'driver'>>;
+
+export async function patchOrder(id: string, patch: OrderPatch): Promise<Order> {
   const data = await send('/api/admin/orders', {
     method: 'PATCH',
     body: JSON.stringify({ id, ...patch }),
@@ -97,4 +100,35 @@ export async function setStock(productSlug: string, qty: number): Promise<void> 
     method: 'PATCH',
     body: JSON.stringify({ productSlug, qty }),
   });
+}
+
+/** Quotes. Lines may carry a price: see app/api/admin/quotes/route.ts for why that is allowed here. */
+export async function fetchQuotes(): Promise<{ quotes: Quote[]; today: string }> {
+  return await send('/api/admin/quotes') as { quotes: Quote[]; today: string };
+}
+
+export type QuoteInput = Omit<Quote, 'id' | 'reference' | 'token' | 'status' | 'sentAt' | 'acceptedAt' | 'orderId' | 'orderReference' | 'createdAt'> & { id?: string };
+
+export async function saveQuote(input: QuoteInput): Promise<Quote> {
+  const data = await send('/api/admin/quotes', { method: input.id ? 'PUT' : 'POST', body: JSON.stringify(input) });
+  return data.quote as Quote;
+}
+
+export async function quoteAction(id: string, action: 'sent' | 'declined' | 'accept'): Promise<{ quote: Quote; orderReference?: string }> {
+  return await send('/api/admin/quotes', { method: 'PATCH', body: JSON.stringify({ id, action }) }) as { quote: Quote; orderReference?: string };
+}
+
+/** The workshop board. */
+export type Board = { jobs: Job[]; unscheduled: Unscheduled[] };
+
+export async function fetchBoard(): Promise<Board> {
+  return await send('/api/admin/production') as Board;
+}
+
+export async function sendToWorkshop(itemId: number): Promise<Board> {
+  return await send('/api/admin/production', { method: 'POST', body: JSON.stringify({ itemId }) }) as Board;
+}
+
+export async function patchJob(id: number, patch: Partial<Pick<Job, 'stage' | 'assignee' | 'note'>>): Promise<{ orderStatus: OrderStatus }> {
+  return await send('/api/admin/production', { method: 'PATCH', body: JSON.stringify({ id, ...patch }) }) as { orderStatus: OrderStatus };
 }

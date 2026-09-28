@@ -201,6 +201,9 @@ export default function AdminEnquiries() {
                   Reply
                 </a>
               ) : null}
+              {enquiry.stage !== 'ordered' && enquiry.stage !== 'lost' ? (
+                <a className="ad-btn" href={`/admin/projects?enquiry=${encodeURIComponent(enquiry.id)}`}>Write a quote</a>
+              ) : null}
             </div>
           </div>
         ))}

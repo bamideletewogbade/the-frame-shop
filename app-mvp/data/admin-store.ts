@@ -50,6 +50,16 @@ export type Order = {
   note: string;
   dueDate: string;
   createdAt: string;
+  /** Delivered to them, or collected from the shop. */
+  fulfilment: 'delivery' | 'collection';
+  /** Street, estate, landmark: what the driver needs beyond the area. */
+  address: string;
+  /** The shop hangs it as well as dropping it off. */
+  install: boolean;
+  /** The day it is going out, YYYY-MM-DD, or empty when not yet planned. */
+  deliveryOn: string;
+  driver: string;
+  deliveredAt: string;
 };
 
 export type Enquiry = {
@@ -88,3 +98,92 @@ export const orderTotal = (order: Order) =>
   order.items.reduce((sum, item) => sum + item.unitMinor * item.qty, 0) + order.deliveryMinor;
 
 export const outstanding = (order: Order) => Math.max(0, orderTotal(order) - order.paidMinor);
+
+/**
+ * QUOTES. `productSlug` is a catalogue slug, 'custom' for a job that is not in
+ * the catalogue, or 'service' for labour such as installation.
+ */
+export type QuoteItem = { productSlug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number };
+
+export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired';
+
+export type Quote = {
+  id: string;
+  reference: string;
+  token: string;
+  enquiryId: string | null;
+  customerName: string;
+  phone: string;
+  area: string;
+  channel: Order['channel'];
+  title: string;
+  rooms: number;
+  items: QuoteItem[];
+  deliveryMinor: number;
+  depositPct: number;
+  leadDays: number;
+  validUntil: string;
+  note: string;
+  /** Expired is worked out on read: a draft or sent quote past its date. */
+  status: QuoteStatus;
+  sentAt: string;
+  acceptedAt: string;
+  orderId: string | null;
+  orderReference: string;
+  createdAt: string;
+};
+
+export const QUOTE_LABEL: Record<QuoteStatus, string> = {
+  draft: 'Draft', sent: 'Sent', accepted: 'Accepted', declined: 'Declined', expired: 'Expired',
+};
+
+/** One room's pieces, times the rooms, plus delivery. The deposit is rounded to the naira. */
+export function quoteTotals(quote: Pick<Quote, 'items' | 'rooms' | 'deliveryMinor' | 'depositPct'>) {
+  const perRoom = quote.items.reduce((sum, item) => sum + item.unitMinor * item.qty, 0);
+  const pieces = perRoom * Math.max(1, quote.rooms);
+  const total = pieces + quote.deliveryMinor;
+  const deposit = Math.round((total * quote.depositPct) / 100 / 100) * 100;
+  return { perRoom, pieces, total, deposit, balance: total - deposit };
+}
+
+/** PRODUCTION. In the order a frame is made; a job may skip a stage it does not need. */
+export type JobStage = 'waiting' | 'print' | 'cut' | 'frame' | 'check' | 'done';
+
+export const JOB_STAGES: { id: JobStage; label: string }[] = [
+  { id: 'waiting', label: 'Waiting' },
+  { id: 'print', label: 'Printing' },
+  { id: 'cut', label: 'Cutting' },
+  { id: 'frame', label: 'Framing' },
+  { id: 'check', label: 'Checking' },
+  { id: 'done', label: 'Done' },
+];
+
+export type Job = {
+  id: number;
+  orderId: string;
+  orderReference: string;
+  customerName: string;
+  orderStatus: OrderStatus;
+  dueDate: string;
+  name: string;
+  sizeLabel: string;
+  finish: string;
+  qty: number;
+  stage: JobStage;
+  assignee: string;
+  note: string;
+};
+
+/** A line on an in-flight order that has no job card, so the shop can send it to the workshop. */
+export type Unscheduled = { itemId: number; orderId: string; orderReference: string; customerName: string; name: string; sizeLabel: string; qty: number };
+
+/** Days from today to a YYYY-MM-DD date, in Lagos. Negative is late. */
+export function daysUntil(date: string, today = lagosToday()) {
+  if (!date) return Infinity;
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Today's date in Lagos, YYYY-MM-DD. The shop's day, not the server's. */
+export function lagosToday() {
+  return new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+}
