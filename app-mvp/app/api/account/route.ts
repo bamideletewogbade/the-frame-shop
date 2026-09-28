@@ -2,7 +2,7 @@ import { body, caught, fail, json, text, withCustomer } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import {
   CUSTOMER_COOKIE, clearCustomerCookie, createAccount, createSession, destroySession,
-  findByEmail, readCookie, setCustomerCookie, touch, verifyPassword,
+  findByEmail, readCookie, redeemReset, setCustomerCookie, touch, verifyPassword,
 } from '@/lib/customer-auth';
 import { isCustomerNumber } from '@/lib/phone';
 
@@ -38,6 +38,22 @@ export async function POST(request: Request) {
 
   const email = text(input.email, 200);
   const password = typeof input.password === 'string' ? input.password : '';
+
+  // A new password from a link the shop sent. No email is asked for: the
+  // token is the proof, and it is single use and dies in thirty minutes.
+  if (action === 'reset') {
+    const token = text(input.token, 100);
+    if (!token) return fail('That reset link is incomplete. Ask the shop for a new one.');
+    if (password.length < 8) return fail('Use at least 8 characters for your password.');
+    try {
+      const customer = await redeemReset(token, password);
+      if (!customer) return fail('That reset link has expired or was already used. Ask the shop for a new one.', 410);
+      const session = await createSession(customer.id, request.headers.get('user-agent') ?? '');
+      return json({ customer }, { headers: { 'set-cookie': setCustomerCookie(session) } });
+    } catch (error) {
+      return caught('account/reset', error);
+    }
+  }
 
   if (!EMAIL.test(email)) return fail('That email does not look right.');
 

@@ -41,6 +41,8 @@ type AccountApi = {
 
 const AccountContext = createContext<AccountApi | null>(null);
 
+const SHOP_WHATSAPP = '2348168572880';
+
 export const useAccount = () => {
   const account = useContext(AccountContext);
   if (!account) throw new Error('useAccount used outside AccountProvider');
@@ -208,6 +210,22 @@ function SignInPanel({ next }: { next: string }) {
               onChange={(event) => setPassword(event.target.value)} />
             {mode === 'up' ? <small>At least 8 characters.</small> : null}
           </label>
+
+          {/* The shop sends reset links by hand for now, so forgetting a
+              password is a WhatsApp message, written for them. Sending it from
+              the number on the account is what lets the shop trust it. */}
+          {mode === 'in' ? (
+            <a
+              className="acc-forgot"
+              href={`https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(
+                `Hello, I have forgotten my password for the website.${email ? ` My email is ${email}.` : ''}`,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Forgot your password? Message us on WhatsApp from the number on your account.
+            </a>
+          ) : null}
 
           {error ? <p className="acc-error" role="alert">{error}</p> : null}
 

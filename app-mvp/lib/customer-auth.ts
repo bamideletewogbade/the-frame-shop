@@ -309,6 +309,101 @@ export async function upsertGoogleAccount(profile: { sub: string; email: string;
   return created.customer;
 }
 
+/* ---- done by hand in the back office ----------------------------------- */
+
+const RESET_MINUTES = 30;
+
+/**
+ * A one-time password reset link, for Ope to paste into a WhatsApp chat.
+ *
+ * Issuing a new one cancels any unused one before it, so only the link most
+ * recently sent can work. The token goes in the URL fragment, after the #,
+ * because a fragment is never sent to a server: it cannot turn up in an access
+ * log or in the Referer header of the next page the customer opens.
+ */
+export async function issueResetLink(customerId: string, origin: string) {
+  const sql = db();
+  const token = randomToken();
+  const expires = new Date(Date.now() + RESET_MINUTES * 60_000).toISOString();
+
+  await sql.transaction([
+    sql`delete from password_resets where customer_id = ${customerId} and used_at is null`,
+    sql`insert into password_resets (token_hash, customer_id, expires_at)
+        values (${await sha256(token)}, ${customerId}, ${expires}::timestamptz)`,
+  ]);
+
+  return { url: `${origin}/account/reset#t=${token}`, minutes: RESET_MINUTES };
+}
+
+/**
+ * Spends a reset token. Marked used in the same statement that checks it, so
+ * two tabs racing the same link cannot both win. Every existing session is
+ * ended, because whoever caused the reset may still be signed in somewhere.
+ */
+export async function redeemReset(token: string, password: string): Promise<Customer | null> {
+  const sql = db();
+  const claimed = await sql`
+    update password_resets set used_at = now()
+    where token_hash = ${await sha256(token)} and used_at is null and expires_at > now()
+    returning customer_id
+  ` as Row[];
+  if (!claimed.length) return null;
+
+  const customerId = str(claimed[0].customer_id);
+  await destroyAllSessions(customerId);
+  const rows = await sql`
+    update customers set password_hash = ${await hashPassword(password)}
+    where id = ${customerId}
+    returning id, name, email, phone, area, password_hash, google_sub,
+              to_char(created_at, 'YYYY-MM-DD') as created_at
+  ` as Row[];
+  return rows.length ? toCustomer(rows[0]) : null;
+}
+
+/**
+ * The customer row the shop already holds under an account's phone number,
+ * if there is one waiting to be linked: same number, no email, not itself.
+ */
+export async function unclaimedRowFor(accountId: string) {
+  const sql = db();
+  const [account] = await sql`select phone, phone_key from customers where id = ${accountId}` as Row[];
+  if (!account || account.phone_key) return null;
+  const key = phoneKey(str(account.phone));
+  if (!key) return null;
+  const rows = await sql`
+    select c.id, c.name, c.area, count(o.id)::int as orders
+    from customers c left join orders o on o.customer_id = c.id
+    where c.phone_key = ${key} and c.email is null and c.id <> ${accountId}
+    group by c.id
+  ` as Row[];
+  return rows.length ? { id: str(rows[0].id), key, name: str(rows[0].name), orders: Number(rows[0].orders) } : null;
+}
+
+/**
+ * Gives an account the history the shop already has under its number.
+ *
+ * Only ever run from the back office, after Ope has confirmed the person on
+ * WhatsApp is messaging from that number: that confirmation is the proof a
+ * typed number could not give. The old row's orders and conversations move to
+ * the account, the old row goes, and the account takes the number as its key
+ * so future WhatsApp orders land on it. One transaction, so a failure halfway
+ * cannot leave orders pointing at a row that no longer exists.
+ */
+export async function linkPastOrders(accountId: string) {
+  const row = await unclaimedRowFor(accountId);
+  if (!row) return null;
+  const sql = db();
+  await sql.transaction([
+    sql`update orders set customer_id = ${accountId} where customer_id = ${row.id}`,
+    sql`update conversations set customer_id = ${accountId} where customer_id = ${row.id}`,
+    sql`update customers a set area = r.area
+        from customers r where a.id = ${accountId} and r.id = ${row.id} and a.area = ''`,
+    sql`delete from customers where id = ${row.id}`,
+    sql`update customers set phone_key = ${row.key} where id = ${accountId}`,
+  ]);
+  return row;
+}
+
 export async function touch(customerId: string) {
   const sql = db();
   await sql`update customers set last_seen_at = now() where id = ${customerId}`;

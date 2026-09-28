@@ -76,6 +76,23 @@ create table if not exists customer_sessions (
 create index if not exists customer_sessions_customer_idx on customer_sessions (customer_id);
 create index if not exists customer_sessions_expiry_idx on customer_sessions (expires_at);
 
+-- PASSWORD RESETS, issued by the shop by hand.
+--
+-- There is no email sender and WhatsApp is not connected yet, so a customer
+-- who forgets their password messages the shop, Ope checks the chat is coming
+-- from the number on the account, and the back office gives her a link to
+-- paste back. Single use, thirty minutes, and like sessions only the hash of
+-- the token is stored.
+create table if not exists password_resets (
+  token_hash  text primary key,
+  customer_id text not null references customers(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null,
+  used_at     timestamptz
+);
+
+create index if not exists password_resets_customer_idx on password_resets (customer_id);
+
 -- THE CART, for signed in customers.
 --
 -- WHY IT LEFT THE BROWSER. localStorage holds a cart in one browser on one

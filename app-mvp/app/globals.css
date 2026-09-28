@@ -1854,9 +1854,10 @@ h1, .display { font-weight: 300; }
 }
 .acc-close:hover { background: var(--sunk); color: var(--ink); }
 
-.acc-panel form { display: grid; gap: 15px; }
-.acc-panel label { display: grid; gap: 6px; font-size: .8125rem; color: var(--warm); }
-.acc-panel label small { color: var(--faint); font-size: .75rem; }
+.acc-panel form, .acc-reset { display: grid; gap: 15px; }
+.acc-panel label, .acc-reset label { display: grid; gap: 6px; font-size: .8125rem; color: var(--warm); }
+.acc-panel label small, .acc-reset label small { color: var(--faint); font-size: .75rem; }
+.acc-reset { max-width: 380px; margin-top: 24px; }
 
 .acc-input {
   width: 100%; min-height: 46px; padding: 11px 13px;
@@ -1884,6 +1885,8 @@ h1, .display { font-weight: 300; }
   border: 1px solid color-mix(in srgb, #8E3320 35%, var(--line));
 }
 
+.acc-forgot { display: block; margin: -4px 0 14px; font-size: .8125rem; color: var(--brass); text-decoration: underline; text-underline-offset: 3px; }
+.acc-forgot:hover { color: var(--charcoal); }
 .acc-switch { margin: 18px 0 0; font-size: .875rem; color: var(--warm); text-align: center; }
 .acc-switch button { border: 0; background: none; color: var(--brass); font: inherit; cursor: pointer; text-decoration: underline; padding: 6px; }
 

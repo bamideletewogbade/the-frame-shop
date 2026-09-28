@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AdminShell } from '@/components/admin-shell';
+import { AdminAccounts } from '@/components/admin-accounts';
 import { money } from '@/data/catalogue';
 import { orderTotal, type Store } from '@/data/admin-store';
 import { fetchStore } from '@/lib/admin-client';
@@ -45,6 +46,7 @@ export default function AdminCustomers() {
           </div>
         ))}
       </div>
+      <AdminAccounts />
       <p style={{ color: 'var(--warm)', fontSize: '.875rem', maxWidth: '60ch' }}>
         A customer record is created the first time someone orders. Repeat buyers are the cheapest
         sales you will ever make, so this list is worth keeping clean.
