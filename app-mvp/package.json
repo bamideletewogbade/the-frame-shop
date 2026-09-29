@@ -13,6 +13,7 @@
     "db:setup": "node --env-file=.env scripts/db-setup.mjs",
     "db:reset": "node --env-file=.env scripts/db-setup.mjs --reset",
     "db:empty": "node --env-file=.env scripts/db-setup.mjs --empty",
+    "probe:followup": "node --env-file=.env scripts/probe-followup.mjs",
     "deploy": "vinext build && wrangler deploy --config dist/server/wrangler.json",
     "secrets:push": "node scripts/push-secrets.mjs",
     "secrets:list": "wrangler secret list --config dist/server/wrangler.json"

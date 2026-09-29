@@ -26,7 +26,8 @@ type Section = 'business' | 'zones' | 'assistant';
 // server code; only its types may cross into the browser.
 const FEATURE: Record<Feature, string> = {
   agent: 'WhatsApp assistant', concierge: 'Website assistant', assist: 'Chat to order', overview: 'Overview summary',
-  describe: 'Product descriptions', stage: 'Wall placement', fit: 'Sizing from a photo', render: 'Photo previews', other: 'Other',
+  describe: 'Product descriptions', stage: 'Wall placement', fit: 'Sizing from a photo', render: 'Photo previews',
+  followup: 'Quote follow-ups (Jev)', other: 'Other',
 };
 
 const naira = (minor: number) => String(Math.round(minor / 100));

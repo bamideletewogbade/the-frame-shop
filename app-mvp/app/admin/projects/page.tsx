@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AdminShell } from '@/components/admin-shell';
 import { QuoteEditor, type QuoteSeed } from '@/components/admin-quote-editor';
+import { Followups } from '@/components/admin-followups';
 import { money, type Product } from '@/data/catalogue';
 import { QUOTE_LABEL, quoteTotals, type Enquiry, type Order, type Quote, type QuoteStatus } from '@/data/admin-store';
 import { fetchQuotes, fetchSettings, fetchStore, quoteAction } from '@/lib/admin-client';
@@ -135,6 +136,10 @@ export default function AdminQuotes() {
         <div className="tile"><span>Won</span><strong>{won}</strong><small>{decided ? `${Math.round((won / decided) * 100)}% of quotes that got an answer` : 'No answers yet'}</small></div>
         <div className="tile"><span>Drafts</span><strong>{quotes.filter((quote) => quote.status === 'draft').length}</strong><small>Written, not sent</small></div>
       </div>
+
+      {/* Above the list, because a quote gone quiet is money about to walk away
+          and the list is only records. Declining from here updates the list. */}
+      <Followups onChanged={() => { fetchQuotes().then((data) => setQuotes(data.quotes)).catch(() => {}); }} />
 
       {editing ? (
         <QuoteEditor

@@ -18,6 +18,7 @@ import type { Enquiry, Job, Order, OrderItem, OrderStatus, Quote, Store, Unsched
 import { EMPTY_STORE } from '@/data/admin-store';
 import type { Settings } from '@/data/settings';
 import type { AiUsage } from '@/lib/ai-log';
+import type { FollowupItem } from '@/lib/followup';
 
 export type LoadResult =
   | { ok: true; store: Store }
@@ -128,6 +129,15 @@ export async function fetchSettings(usage = true): Promise<{ settings: Settings;
 export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<Settings> {
   const data = await send('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ key, value }) });
   return data.settings as Settings;
+}
+
+/** Quotes that have gone quiet, each with what to do next. May call Jev; see lib/followup.ts. */
+export async function fetchFollowups(): Promise<FollowupItem[]> {
+  return (await send('/api/admin/quotes/followup')).items as FollowupItem[];
+}
+
+export async function followupAction(id: string, action: 'chased' | 'snooze' | 'note', note?: string): Promise<void> {
+  await send('/api/admin/quotes/followup', { method: 'PATCH', body: JSON.stringify({ id, action, note }) });
 }
 
 /** The workshop board. */

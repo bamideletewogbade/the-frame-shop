@@ -943,6 +943,23 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .mn-margin > div { display: grid; gap: 2px; }
 .pe-loss { color: #8E3320; }
 
+/* ---- quote follow-up --------------------------------------------------- */
+
+.fu { border-color: var(--brass-line); }
+.fu-card { display: grid; gap: 10px; }
+.fu-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.fu-head > div { display: grid; gap: 2px; }
+.fu-why { margin: 0; font-size: .9375rem; line-height: 1.5; }
+.fu-by { display: inline-block; margin-left: 8px; padding: 1px 7px; border: 1px solid var(--brass-line); border-radius: 999px; font-size: .6875rem; color: var(--brass); vertical-align: 1px; }
+.fu-said summary { cursor: pointer; font-size: .8125rem; color: var(--brass); }
+.fu-said pre { margin: 8px 0 0; padding: 10px 12px; border-left: 2px solid var(--line-2); background: var(--sunk); border-radius: 0 8px 8px 0; font-family: var(--body); font-size: .8125rem; line-height: 1.6; color: var(--warm); white-space: pre-wrap; }
+.fu-p { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fu-p span { padding: 2px 8px; border-radius: 999px; background: var(--sunk); font-size: .75rem; color: var(--warm); font-variant-numeric: tabular-nums; }
+.fu-p span.is-hedge { background: var(--brass-soft); color: var(--brass); }
+.fu-message { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 8px; font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--warm); }
+.fu-paste { display: grid; gap: 8px; }
+.fu-paste .ad-area { min-height: 80px; }
+
 /* After the rules above on purpose: a container query adds no specificity, so
    it only wins by coming later. */
 @container admin-workspace (max-width: 820px) {

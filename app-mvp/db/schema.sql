@@ -528,3 +528,18 @@ create table if not exists ai_calls (
 );
 
 create index if not exists ai_calls_at_idx on ai_calls (at desc);
+
+-- FOLLOWING UP A QUOTE that has gone quiet.
+--
+-- `followup` is Jev's last reading of what the customer wrote, with the hash
+-- of the text it read. It is asked again only when that text changes, so
+-- opening the Quotes screen twenty times a day costs one call, not twenty.
+--
+-- `followup_note` is what the customer last said, pasted in by the shop.
+-- WhatsApp is not connected to this system yet, so for most quotes the only
+-- way Jev can see the reply is somebody copying it across.
+alter table quotes add column if not exists last_chased_at timestamptz;
+alter table quotes add column if not exists chase_count    integer not null default 0;
+alter table quotes add column if not exists followup       jsonb;
+alter table quotes add column if not exists followup_note  text not null default '';
+alter table quotes add column if not exists snoozed_until  timestamptz;

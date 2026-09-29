@@ -23,7 +23,7 @@ const str = (value: unknown, fallback = '') => (typeof value === 'string' ? valu
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value ?? 0) || 0);
 
 /** What asked. Kept short and fixed so the breakdown does not splinter. */
-export type Feature = 'agent' | 'concierge' | 'assist' | 'overview' | 'describe' | 'stage' | 'fit' | 'render' | 'other';
+export type Feature = 'agent' | 'concierge' | 'assist' | 'overview' | 'describe' | 'stage' | 'fit' | 'render' | 'followup' | 'other';
 
 export async function logCall(call: {
   feature: Feature;
@@ -62,7 +62,7 @@ export async function aiUsage(primaryModel: string) {
         coalesce(sum(cost_micros) filter (where at >= date_trunc('month', now())), 0)           as cost,
         count(*) filter (where at >= date_trunc('month', now()) and not ok)                     as failed,
         count(*) filter (where at >= date_trunc('month', now()) and ok and model <> ${primaryModel}
-                          and feature <> 'render')                                             as fell_back,
+                          and feature not in ('render', 'followup'))                           as fell_back,
         coalesce(avg(latency_ms) filter (where at >= date_trunc('month', now()) and ok), 0)     as latency,
         coalesce(sum(cost_micros) filter (where at >= date_trunc('month', now()) - interval '1 month'
                                           and at < date_trunc('month', now())), 0)             as last_month_cost,
