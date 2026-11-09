@@ -98,7 +98,8 @@ export async function patchEnquiry(id: string, stage: Enquiry['stage']): Promise
   return data.enquiry as Enquiry;
 }
 
-export async function setStock(productSlug: string, qty: number): Promise<void> {
+/** Null stops counting the piece, so it is never shown as sold out. */
+export async function setStock(productSlug: string, qty: number | null): Promise<void> {
   await send('/api/admin/stock', {
     method: 'PATCH',
     body: JSON.stringify({ productSlug, qty }),
@@ -117,13 +118,16 @@ export async function saveQuote(input: QuoteInput): Promise<Quote> {
   return data.quote as Quote;
 }
 
-export async function quoteAction(id: string, action: 'sent' | 'declined' | 'accept'): Promise<{ quote: Quote; orderReference?: string }> {
-  return await send('/api/admin/quotes', { method: 'PATCH', body: JSON.stringify({ id, action }) }) as { quote: Quote; orderReference?: string };
+export async function quoteAction(id: string, action: 'sent' | 'declined' | 'accept', revision?: number, optionId?: string): Promise<{ quote: Quote; orderReference?: string }> {
+  return await send('/api/admin/quotes', { method: 'PATCH', body: JSON.stringify({ id, action, revision, optionId }) }) as { quote: Quote; orderReference?: string };
 }
 
 /** Settings, and what the AI has cost. Pass usage: false when only the settings are needed. */
-export async function fetchSettings(usage = true): Promise<{ settings: Settings; usage: AiUsage | null }> {
-  return await send(`/api/admin/settings${usage ? '' : '?usage=0'}`) as { settings: Settings; usage: AiUsage | null };
+/** Whether the Paystack key is set, and which kind. Never the key itself. */
+export type PaystackStatus = { configured: boolean; mode: 'live' | 'test' };
+
+export async function fetchSettings(usage = true): Promise<{ settings: Settings; usage: AiUsage | null; paystack?: PaystackStatus }> {
+  return await send(`/api/admin/settings${usage ? '' : '?usage=0'}`) as { settings: Settings; usage: AiUsage | null; paystack?: PaystackStatus };
 }
 
 export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<Settings> {

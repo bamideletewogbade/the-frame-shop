@@ -1,9 +1,11 @@
 'use client';
 
+import { useCallback, useEffect, useState } from 'react';
 import { CartButton } from '@/components/cart';
+import { SearchPanel } from '@/components/search-panel';
 import { useAccount } from '@/components/account';
-import { MapPin, MessageCircle, Phone, UserRound } from '@/lib/icons';
-import { brands, categories } from '@/data/catalogue';
+import { MapPin, Menu, MessageCircle, Phone, Search, UserRound, X } from '@/lib/icons';
+import { brands } from '@/data/catalogue';
 
 /**
  * Renders nothing until the session is known.
@@ -14,43 +16,84 @@ import { brands, categories } from '@/data/catalogue';
  */
 function AccountLink() {
   const { customer, ready, ask } = useAccount();
-  if (!ready) return <span className="mast-account is-waiting" aria-hidden="true" />;
+  if (!ready) return <span className="sh-icon is-waiting" aria-hidden="true" />;
 
+  // Signed out goes to "Your orders": orders placed on this device first, and
+  // signing in offered there as an option, never as a wall.
   if (!customer) {
     return (
-      <button type="button" className="mast-account" onClick={() => ask()}>
-        <UserRound size={15} /> <span>Sign in</span>
-      </button>
+      <a className="sh-icon" href="/account" aria-label="Your orders" title="Your orders">
+        <UserRound size={19} />
+      </a>
     );
   }
 
   return (
-    <a className="mast-account" href="/account" title={customer.email}>
-      <UserRound size={15} /> <span>{customer.name.split(' ')[0]}</span>
+    <a className="sh-icon" href="/account" aria-label={`Your account, ${customer.name.split(' ')[0]}`} title={customer.email}>
+      <UserRound size={19} />
     </a>
   );
 }
 
+/**
+ * Plain on purpose: what a customer who has come to buy needs, and nothing
+ * else. The ticker, the dark hero and the scroll effects made the first screen
+ * work hard to say very little.
+ */
+const NAV = [
+  { href: '/', label: 'Home' },
+  { href: '/shop', label: 'Shop' },
+  { href: '/shop?aisle=frames', label: 'Frames' },
+  { href: '/shop?aisle=decor', label: 'Decor' },
+  { href: '/custom', label: 'Custom framing' },
+];
+
 export function Masthead() {
+  const [menu, setMenu] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [here, setHere] = useState('');
+  const closeSearch = useCallback(() => setSearching(false), []);
+
+  // Which link is the current page. Read after mount so the server and the
+  // first client render agree.
+  useEffect(() => { setHere(window.location.pathname + window.location.search); }, []);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenu(false); setSearching(false); } };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, []);
+
+  const current = (href: string) => (href === '/' ? here === '/' : here === href) ? 'page' as const : undefined;
+
   return (
-    <header className="masthead">
-      <div className="shell masthead-inner">
-        <a className="wordmark" href="/">
-          <b>The Frame Shop</b>
-          <span>Lagos</span>
-        </a>
-        <nav>
-          <a href="/#shop">Shop</a>
-          <a href="/#gallery-walls">Gallery walls</a>
-          <a href="/try">See it on your wall</a>
-          <a href="/projects">Projects</a>
-          <a href="/#visit">Visit</a>
+    <header className="site-head" data-menu={menu ? 'open' : 'closed'}>
+      <div className="shell sh-row">
+        <button type="button" className="sh-icon sh-burger" aria-label={menu ? 'Close menu' : 'Open menu'}
+          aria-expanded={menu} aria-controls="site-nav" onClick={() => setMenu((value) => !value)}>
+          {menu ? <X size={20} /> : <Menu size={20} />}
+        </button>
+
+        <a className="sh-mark" href="/">The Frame Shop</a>
+
+        <nav id="site-nav" className="sh-nav" aria-label="Shop">
+          {NAV.map((item) => (
+            <a key={item.href} href={item.href} aria-current={current(item.href)} onClick={() => setMenu(false)}>{item.label}</a>
+          ))}
+          <a className="sh-nav-extra" href="/projects">Hotels and projects</a>
+          <a className="sh-nav-extra" href="/try">See it on your wall</a>
         </nav>
-        <div className="mast-end">
+
+        <div className="sh-end">
+          <button type="button" className="sh-icon" aria-label="Search the shop" aria-expanded={searching}
+            onClick={() => { setMenu(false); setSearching(true); }}>
+            <Search size={19} />
+          </button>
           <AccountLink />
-          <CartButton />
+          <CartButton compact />
         </div>
       </div>
+
+      {searching ? <SearchPanel onClose={closeSearch} /> : null}
     </header>
   );
 }
@@ -104,17 +147,17 @@ export function SiteFooter() {
           </div>
           <div>
             <h4>Shop</h4>
-            {categories.filter((category) => category.brandId === 'tfs').map((category) => (
-              <a key={category.id} href={`/#${category.id}`}>{category.name}</a>
-            ))}
+            <a href="/shop?aisle=frames">Frames</a>
+            <a href="/shop?aisle=decor">Decor</a>
+            <a href="/custom">Custom frame</a>
+            <a href="/shop">Everything</a>
           </div>
           <div>
             <h4>Help</h4>
             <a href="/try">See it on your wall</a>
             <a href="/projects">Hotels, short-lets and designers</a>
-            <a href="/#visit">Delivery</a>
-            <a href="/#portraits">Made to order</a>
             <a href="/account">Your orders</a>
+            <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer">Delivery questions</a>
           </div>
           <div>
             <h4>Visit</h4>

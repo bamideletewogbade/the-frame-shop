@@ -13,7 +13,9 @@
  */
 
 import { db } from '@/lib/db';
-import { createOrder } from '@/lib/repo';
+import { phoneKey } from '@/lib/phone';
+import { verifyDesignImages } from '@/lib/wall-design';
+import type { WallDesign } from '@/data/wall-design';
 import { lagosToday, type Order, type Quote, type QuoteItem } from '@/data/admin-store';
 
 type Row = Record<string, unknown>;
@@ -23,7 +25,7 @@ const num = (value: unknown) => (typeof value === 'number' ? value : Number(valu
 
 const QUOTE_COLUMNS = `
   q.id, q.reference, q.token, q.enquiry_id, q.customer_name, q.phone, q.area, q.channel,
-  q.title, q.rooms, q.delivery_minor, q.deposit_pct, q.lead_days, q.note, q.status, q.order_id,
+  q.design, q.revision, q.title, q.rooms, q.delivery_minor, q.deposit_pct, q.lead_days, q.note, q.status, q.order_id,
   to_char(q.valid_until, 'YYYY-MM-DD') as valid_until,
   coalesce(to_char(q.sent_at at time zone 'Africa/Lagos', 'YYYY-MM-DD'), '') as sent_at,
   coalesce(to_char(q.accepted_at at time zone 'Africa/Lagos', 'YYYY-MM-DD'), '') as accepted_at,
@@ -47,7 +49,9 @@ function toQuote(row: Row, items: QuoteItem[]): Quote {
     channel: str(row.channel, 'whatsapp') as Order['channel'],
     title: str(row.title),
     rooms: num(row.rooms) || 1,
-    items,
+    items: (row.design as WallDesign | null)?.options.find((option) => option.id === (row.design as WallDesign).selectedOptionId)?.items ?? items,
+    design: (row.design as WallDesign | null) ?? null,
+    revision: num(row.revision) || 1,
     deliveryMinor: num(row.delivery_minor),
     depositPct: num(row.deposit_pct),
     leadDays: num(row.lead_days),
@@ -97,6 +101,14 @@ export async function listQuotes(): Promise<Quote[]> {
   return rows.map((row) => toQuote(row, items.get(str(row.id)) ?? []));
 }
 
+export async function quoteHistory(id: string): Promise<Quote[]> {
+ const rows = await db()`select snapshot from quote_revisions where quote_id = ${id} order by revision desc` as Row[];
+ return rows.map((row) => {
+  const snapshot = row.snapshot as Row;
+  return toQuote(snapshot, ((snapshot.items || []) as Row[]).map(toItem));
+ });
+}
+
 export async function findQuote(id: string): Promise<Quote | null> {
   const rows = await db().query(
     `select ${QUOTE_COLUMNS} from quotes q left join orders o on o.id = q.order_id where q.id = $1`, [id],
@@ -120,14 +132,13 @@ function newToken() {
 
 /** Same reasoning as the order reference in lib/repo.ts: the highest, not a count. */
 async function nextReference(): Promise<string> {
-  const rows = await db()`
-    select coalesce(max(nullif(regexp_replace(reference, '\\D', '', 'g'), '')::bigint), 1000) as top
-    from quotes
-  ` as Row[];
-  return `Q-${num(rows[0]?.top) + 1}`;
+ const rows = await db()`select nextval('quote_reference_seq') as value` as Row[];
+ return `Q-${num(rows[0]?.value)}`;
 }
 
 export type QuoteDraft = {
+  revision?: number;
+  design?: WallDesign | null;
   enquiryId: string | null;
   customerName: string;
   phone: string;
@@ -153,50 +164,50 @@ export type QuoteDraft = {
  * One transaction, so a quote can never be read with half its lines.
  */
 export async function saveQuote(draft: QuoteDraft, id?: string): Promise<Quote | null> {
-  const sql = db();
-
-  if (id) {
-    const current = await sql`select status from quotes where id = ${id}` as Row[];
-    if (!current.length) return null;
-    if (current[0].status === 'accepted') throw new QuoteLocked();
-  }
-
-  const quoteId = id ?? crypto.randomUUID();
-  const head = id
-    ? sql`
-        update quotes set
-          enquiry_id = ${draft.enquiryId}, customer_name = ${draft.customerName}, phone = ${draft.phone},
-          area = ${draft.area}, channel = ${draft.channel}, title = ${draft.title}, rooms = ${draft.rooms},
-          delivery_minor = ${draft.deliveryMinor}::bigint, deposit_pct = ${draft.depositPct},
-          lead_days = ${draft.leadDays}, valid_until = ${draft.validUntil}::date, note = ${draft.note},
-          status = case when status = 'declined' then 'draft' else status end,
-          updated_at = now()
-        where id = ${quoteId}
-      `
-    : sql`
-        insert into quotes (id, reference, token, enquiry_id, customer_name, phone, area, channel, title,
-                            rooms, delivery_minor, deposit_pct, lead_days, valid_until, note)
-        values (${quoteId}, ${await nextReference()}, ${newToken()}, ${draft.enquiryId}, ${draft.customerName},
-                ${draft.phone}, ${draft.area}, ${draft.channel}, ${draft.title}, ${draft.rooms},
-                ${draft.deliveryMinor}::bigint, ${draft.depositPct}, ${draft.leadDays},
-                ${draft.validUntil}::date, ${draft.note})
-      `;
-
-  await sql.transaction([
-    head,
-    sql`delete from quote_items where quote_id = ${quoteId}`,
-    ...draft.items.map((item) => sql`
-      insert into quote_items (quote_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor)
-      values (${quoteId}, ${item.productSlug}, ${item.name}, ${item.sizeLabel}, ${item.finish},
-              ${item.qty}, ${item.unitMinor}::bigint, ${item.costMinor ?? null}::bigint)
-    `),
-  ]);
-
-  return findQuote(quoteId);
+ const sql = db();
+ await verifyDesignImages(draft.design ?? null);
+ const quoteId = id ?? crypto.randomUUID();
+ const mutation = crypto.randomUUID();
+ const design = draft.design ? { ...draft.design, selectedOptionId: null, changeRequest: '' } : null;
+ const head = id ? sql`
+  update quotes set enquiry_id = ${draft.enquiryId}, customer_name = ${draft.customerName},
+   phone = ${draft.phone}, area = ${draft.area}, channel = ${draft.channel}, title = ${draft.title},
+   rooms = ${draft.rooms}, delivery_minor = ${draft.deliveryMinor}, deposit_pct = ${draft.depositPct},
+   lead_days = ${draft.leadDays}, valid_until = ${draft.validUntil}::date, note = ${draft.note},
+   design = ${JSON.stringify(design)}::jsonb, revision = revision + 1,
+   mutation_id = ${mutation}, status = 'draft', sent_at = null, updated_at = now()
+  where id = ${quoteId} and status <> 'accepted' and revision = ${draft.revision ?? 0} returning id
+ ` : sql`
+  insert into quotes (id, reference, token, enquiry_id, customer_name, phone, area, channel, title,
+   rooms, delivery_minor, deposit_pct, lead_days, valid_until, note, design, mutation_id)
+  values (${quoteId}, ${await nextReference()}, ${newToken()}, ${draft.enquiryId}, ${draft.customerName},
+   ${draft.phone}, ${draft.area}, ${draft.channel}, ${draft.title}, ${draft.rooms}, ${draft.deliveryMinor},
+   ${draft.depositPct}, ${draft.leadDays}, ${draft.validUntil}::date, ${draft.note},
+   ${JSON.stringify(design)}::jsonb, ${mutation}) returning id
+ `;
+ const results = await sql.transaction([
+  sql`select id from quotes where id = ${quoteId} for update`,
+  sql`insert into quote_revisions (quote_id, revision, snapshot)
+   select q.id, q.revision, to_jsonb(q) || jsonb_build_object('items',
+    coalesce((select jsonb_agg(to_jsonb(i)) from quote_items i where i.quote_id = q.id), '[]'::jsonb))
+   from quotes q where q.id = ${quoteId} and q.status <> 'accepted' and q.revision = ${draft.revision ?? 0}
+   on conflict do nothing`,
+  head,
+  sql`delete from quote_items where quote_id = ${quoteId}
+   and exists (select 1 from quotes where id = ${quoteId} and mutation_id = ${mutation})`,
+  ...draft.items.map((item) => sql`
+   insert into quote_items (quote_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor)
+   select ${quoteId}, ${item.productSlug}, ${item.name}, ${item.sizeLabel}, ${item.finish},
+    ${item.qty}, ${item.unitMinor}, ${item.costMinor ?? null}
+   where exists (select 1 from quotes where id = ${quoteId} and mutation_id = ${mutation})
+  `),
+ ]) as Row[][];
+ if (!results[2].length) throw new QuoteLocked('This quote changed or was accepted. Reload it before editing.');
+ return findQuote(quoteId);
 }
 
 export class QuoteLocked extends Error {
-  constructor() { super('This quote has been accepted and is now an order. Change the order instead.'); }
+  constructor(message = 'This quote has been accepted and is now an order.') { super(message); }
 }
 
 /**
@@ -227,68 +238,61 @@ export async function markDeclined(id: string): Promise<Quote | null> {
 }
 
 export type AcceptResult =
-  | { ok: true; quote: Quote; orderReference: string }
-  | { ok: false; reason: 'missing' | 'expired' | 'declined' | 'empty'; quote?: Quote };
+ | { ok: true; quote: Quote; orderReference: string }
+ | { ok: false; reason: 'missing' | 'declined' | 'expired' | 'empty' | 'changed' | 'design'; quote?: Quote };
 
-/**
- * Turns a quote into an order.
- *
- * CLAIM FIRST, THEN WRITE. The quote is flipped to accepted by a single
- * conditional update before the order exists, so a double tap on the
- * customer's phone, or the customer and the shop accepting in the same minute,
- * produces one order and not two. If the order then fails to write, the claim
- * is released and the quote can be accepted again.
- *
- * The customer cannot accept a quote past its date. The shop can, because
- * "the price still stands" is the shop's call to make.
- */
-export async function acceptQuote(id: string, by: 'customer' | 'shop'): Promise<AcceptResult> {
-  const sql = db();
-  const quote = await findQuote(id);
-  if (!quote) return { ok: false, reason: 'missing' };
-  if (quote.status === 'accepted') return { ok: true, quote, orderReference: quote.orderReference };
-  if (quote.status === 'declined') return { ok: false, reason: 'declined', quote };
-  if (quote.status === 'expired' && by === 'customer') return { ok: false, reason: 'expired', quote };
-  if (!quote.items.length) return { ok: false, reason: 'empty', quote };
-
-  const claimed = await sql`
-    update quotes set status = 'accepted', accepted_at = now(), updated_at = now()
-    where id = ${id} and status in ('draft', 'sent')
-    returning status
-  ` as Row[];
-  if (!claimed.length) {
-    // Somebody else got there in the same instant. Whatever they made stands.
-    const now = await findQuote(id);
-    return now?.status === 'accepted'
-      ? { ok: true, quote: now, orderReference: now.orderReference }
-      : { ok: false, reason: 'missing' };
-  }
-
-  try {
-    const due = new Date(Date.parse(`${lagosToday()}T00:00:00Z`) + quote.leadDays * 86_400_000).toISOString().slice(0, 10);
-    const order = await createOrder({
-      customerName: quote.customerName,
-      phone: quote.phone,
-      area: quote.area,
-      channel: quote.channel,
-      items: quote.items.map((item) => ({ ...item, qty: item.qty * quote.rooms })),
-      deliveryMinor: quote.deliveryMinor,
-      dueDate: due,
-      install: quote.items.some((item) => item.productSlug === 'service' && /instal|hang|mount/i.test(item.name)),
-      note: `From quote ${quote.reference}${quote.title ? `, ${quote.title}` : ''}. `
-        + `Deposit ${quote.depositPct}% before work starts. Accepted by the ${by}.`,
-    });
-
-    await sql`update quotes set order_id = ${order.id} where id = ${id}`;
-    if (quote.enquiryId) {
-      await sql`update enquiries set stage = 'ordered', updated_at = now() where id = ${quote.enquiryId}`;
-    }
-    const done = await findQuote(id);
-    return { ok: true, quote: done ?? quote, orderReference: order.reference };
-  } catch (error) {
-    await sql`update quotes set status = ${quote.status === 'expired' ? 'sent' : quote.status},
-                               accepted_at = null
-              where id = ${id}`;
-    throw error;
-  }
+export async function acceptQuote(id: string, by: 'customer' | 'shop', revision?: number, optionId?: string): Promise<AcceptResult> {
+ const sql = db();
+ const quote = await findQuote(id);
+ if (!quote) return { ok: false, reason: 'missing' };
+ if (quote.status === 'accepted') {
+  if (quote.revision !== revision || (quote.design && quote.design.selectedOptionId !== optionId)) return { ok: false, reason: 'changed', quote };
+  return { ok: true, quote, orderReference: quote.orderReference };
+ }
+ if (quote.revision !== revision) return { ok: false, reason: 'changed', quote };
+ if (quote.status === 'declined' || quote.status === 'expired') return { ok: false, reason: quote.status, quote };
+ const chosen = quote.design?.options.find((option) => option.id === optionId);
+ if (quote.design && (!chosen?.imageId || !chosen.specification || !quote.design.measurementsConfirmed || !quote.design.measurements || quote.design.changeRequest)) return { ok: false, reason: 'design', quote };
+ const items = chosen?.items ?? quote.items;
+ if (!items.length) return { ok: false, reason: 'empty', quote };
+ const design = quote.design ? { ...quote.design, selectedOptionId: optionId! } : null;
+ const snapshot = design ? { design, revision: quote.revision, reference: quote.reference, rooms: quote.rooms } : null;
+ const orderId = crypto.randomUUID();
+ const key = phoneKey(quote.phone);
+ // One guarded statement: all writes commit or roll back together.
+ const rows = await sql`
+  with eligible as materialized (
+   select * from quotes where id = ${id} and revision = ${revision!}
+    and status in ('draft', 'sent') and valid_until >= (now() at time zone 'Africa/Lagos')::date
+   for update
+  ), customer as (
+   insert into customers (id, name, phone, phone_key, area)
+   select ${crypto.randomUUID()}, customer_name, phone, ${key}, area from eligible where ${key}::text is not null
+   on conflict (phone_key) do update set name = excluded.name returning id
+  ), made as (
+   insert into orders (id, reference, customer_id, customer_name, phone, area, channel, delivery_minor,
+    status, payment, paid_minor, note, due_date, install, approved_design)
+   select ${orderId}, 'TFS-' || nextval('order_reference_seq'), (select id from customer),
+    customer_name, phone, area, channel, delivery_minor, 'new', 'unpaid', 0,
+    'From quote ' || reference || '. Accepted by ' || ${by} || '. Deposit ' || deposit_pct || '% before work starts.',
+    case when deposit_pct = 0 then (now() at time zone 'Africa/Lagos')::date + lead_days else null end,
+    ${items.some((item) => item.productSlug === 'service' && /instal|hang|mount/i.test(item.name))},
+    ${JSON.stringify(snapshot)}::jsonb from eligible returning id, reference
+  ), lines as (
+   insert into order_items (order_id, product_slug, name, size_label, finish, qty, unit_minor, cost_minor)
+   select made.id, line->>'productSlug', line->>'name', line->>'sizeLabel', line->>'finish',
+    (line->>'qty')::integer * eligible.rooms, (line->>'unitMinor')::bigint,
+    coalesce((line->>'costMinor')::bigint, (select cost_minor from products where slug = line->>'productSlug'))
+   from made cross join eligible cross join jsonb_array_elements(${JSON.stringify(items)}::jsonb) line returning id
+  ), won as (
+   update quotes set status = 'accepted', accepted_at = now(), updated_at = now(), order_id = made.id,
+    design = ${JSON.stringify(design)}::jsonb from made where quotes.id = ${id} returning enquiry_id
+  ), enquiry as (
+   update enquiries set stage = 'ordered', updated_at = now() where id in (select enquiry_id from won) returning id
+  ) select reference from made
+ ` as Row[];
+ const done = await findQuote(id);
+ if (!done) return { ok: false, reason: 'missing' };
+ if (!rows.length && (done.status !== 'accepted' || done.revision !== revision || (done.design && done.design.selectedOptionId !== optionId))) return { ok: false, reason: 'changed', quote: done };
+ return { ok: true, quote: done, orderReference: done.orderReference };
 }

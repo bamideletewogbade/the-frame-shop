@@ -979,3 +979,66 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .dl-print th, .dl-print td { border: 1px solid #999; padding: 6px 8px; text-align: left; vertical-align: top; }
   .dl-print td:last-child { width: 28mm; }
 }
+
+/* ---------- phone: bottom tab bar (2026-11) ----------
+   The five everyday screens sit under the thumb. "More" opens the full menu
+   at the top, which on a phone is the existing drawer. */
+.ad-tabs { display: none; }
+@media (max-width: 900px) {
+  .ad-tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--ink); border-top: 1px solid #2E2A23;
+  }
+  .ad-tabs a, .ad-tabs button {
+    display: grid; justify-items: center; gap: 3px; min-height: 52px; padding: 6px 2px;
+    border: 0; border-radius: 10px; background: none; color: #A9A093; font: inherit; font-size: .6875rem; cursor: pointer;
+  }
+  .ad-tabs [aria-current="page"] { color: var(--bone); background: #262219; }
+  .ad-tabs [aria-current="page"] svg { color: var(--brass-lit); }
+  .ad-body { padding-bottom: 104px; }
+  /* The menu button in the header did the same job as More; one is enough. */
+  .ad-side .ad-burger { display: none; }
+  .ad-side[data-open="true"] .ad-burger { display: inline-grid; }
+}
+
+/* A custom frame order's photo, in the opened order. */
+.od-photo { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--paper); color: var(--charcoal); font-size: .875rem; }
+.od-photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+.st-finish { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.st-finish label { display: grid; gap: 5px; font-size: .8125rem; color: var(--warm); }
+
+/* ---------- Money: record forms and profit and loss (2026-11) ---------- */
+.mn-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 22px; }
+.mn-forms .mn-form { margin-bottom: 0; }
+.mn-form > summary {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 15px 18px; min-height: 56px; cursor: pointer; list-style: none;
+}
+.mn-form > summary::-webkit-details-marker { display: none; }
+.mn-form > summary h2 { font-family: var(--display); font-size: 1.25rem; font-weight: 400; margin: 0; }
+.mn-form > summary small { color: var(--faint); font-size: .8125rem; }
+.mn-form[open] > summary { border-bottom: 1px solid var(--line); background: #FBFAF7; }
+
+.mn-pl-lines { display: grid; }
+.mn-pl-lines > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px;
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+}
+.mn-pl-lines span { font-weight: 500; }
+.mn-pl-lines small { grid-row: 2; color: var(--faint); font-size: .75rem; }
+.mn-pl-lines b { grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; font-weight: 500; }
+.mn-pl-lines .is-sub { background: #FBFAF7; }
+.mn-pl-lines .is-total { background: var(--ink); color: var(--bone); border-bottom: 0; }
+.mn-pl-lines .is-total small { color: #B3AA9C; }
+.mn-pl-lines .is-total b { font-family: var(--display); font-size: 1.5rem; font-weight: 400; }
+.mn-pl-lines .is-total.bad b { color: #F0B4A8; }
+
+@media (max-width: 720px) {
+  .mn-forms { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .mn-pl > header .ad-btn { width: 100%; justify-content: center; }
+}
+
+.od-pay { display: flex; flex-wrap: wrap; gap: 8px; }
+

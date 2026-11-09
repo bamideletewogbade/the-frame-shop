@@ -19,7 +19,8 @@ export async function PATCH(request: Request) {
     return Response.json({ error: 'That piece is not in the catalogue.' }, { status: 400 });
   }
 
-  const qty = Math.max(0, Math.min(9999, Math.round(Number(patch.qty) || 0)));
+  // Null or blank stops counting the piece; any number counts it, zero is sold out.
+  const qty = patch.qty === null || patch.qty === '' ? null : Math.max(0, Math.min(9999, Math.round(Number(patch.qty) || 0)));
 
   try {
     await setStock(productSlug, qty);

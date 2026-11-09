@@ -1,3 +1,4 @@
+import { AI_ENABLED, aiOff } from '@/lib/features';
 import { categories, money, type Product } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
 import { complete, configured, parseJson, type Message } from '@/lib/openrouter';
@@ -43,6 +44,7 @@ function catalogueText(products: Product[]) {
 }
 
 export async function POST(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   if (!configured()) {
     return Response.json({
       reply: 'The assistant is not switched on in this preview. Message the shop on WhatsApp and a person will help you straight away.',

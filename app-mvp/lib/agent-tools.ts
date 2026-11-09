@@ -1,4 +1,4 @@
-﻿/**
+/**
  * What the agent can do, and nothing else.
  *
  * SERVER ONLY.
@@ -31,10 +31,10 @@
  * website behind a password, and the agent's answer is a link.
  */
 
-import { money, categories } from '@/data/catalogue';
+import { money, categories, soldOut } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
 import { addToCart, clearCart, priceCart, readCart, setCartQty } from '@/lib/cart';
-import { createOrder, findOrder, captureLead } from '@/lib/repo';
+import { createOrder, findOrder, captureLead, OutOfStock } from '@/lib/repo';
 import { db } from '@/lib/db';
 import { isCustomerNumber } from '@/lib/phone';
 import { describeWidth, fitWall, parseWallWidth } from '@/lib/sizing';
@@ -112,7 +112,8 @@ export async function searchCatalogue(query: string): Promise<ToolResult> {
 
   return {
     ok: true,
-    say: list.map((p) => `${p.name}, ${p.sizeLabel}, ${p.finish}, ${money(p.priceMinor)}`).join('\n'),
+    // Sold out is said, so the assistant never offers what cannot be ordered.
+    say: list.map((p) => `${p.name}, ${p.sizeLabel}, ${p.finish}, ${money(p.priceMinor)}${soldOut(p) ? ', SOLD OUT' : ''}`).join('\n'),
     // The model gets slugs so it can refer to a piece in a later tool call
     // without having to spell the name back correctly.
     data: list.map((p) => ({ slug: p.slug, name: p.name, sizeLabel: p.sizeLabel, finish: p.finish, price: money(p.priceMinor) })),
@@ -491,7 +492,10 @@ export async function placeOrder(context: ToolContext): Promise<ToolResult> {
    * number Meta verified on the way in is better evidence than anything they
    * could type, and asking makes the shop look like it is not paying attention.
    */
-  const order = await createOrder({
+  let order;
+  try {
+    order = await createOrder({
+    stock: 'strict',
     customerName: str(person[0]?.name) || 'Customer',
     phone: str(person[0]?.phone) || context.conversation.phoneKey,
     area: pending.area,
@@ -505,6 +509,11 @@ export async function placeOrder(context: ToolContext): Promise<ToolResult> {
     // the customer still pays what they agreed to.
     deliveryMinor: typeof pending.deliveryMinor === 'number' ? pending.deliveryMinor : 0,
   });
+  } catch (error) {
+    // Sold out between the quote and the yes. Said plainly, and nothing is placed.
+    if (error instanceof OutOfStock) return { ok: false, say: `Sorry, ${error.message} Shall I adjust your cart?` };
+    throw error;
+  }
 
   await sql`update orders set customer_id = ${context.customerId} where id = ${order.id}`;
   await clearCart(context.customerId);
@@ -570,7 +579,7 @@ export async function orderStatus(context: ToolContext, reference: string): Prom
   return {
     ok: true,
     say: `${order.reference}: ${order.status.replace(/_/g, ' ')}, ${order.payment.replace(/_/g, ' ')}. `
-      + `Promised for ${order.dueDate}.`,
+      + (order.dueDate ? `Promised for ${order.dueDate}.` : 'The shop will confirm the production date after the required deposit.'),
     data: { reference: order.reference, status: order.status, payment: order.payment },
   };
 }

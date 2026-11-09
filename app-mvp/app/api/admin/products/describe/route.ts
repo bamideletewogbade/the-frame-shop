@@ -1,3 +1,4 @@
+import { AI_ENABLED, aiOff } from '@/lib/features';
 import { body, fail, json, text } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import { complete, configured } from '@/lib/openrouter';
@@ -24,6 +25,7 @@ import { allProducts } from '@/lib/products';
  * that claims "solid oak" on a moulded frame is a refund waiting to happen.
  */
 export async function POST(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   if (!configured()) return fail('The writing assistant is not switched on for this shop.', 503);
 
   const verdict = guard(request, { bucket: 'describe', limit: 20, windowMs: 10 * 60_000 });

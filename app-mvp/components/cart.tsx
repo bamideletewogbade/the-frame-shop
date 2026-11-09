@@ -2,8 +2,8 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { stableContext } from '@/lib/stable-context';
-import { Check, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
-import { money, type Product } from '@/data/catalogue';
+import { ArrowRight, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
+import { fewLeft, money, soldOut, type Product } from '@/data/catalogue';
 import { useCatalogue } from '@/components/catalogue';
 import { Artwork } from '@/components/artwork';
 import { useAccount } from '@/components/account';
@@ -20,6 +20,8 @@ type CartApi = {
   clear: () => void;
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** True once the cart has been read (from this browser, or from the account), so a page never shows "empty" too early. */
+  loaded: boolean;
 };
 
 // Stable across hot reloads. See lib/stable-context.ts for the crash it fixes.
@@ -57,8 +59,10 @@ const readLocal = (): Line[] => {
  */
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { customer, ready } = useAccount();
+  const { productBySlug } = useCatalogue();
   const [lines, setLines] = useState<Line[]>([]);
   const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const merged = useRef<string | null>(null);
 
   // Restore after mount, not during render, so the server and the client agree
@@ -72,6 +76,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     // deliberately leaves them with an empty basket rather than somebody else's.
     if (!customer) {
       merged.current = null;
+      setLoaded(true);
       return;
     }
 
@@ -89,8 +94,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setLines((data.lines ?? []).map((line) => ({ slug: line.slug, qty: line.qty })));
         // Handed over. Keeping it would merge the same lines again next time.
         try { localStorage.removeItem(LOCAL); } catch {}
+        setLoaded(true);
       })
-      .catch(() => { merged.current = null; });
+      .catch(() => { merged.current = null; setLoaded(true); });
   }, [customer, ready]);
 
   // Only mirrors to localStorage while signed out. Writing it for a signed in
@@ -112,10 +118,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [customer]);
 
+  // The most of a piece anyone can put in the cart: its stock when it is
+  // counted, otherwise the usual 99. The server checks again at checkout.
+  const most = useCallback((slug: string) => {
+    const stock = productBySlug(slug)?.stock;
+    return typeof stock === 'number' ? Math.max(0, stock) : 99;
+  }, [productBySlug]);
+
   const api = useMemo<CartApi>(() => ({
     lines,
     count: lines.reduce((sum, line) => sum + line.qty, 0),
     add(slug) {
+      const product = productBySlug(slug);
+      if (product && soldOut(product)) return;
+      const have = lines.find((line) => line.slug === slug)?.qty ?? 0;
+      if (have >= most(slug)) { setOpen(true); return; }
       setLines((current) => {
         const found = current.find((line) => line.slug === slug);
         return found
@@ -126,7 +143,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setOpen(true);
     },
     clear() { setLines([]); push('clear', {}); },
-    setQty(slug, qty) {
+    setQty(slug, wanted) {
+      const qty = Math.min(wanted, most(slug));
       setLines((current) => qty <= 0
         ? current.filter((line) => line.slug !== slug)
         : current.map((line) => line.slug === slug ? { ...line, qty } : line));
@@ -134,7 +152,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     },
     open,
     setOpen,
-  }), [lines, open, push]);
+    loaded,
+  }), [lines, open, push, productBySlug, most, loaded]);
 
   return (
     <CartContext.Provider value={api}>
@@ -144,8 +163,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function CartButton() {
+export function CartButton({ compact = false }: { compact?: boolean }) {
   const { count, setOpen } = useCart();
+  if (compact) {
+    // Icon with a count badge, the shape every shop header has taught people.
+    return (
+      <button type="button" className="sh-icon sh-cart" onClick={() => setOpen(true)}
+        aria-label={count ? `Cart, ${count} item${count === 1 ? '' : 's'}` : 'Cart'}>
+        <ShoppingBag size={19} />{count > 0 ? <b>{count}</b> : null}
+      </button>
+    );
+  }
   return (
     <button type="button" className="cart-button" onClick={() => setOpen(true)}>
       <ShoppingBag size={16} /> Cart {count > 0 ? <b>{count}</b> : null}
@@ -155,6 +183,11 @@ export function CartButton() {
 
 export function AddToBag({ slug, label = 'Add to cart' }: { slug: string; label?: string }) {
   const { add } = useCart();
+  const { productBySlug } = useCatalogue();
+  const product = productBySlug(slug);
+  if (product && soldOut(product)) {
+    return <button type="button" className="btn btn-line is-sold-out" disabled>Sold out</button>;
+  }
   return (
     <button type="button" className="btn btn-solid" onClick={() => add(slug)}>
       <ShoppingBag size={16} /> {label}
@@ -174,127 +207,40 @@ export function BuyBar({ slug }: { slug: string }) {
         <strong>{money(product.priceMinor)}</strong>
         <small>{product.sizeLabel}</small>
       </span>
-      <button type="button" className="btn btn-solid" onClick={() => add(slug)}>
-        <ShoppingBag size={16} /> Add to cart
-      </button>
+      {soldOut(product) ? (
+        <button type="button" className="btn btn-line is-sold-out" disabled>Sold out</button>
+      ) : (
+        <button type="button" className="btn btn-solid" onClick={() => add(slug)}>
+          <ShoppingBag size={16} /> Add to cart
+        </button>
+      )}
     </div>
   );
 }
 
-type Row = { slug: string; qty: number; product: Product };
+export type Row = { slug: string; qty: number; product: Product };
 
 /**
- * The end of the cart, which is now an order rather than a message.
- *
- * WHAT CHANGED AND WHY. This used to be one WhatsApp link carrying a written
- * out list. Nothing was recorded: Ope read the message and typed the order in
- * by hand, and anybody who opened WhatsApp and then closed it left no trace at
- * all. Now the order is written to the shop's own records first, against a
- * signed in customer, and the message carries its reference. The shop sees the
- * order whether or not the message is ever sent.
- *
- * That is the whole argument for making somebody sign in. Asking for an account
- * to send a WhatsApp message would be friction for nothing; asking for one so
- * the order exists, has a number, and can be looked up later is a trade the
- * customer gets something out of.
+ * The bottom of the cart: the total and one button. The cart is for looking at
+ * what you chose; the details are asked for on the checkout page, after the
+ * customer has said whether they are a guest or signed in.
  */
-type Placed = { reference: string; whatsapp: string };
+function CartFoot({ rows, total, fallbackMessage }: { rows: Row[]; total: number; fallbackMessage: string }) {
+  const { setOpen } = useCart();
+  // Anything the shop no longer has enough of. Checked again on the server.
+  const short = rows.some((row) => soldOut(row.product) || (typeof row.product.stock === 'number' && row.qty > row.product.stock));
 
-function Checkout({ rows, total, fallbackMessage, onPlaced }: {
-  rows: Row[]; total: number; fallbackMessage: string; onPlaced: (order: Placed) => void;
-}) {
-  const { customer, ready, ask } = useAccount();
-  const { clear } = useCart();
-
-  const [area, setArea] = useState('');
-  const [phone, setPhone] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => { if (customer?.phone) setPhone(customer.phone); }, [customer]);
-
-  async function place() {
-    if (busy) return;
-    setBusy(true); setError('');
-    try {
-      const response = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ items: rows.map((row) => ({ slug: row.slug, qty: row.qty })), area, phone }),
-      });
-      const data = await response.json() as { error?: string; order?: { reference: string }; whatsapp?: string };
-      if (!response.ok || !data.order) { setError(data.error || 'The order did not go through.'); return; }
-
-      // The confirmation is handed UP to the drawer before the cart is
-      // emptied. Held here, it vanished the moment `clear()` ran: no rows meant
-      // this component was no longer rendered, so the customer's order number
-      // was replaced by "Your cart is empty" the instant the order succeeded.
-      onPlaced({ reference: data.order.reference, whatsapp: data.whatsapp ?? '' });
-      clear();
-    } catch {
-      setError('We could not reach the shop. Check your connection and try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * THE ORDER IS FINISHED HERE, on the web.
-   *
-   * It used to end by handing the customer to WhatsApp, which made the website
-   * a form that produced a message somebody else had to act on. Now the order
-   * is placed, it has a reference, and the next step belongs to the shop. The
-   * WhatsApp link stays because plenty of this shop's customers would rather
-   * talk to a person, but it is one option among the things you might do next,
-   * not the way out.
-   */
   return (
     <div className="drawer-foot">
-      <div className="drawer-total"><span>Total</span><b>{money(total)}</b></div>
-
-      {/* `ready` is waited for rather than treated as signed out, or every page
-          load would flash "Sign in to order" at somebody already signed in. */}
-      {!ready ? (
-        <button type="button" className="btn btn-solid" disabled>One moment...</button>
-      ) : !customer ? (
-        <>
-          <button type="button" className="btn btn-solid" onClick={() => ask()}>
-            Sign in to order
-          </button>
-          <p className="drawer-note">
-            Your cart is saved. Creating an account takes a moment and gives your order a reference
-            you can check later.
-          </p>
-        </>
+      <div className="drawer-total"><span>Subtotal</span><b>{money(total)}</b></div>
+      <p className="drawer-note">Delivery is confirmed for your area at checkout.</p>
+      {short ? <p className="acc-error" role="alert">Something in your cart has sold out or has fewer left. Adjust it above to continue.</p> : null}
+      {short ? (
+        <button type="button" className="btn btn-solid" disabled>Checkout</button>
       ) : (
-        <>
-          <label className="co-field">
-            Deliver to
-            <input className="acc-input" value={area} placeholder="Lekki Phase 1, Lagos"
-              onChange={(event) => setArea(event.target.value)} />
-          </label>
-          <label className="co-field">
-            Phone
-            <input className="acc-input" value={phone} inputMode="tel" placeholder="08031234567"
-              onChange={(event) => setPhone(event.target.value)} />
-          </label>
-
-          {error ? <p className="acc-error" role="alert">{error}</p> : null}
-
-          <button type="button" className="btn btn-solid" onClick={place} disabled={busy || !area.trim() || !phone.trim()}>
-            {busy ? 'Placing your order...' : 'Place the order'}
-          </button>
-          <p className="drawer-note">
-            Delivery is quoted once we know the area, and confirmed before you pay. Nothing is charged
-            here.
-          </p>
-        </>
+        <a className="btn btn-solid" href="/checkout" onClick={() => setOpen(false)}>Checkout <ArrowRight size={16} /></a>
       )}
-
-      {/* A quiet line, not a competing button. Plenty of this shop's customers
-          would still rather talk to a person, and that has to stay possible.
-          What it must not be is the obvious thing to press, or the website goes
-          back to being a way of composing a WhatsApp message. */}
+      <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>Keep shopping</button>
       <p className="co-aside">
         Would rather talk to someone?{' '}
         <a href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(fallbackMessage)}`} target="_blank" rel="noreferrer">
@@ -304,40 +250,9 @@ function Checkout({ rows, total, fallbackMessage, onPlaced }: {
     </div>
   );
 }
-
-/**
- * What the customer sees once the order exists.
- *
- * Lives at the drawer level rather than inside Checkout, because the cart is
- * emptied the moment an order is placed and anything rendered from the cart's
- * rows disappears with it.
- */
-function Placed({ order }: { order: Placed }) {
-  return (
-    <div className="drawer-foot">
-      <p className="co-done">
-        <Check size={16} /> Order <b>{order.reference}</b> is placed.
-      </p>
-      <p className="drawer-note co-next">
-        The shop will confirm delivery to your area and how to pay. Nothing has been charged.
-      </p>
-      <a className="btn btn-solid" href="/account">See your order</a>
-      <a
-        className="btn btn-line co-plain"
-        href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(order.whatsapp)}`}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Message the shop about it
-      </a>
-    </div>
-  );
-}
-
 function CartDrawer() {
   const { lines, setQty, setOpen } = useCart();
   const { productBySlug } = useCatalogue();
-  const [placed, setPlaced] = useState<Placed | null>(null);
 
   const rows = lines.flatMap((line) => {
     const product = productBySlug(line.slug);
@@ -367,12 +282,11 @@ function CartDrawer() {
           <button type="button" className="drawer-close" onClick={() => setOpen(false)} aria-label="Close cart"><X size={20} /></button>
         </header>
         <div className="drawer-body">
-          {placed ? (
-            <p className="cart-empty">
-              Thank you. We have your order and the shop has been told.
-            </p>
-          ) : rows.length === 0 ? (
-            <p className="cart-empty">Your cart is empty.</p>
+          {rows.length === 0 ? (
+            <div className="cart-empty">
+              <p>Your cart is empty.</p>
+              <a className="btn btn-line" href="/shop" onClick={() => setOpen(false)}>Browse the shop</a>
+            </div>
           ) : rows.map((row) => (
             <div className="drawer-line" key={row.slug}>
               <Artwork src={row.product.image} alt={row.product.name} shape={row.product.dims.shape} />
@@ -382,18 +296,20 @@ function CartDrawer() {
                 <div className="qty">
                   <button type="button" onClick={() => setQty(row.slug, row.qty - 1)} aria-label={`Fewer ${row.product.name}`}><Minus size={13} /></button>
                   <span>{row.qty}</span>
-                  <button type="button" onClick={() => setQty(row.slug, row.qty + 1)} aria-label={`More ${row.product.name}`}><Plus size={13} /></button>
+                  <button type="button" onClick={() => setQty(row.slug, row.qty + 1)} aria-label={`More ${row.product.name}`}
+                    disabled={typeof row.product.stock === 'number' && row.qty >= row.product.stock}><Plus size={13} /></button>
                 </div>
+                {soldOut(row.product)
+                  ? <small className="stock-note is-out">Sold out. Remove it to order the rest.</small>
+                  : typeof row.product.stock === 'number' && row.qty > row.product.stock
+                    ? <small className="stock-note is-out">Only {row.product.stock} left.</small>
+                    : fewLeft(row.product) ? <small className="stock-note">Only {row.product.stock} left</small> : null}
               </div>
               <span className="price">{money(row.product.priceMinor * row.qty)}</span>
             </div>
           ))}
         </div>
-        {placed ? (
-          <Placed order={placed} />
-        ) : rows.length > 0 ? (
-          <Checkout rows={rows} total={total} fallbackMessage={message} onPlaced={setPlaced} />
-        ) : null}
+        {rows.length > 0 ? <CartFoot rows={rows} total={total} fallbackMessage={message} /> : null}
       </aside>
     </>
   );

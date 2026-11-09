@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { AdminShell } from '@/components/admin-shell';
 import { QuoteEditor, type QuoteSeed } from '@/components/admin-quote-editor';
+import { QuoteHistory } from '@/components/quote-history';
+import { WallDesignReview } from '@/components/wall-design-review';
 import { Followups } from '@/components/admin-followups';
 import { money, type Product } from '@/data/catalogue';
 import { QUOTE_LABEL, quoteTotals, type Enquiry, type Order, type Quote, type QuoteStatus } from '@/data/admin-store';
@@ -47,6 +49,7 @@ export default function AdminQuotes() {
   const [editing, setEditing] = useState<Quote | 'new' | null>(null);
   const [seed, setSeed] = useState<QuoteSeed | null>(null);
   const [error, setError] = useState('');
+  const [selected, setSelected] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -62,7 +65,10 @@ export default function AdminQuotes() {
 
         // Read once, then taken out of the address bar, so a refresh after
         // saving does not open a second quote for the same person.
-        const enquiryId = new URLSearchParams(window.location.search).get('enquiry');
+        const params = new URLSearchParams(window.location.search);
+        const quoteId = params.get('quote');
+        if (quoteId) { setFilter('all'); setOpenId(quoteId); }
+        const enquiryId = params.get('enquiry');
         if (enquiryId) window.history.replaceState(null, '', window.location.pathname);
         const enquiry = enquiryId ? store.store.enquiries.find((entry) => entry.id === enquiryId) : null;
         if (enquiry) {
@@ -92,7 +98,7 @@ export default function AdminQuotes() {
   async function act(quote: Quote, action: 'sent' | 'declined' | 'accept') {
     setError(''); setNotice('');
     try {
-      const result = await quoteAction(quote.id, action);
+      const result = await quoteAction(quote.id, action, quote.revision, selected[quote.id]);
       replace(result.quote);
       if (result.orderReference) setNotice(`${quote.reference} is now order ${result.orderReference}. Record the deposit on the Money screen when it lands, then confirm the order.`);
     } catch (failure) {
@@ -174,7 +180,9 @@ export default function AdminQuotes() {
         ) : null}
 
         {rows.map((quote) => {
-          const totals = quoteTotals(quote);
+          const picked = quote.design?.options.find((option) => option.id === selected[quote.id]);
+          const shownItems = quote.status === 'accepted' ? quote.items : picked?.items ?? quote.items;
+          const totals = quoteTotals({ ...quote, items: shownItems });
           const isOpen = openId === quote.id;
           const live = quote.status === 'draft' || quote.status === 'sent' || quote.status === 'expired';
           return (
@@ -182,17 +190,21 @@ export default function AdminQuotes() {
               <div className="row row-orders">
                 <div>
                   <strong>{quote.reference} · {quote.customerName}</strong>
+                  {quote.design ? <small>{quote.design.options.length} options / revision {quote.revision}{quote.design.changeRequest ? ' / Change requested' : !quote.design.measurementsConfirmed ? ' / Measurements needed' : ''}</small> : null}
                   <small>{quote.title || quote.items.map((item) => item.name).join(', ')}{quote.rooms > 1 ? ` · ${quote.rooms} rooms` : ''}</small>
                 </div>
-                <div className="money">{money(totals.total)}</div>
+                <div className="money">{quote.design && !picked && quote.status !== 'accepted' ? 'Option 1: ' : ''}{money(totals.total)}</div>
                 <span className={`pill pill-q-${quote.status}`}>{QUOTE_LABEL[quote.status]}</span>
                 <button type="button" className="ad-btn" onClick={() => setOpenId(isOpen ? null : quote.id)}>{isOpen ? 'Close' : 'Open'}</button>
               </div>
 
               {isOpen ? (
                 <div className="row qt-open">
+                  {quote.design ? <WallDesignReview design={quote.design} selected={selected[quote.id] || quote.design.selectedOptionId || ''}
+                    onSelect={(id) => setSelected((current) => ({ ...current, [quote.id]: id }))}
+                    rooms={quote.rooms} deliveryMinor={quote.deliveryMinor} depositPct={quote.depositPct} locked={quote.status === 'accepted'} /> : null}
                   <div className="qt-lines">
-                    {quote.items.map((item, index) => (
+                    {shownItems.map((item, index) => (
                       <div key={index}>
                         <span>{item.name}{item.sizeLabel ? ` · ${item.sizeLabel}` : ''} x{item.qty}</span>
                         <span className="money">{money(item.unitMinor * item.qty)}</span>
@@ -211,11 +223,12 @@ export default function AdminQuotes() {
                   </div>
 
                   <p className="muted" style={{ margin: 0, fontSize: '.875rem' }}>
-                    {quote.phone || 'No number'} · good until {quote.validUntil} · ready {quote.leadDays} days after deposit
+                    {quote.phone || 'No number'} · good until {quote.validUntil} · ready {quote.leadDays} days after {quote.depositPct > 0 ? 'confirmed deposit' : 'acceptance'}
                     {quote.sentAt ? ` · sent ${quote.sentAt}` : ''}
                     {quote.note ? <><br />Note: {quote.note}</> : null}
                   </p>
 
+                  <QuoteHistory key={`${quote.id}-${quote.revision}`} id={quote.id} revision={quote.revision} />
                   <div className="qt-actions">
                     {quote.status === 'accepted' ? (
                       <a className="ad-btn ad-btn-primary" href="/admin/orders">Accepted {quote.acceptedAt}: order {quote.orderReference || '(removed)'}</a>
@@ -228,7 +241,7 @@ export default function AdminQuotes() {
                         <button type="button" className="ad-btn" onClick={() => copy(quote)}>Copy link</button>
                         <a className="ad-btn" href={`/quote#t=${quote.token}`} target="_blank" rel="noreferrer">See what they see</a>
                         <button type="button" className="ad-btn" onClick={() => setEditing(quote)}>Edit</button>
-                        <button type="button" className="ad-btn" onClick={() => act(quote, 'accept')}>They said yes: make the order</button>
+                        <button type="button" className="ad-btn" onClick={() => act(quote, 'accept')} disabled={Boolean(quote.design && (!selected[quote.id] || !quote.design.measurementsConfirmed || quote.design.changeRequest))}>They said yes: make the order</button>
                         <button type="button" className="ad-btn" onClick={() => act(quote, 'declined')}>They said no</button>
                       </>
                     ) : null}

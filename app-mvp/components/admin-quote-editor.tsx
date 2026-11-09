@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { emptyWallDesign, type WallDesign } from '@/data/wall-design';
+import { WallDesignEditor } from './wall-design-editor';
 import { Plus, Trash2, X } from '@/lib/icons';
 import { money, type Product } from '@/data/catalogue';
 import { quoteTotals, type Order, type Quote } from '@/data/admin-store';
@@ -25,7 +27,7 @@ import { matchZone, type Zone } from '@/data/settings';
  */
 
 /** `cost` is the shop's own cost for a custom line, each. Never shown to the customer. */
-type Line = { key: number; slug: string; name: string; sizeLabel: string; qty: number; price: string; cost: string };
+type Line = { key: number; slug: string; name: string; sizeLabel: string; finish: string; qty: number; price: string; cost: string };
 
 const CHANNELS: { id: Order['channel']; label: string }[] = [
   { id: 'whatsapp', label: 'WhatsApp' },
@@ -63,18 +65,21 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
   const [note, setNote] = useState(start?.note ?? seed?.note ?? '');
   const [lines, setLines] = useState<Line[]>(() => start?.items.length
     ? start.items.map((item, index) => ({
-        key: index + 1, slug: item.productSlug, name: item.name, sizeLabel: item.sizeLabel,
+        key: index + 1, slug: item.productSlug, name: item.name, sizeLabel: item.sizeLabel, finish: item.finish,
         qty: item.qty, price: naira(item.unitMinor),
         cost: item.costMinor === null || item.costMinor === undefined ? '' : naira(item.costMinor),
       }))
     : [blank(1, products[0])]);
+  const [design, setDesign] = useState<WallDesign | null>(start?.design ?? null);
+  const [active, setActive] = useState(0);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   function blank(key: number, product?: Product): Line {
     return product
-      ? { key, slug: product.slug, name: product.name, sizeLabel: product.sizeLabel, qty: 1, price: naira(product.priceMinor), cost: '' }
-      : { key, slug: 'custom', name: '', sizeLabel: '', qty: 1, price: '', cost: '' };
+      ? { key, slug: product.slug, name: product.name, sizeLabel: product.sizeLabel, finish: product.finish, qty: 1, price: naira(product.priceMinor), cost: '' }
+      : { key, slug: 'custom', name: '', sizeLabel: '', finish: '', qty: 1, price: '', cost: '' };
   }
 
   function change(key: number, patch: Partial<Line>) {
@@ -84,14 +89,14 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
   /** Picking a different piece resets the price to that piece's, so a stale price never rides along. */
   function pick(key: number, slug: string) {
     const product = products.find((candidate) => candidate.slug === slug);
-    if (product) change(key, { slug, name: product.name, sizeLabel: product.sizeLabel, price: naira(product.priceMinor) });
-    else change(key, { slug, name: '', sizeLabel: '', price: '' });
+    if (product) change(key, { slug, name: product.name, sizeLabel: product.sizeLabel, finish: product.finish, price: naira(product.priceMinor) });
+    else change(key, { slug, name: '', sizeLabel: '', finish: '', price: '' });
   }
 
   const nextKey = () => Math.max(0, ...lines.map((line) => line.key)) + 1;
 
   const items = lines.map((line) => ({
-    productSlug: line.slug, name: line.name.trim(), sizeLabel: line.sizeLabel.trim(), finish: '',
+    productSlug: line.slug, name: line.name.trim(), sizeLabel: line.sizeLabel.trim(), finish: line.finish.trim(),
     qty: line.qty, unitMinor: kobo(line.price),
     // Catalogue pieces carry no cost from here: the order takes the catalogue's.
     costMinor: (line.slug === 'custom' || line.slug === 'service') && line.cost.trim() ? kobo(line.cost) : null,
@@ -101,8 +106,29 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
   // writing the quote may have agreed something different on the phone.
   const suggested = matchZone(area, zones);
 
+  function withCurrent(): WallDesign | null {
+    return design ? { ...design, options: design.options.map((option, i) => i === active ? { ...option, items } : option) } : null;
+  }
+  function useOption(index: number, next = withCurrent()) {
+    if (!next) return;
+    setDesign(next); setActive(index);
+    setLines(next.options[index].items.map((item, i) => ({ key: i + 1, slug: item.productSlug, name: item.name,
+      sizeLabel: item.sizeLabel, finish: item.finish, qty: item.qty, price: naira(item.unitMinor),
+      cost: item.costMinor == null ? '' : naira(item.costMinor) })));
+  }
+  function addOption() {
+    const next = withCurrent() ?? emptyWallDesign();
+    next.options = [...next.options, { id: crypto.randomUUID(), label: `Option ${next.options.length + 1}`, imageId: '', specification: '', items }];
+    useOption(next.options.length - 1, next);
+  }
+  function removeOption() {
+    const next = withCurrent();
+    if (!next || next.options.length < 2) return;
+    next.options = next.options.filter((_, i) => i !== active); useOption(0, next);
+  }
+
   async function save() {
-    if (saving) return;
+    if (saving || uploading) return;
     if (!customerName.trim()) { setError('Who is the quote for?'); return; }
     const missing = lines.find((line) => (line.slug === 'custom' || line.slug === 'service') && (!line.name.trim() || !line.price.trim()));
     if (missing) { setError('Every custom line needs a description and a price.'); return; }
@@ -110,6 +136,8 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
     setSaving(true); setError('');
     const input: QuoteInput = {
       id: editing?.id,
+      revision: editing?.revision ?? 1,
+      design: withCurrent(),
       enquiryId: editing?.enquiryId ?? seed?.enquiryId ?? null,
       customerName, phone, area, channel, title, rooms, items,
       deliveryMinor: kobo(delivery), depositPct, leadDays, validUntil, note,
@@ -152,8 +180,12 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
         </label>
       </div>
 
+      {design ? <WallDesignEditor design={design} active={active} onChange={setDesign} onSelect={useOption}
+        onAdd={addOption} onRemove={removeOption} onBusy={setUploading} /> : (
+        <div className="row"><button type="button" className="ad-btn" onClick={addOption}>Add a wall photo and design options</button><p className="muted">For clients choosing how their space will look. Simple catalogue quotes can continue below.</p></div>
+      )}
       <div className="row no-lines">
-        <h3>{rooms > 1 ? 'One room' : 'Lines'}</h3>
+        <h3>{design ? `${design.options[active].label}: pieces and price` : rooms > 1 ? 'One room' : 'Lines'}</h3>
         {lines.map((line) => {
           const product = products.find((candidate) => candidate.slug === line.slug);
           const custom = !product;
@@ -186,6 +218,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
                   </label>
                 </>
               ) : null}
+              <input className="ad-input" value={line.finish} aria-label="Finish" placeholder="Finish, e.g. walnut" onChange={(e) => change(line.key, { finish: e.target.value })} />
               <input className="ad-input qe-qty" type="number" min={1} max={999} value={line.qty} aria-label="Quantity"
                 onChange={(e) => change(line.key, { qty: Math.max(1, Number(e.target.value) || 1) })} />
               <label className="qe-price">
@@ -242,7 +275,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
             {[0, 30, 50, 60, 70, 100].map((pct) => <option key={pct} value={pct}>{pct === 0 ? 'None' : `${pct}%`}</option>)}
           </select>
         </label>
-        <label>Ready in, days after deposit
+        <label>Ready in, days after {depositPct > 0 ? 'confirmed deposit' : 'acceptance'}
           <input className="ad-input" type="number" min={0} max={365} value={leadDays}
             onChange={(e) => setLeadDays(Math.max(0, Number(e.target.value) || 0))} />
         </label>
@@ -267,7 +300,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
             {depositPct > 0 ? `. Deposit ${money(totals.deposit)}` : ''}
           </small>
         </div>
-        <button type="button" className="ad-btn ad-btn-primary" onClick={save} disabled={saving}>
+        <button type="button" className="ad-btn ad-btn-primary" onClick={save} disabled={saving || uploading}>
           {saving ? 'Saving...' : editing ? 'Save changes' : 'Save the quote'}
         </button>
       </div>

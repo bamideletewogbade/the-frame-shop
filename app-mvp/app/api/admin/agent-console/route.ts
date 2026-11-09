@@ -1,4 +1,5 @@
-﻿import { body, caught, fail, json, text } from '@/lib/api';
+import { AI_ENABLED, aiOff } from '@/lib/features';
+import { body, caught, fail, json, text } from '@/lib/api';
 import { handleMessage } from '@/lib/agent';
 import { listConversations, recentTurns, recordMessage, setHandledBy } from '@/lib/conversations';
 import { signedIn } from '@/lib/session';
@@ -32,6 +33,7 @@ async function conversationPhone(conversationId: string): Promise<string | null>
  */
 
 export async function POST(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   try {
     if (!await signedIn(request)) return fail('Sign in to the admin first.', 401);
 
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
 
 /** The staff inbox: who is talking, and to whom. */
 export async function GET(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   try {
     if (!await signedIn(request)) return fail('Sign in to the admin first.', 401);
 
@@ -123,6 +126,7 @@ export async function GET(request: Request) {
 
 /** Take a conversation over, or hand it back to the agent. */
 export async function PATCH(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   try {
     if (!await signedIn(request)) return fail('Sign in to the admin first.', 401);
 

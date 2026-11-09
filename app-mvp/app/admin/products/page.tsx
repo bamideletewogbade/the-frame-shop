@@ -68,13 +68,23 @@ export default function AdminProducts() {
    * The number moves as she types and the save follows. No debounce: typing
    * "12" sends a 1 and then a 12, two cheap writes, and the last one sticks.
    */
-  function setStock(slug: string, value: number) {
-    const qty = Math.max(0, Math.round(value) || 0);
-    const before = stock[slug] ?? 0;
+  function setStock(slug: string, typed: string) {
+    // Blank stops counting: the piece is then always available. A number counts
+    // it, orders take from it, and at zero the website shows it as sold out.
+    const qty = typed.trim() === '' ? null : Math.max(0, Math.round(Number(typed)) || 0);
+    const before = slug in stock ? stock[slug] : null;
     setFailed('');
-    setStockMap((current) => ({ ...current, [slug]: qty }));
+    setStockMap((current) => {
+      const next = { ...current };
+      if (qty === null) delete next[slug]; else next[slug] = qty;
+      return next;
+    });
     saveStock(slug, qty).catch((error: unknown) => {
-      setStockMap((current) => ({ ...current, [slug]: before }));
+      setStockMap((current) => {
+        const next = { ...current };
+        if (before === null) delete next[slug]; else next[slug] = before;
+        return next;
+      });
       setFailed(error instanceof Error ? error.message : 'That count did not save.');
     });
   }
@@ -175,6 +185,8 @@ export default function AdminProducts() {
                   <span className={`pill pill-st-${product.status}`}>{STATUS_LABEL[product.status ?? 'live']}</span>
                   {product.featured ? <span className="pill pill-soft">Home page</span> : null}
                   {!product.image ? <span className="pill pill-warn">No picture</span> : null}
+                  {!product.madeToOrder && count === 0 ? <span className="pill pill-warn">Sold out on the website</span>
+                    : !product.madeToOrder && count !== undefined && count <= 3 ? <span className="pill pill-soft">Only {count} left</span> : null}
                 </span>
               </div>
 
@@ -189,11 +201,11 @@ export default function AdminProducts() {
                 {product.madeToOrder ? (
                   <small>Made to order{product.leadTimeDays ? `, ${product.leadTimeDays} days` : ''}</small>
                 ) : (
-                  <label>
-                    <small>In stock</small>
-                    <input className={`ad-input${count === 0 ? ' is-zero' : ''}`} type="number" min={0} value={count ?? ''}
+                  <label title="Leave blank if you do not count this piece. At 0 it shows as sold out.">
+                    <small>{count === undefined ? 'Not counted' : count === 0 ? 'Sold out' : 'In stock'}</small>
+                    <input className={`ad-input${count === 0 ? ' is-zero' : ''}`} type="number" min={0} inputMode="numeric" value={count ?? ''}
                       placeholder="–" aria-label={`Stock for ${product.name}`}
-                      onChange={(event) => setStock(product.slug, Number(event.target.value))} />
+                      onChange={(event) => setStock(product.slug, event.target.value)} />
                   </label>
                 )}
               </div>

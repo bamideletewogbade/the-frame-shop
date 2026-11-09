@@ -1,7 +1,8 @@
 import { ArrowLeft, Ruler } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { AddToBag, BuyBar } from '@/components/cart';
-import { money, relatedTo } from '@/data/catalogue';
+import { ProductCard } from '@/components/product-card';
+import { fewLeft, money, relatedTo, soldOut } from '@/data/catalogue';
 import { liveProduct, liveProducts } from '@/lib/products';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <main className="shell section">
         <h1>That piece is not here</h1>
         <p style={{ color: 'var(--warm)' }}>It may have sold or been renamed.</p>
-        <a className="btn btn-line" href="/#shop" style={{ marginTop: 20 }}><ArrowLeft size={16} /> Back to the shop</a>
+        <a className="btn btn-line" href="/shop" style={{ marginTop: 20 }}><ArrowLeft size={16} /> Back to the shop</a>
       </main>
     );
   }
@@ -69,7 +70,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           priority
         />
         <div>
-          <a className="back-link" href="/#shop" style={{ color: 'var(--warm)', fontSize: '.875rem' }}>
+          <a className="back-link" href="/shop" style={{ color: 'var(--warm)', fontSize: '.875rem' }}>
             <ArrowLeft size={14} style={{ verticalAlign: 'middle' }} /> Back to the shop
           </a>
           <h1 style={{ marginTop: 14 }}>{product.name}</h1>
@@ -78,7 +79,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <dl className="spec">
             <div><dt>Size</dt><dd>{product.sizeLabel}</dd></div>
             <div><dt>Finish</dt><dd>{product.finish}</dd></div>
-            <div><dt>Lead time</dt><dd>{product.madeToOrder ? 'Made to order, about two weeks' : 'In stock, ready to ship'}</dd></div>
+            <div><dt>Availability</dt><dd>{
+              product.madeToOrder ? `Made to order, about ${product.leadTimeDays ? `${product.leadTimeDays} days` : 'two weeks'}`
+                : soldOut(product) ? 'Sold out for now'
+                  : fewLeft(product) ? `Only ${fewLeft(product)} left, ready to ship`
+                    : 'In stock, ready to ship'
+            }</dd></div>
           </dl>
 
           <p style={{ color: 'var(--warm)' }}>{product.blurb}</p>
@@ -108,12 +114,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <a
               className="btn btn-line"
               href={`https://wa.me/2348168572880?text=${encodeURIComponent(
-                `Hello! I am looking at the ${product.name}, ${product.sizeLabel} in ${product.finish} (${money(product.priceMinor)}). `,
+                soldOut(product)
+                  ? `Hello! The ${product.name}, ${product.sizeLabel} in ${product.finish}, shows sold out. Will it be back, or can you make one?`
+                  : `Hello! I am looking at the ${product.name}, ${product.sizeLabel} in ${product.finish} (${money(product.priceMinor)}). `,
               )}`}
               target="_blank"
               rel="noreferrer"
             >
-              Ask about this piece
+              {soldOut(product) ? 'Ask when it is back' : 'Ask about this piece'}
             </a>
           </div>
 
@@ -143,14 +151,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <section className="shell section">
           <div className="section-head"><h2>Goes with this</h2></div>
           <div className="grid">
-            {related.map((item) => (
-              <article className="card" key={item.id}>
-                <a href={`/shop/${item.slug}`}><Artwork src={item.image} alt={item.name} shape={item.dims.shape} /></a>
-                <h3><a href={`/shop/${item.slug}`}>{item.name}</a></h3>
-                <p className="card-meta">{item.sizeLabel} · {item.finish}</p>
-                <div className="card-foot"><span className="price">{money(item.priceMinor)}</span></div>
-              </article>
-            ))}
+            {related.map((item) => <ProductCard key={item.id} product={item} />)}
           </div>
         </section>
       ) : null}

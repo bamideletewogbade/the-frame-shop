@@ -543,3 +543,35 @@ alter table quotes add column if not exists chase_count    integer not null defa
 alter table quotes add column if not exists followup       jsonb;
 alter table quotes add column if not exists followup_note  text not null default '';
 alter table quotes add column if not exists snoozed_until  timestamptz;
+
+-- Private room photographs and revision history.
+create table if not exists wall_images (
+ id text primary key, mime text not null check (mime in ('image/jpeg', 'image/png')),
+ bytes bytea not null check (octet_length(bytes) <= 2097152), created_at timestamptz not null default now()
+);
+alter table quotes add column if not exists design jsonb;
+alter table quotes add column if not exists revision integer not null default 1;
+alter table quotes add column if not exists mutation_id text;
+alter table orders alter column due_date drop not null;
+alter table orders add column if not exists approved_design jsonb;
+create table if not exists quote_revisions (
+ quote_id text not null references quotes(id) on delete cascade, revision integer not null,
+ snapshot jsonb not null, created_at timestamptz not null default now(), primary key (quote_id, revision)
+);
+create sequence if not exists quote_reference_seq start 1001;
+select setval('quote_reference_seq', greatest((select last_value from quote_reference_seq),
+ coalesce((select max(substring(reference from '^Q-([0-9]+)$')::bigint) from quotes), 1000)));
+create sequence if not exists order_reference_seq start 1043;
+select setval('order_reference_seq', greatest((select last_value from order_reference_seq),
+ coalesce((select max(substring(reference from '^TFS-([0-9]+)$')::bigint) from orders), 1042)));
+
+-- Stock that follows orders (2026-11).
+-- A stock row means the piece is counted; no row means it is not tracked and
+-- never shows as sold out. `stock_taken` records whether this order took its
+-- pieces out of stock, so cancelling puts them back exactly once.
+alter table orders add column if not exists stock_taken boolean not null default false;
+
+-- Online payments (Paystack, 2026-11). The provider's reference, unique, so a
+-- payment confirmed by both the return page and the webhook is recorded once.
+alter table payments add column if not exists provider_ref text;
+create unique index if not exists payments_provider_ref_key on payments (provider_ref) where provider_ref is not null;

@@ -49,6 +49,7 @@ function toProduct(row: Row): Product {
     featured: Boolean(row.featured),
     previewable: Boolean(row.previewable),
     status: str(row.status, 'live') as ProductStatus,
+    stock: row.stock_qty === null || row.stock_qty === undefined ? null : num(row.stock_qty),
   };
 }
 
@@ -61,7 +62,12 @@ export async function allProducts(): Promise<Product[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.all;
   try {
     const sql = db();
-    const rows = await sql`select * from products order by sort, created_at` as Row[];
+    // Stock rides along, so "sold out" is decided from the same read as the price.
+    const rows = await sql`
+      select p.*, s.qty as stock_qty
+      from products p left join stock s on s.product_slug = p.slug
+      order by p.sort, p.created_at
+    ` as Row[];
     cache = { at: Date.now(), all: rows.map(toProduct) };
     return cache.all;
   } catch (error) {

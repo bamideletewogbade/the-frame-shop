@@ -19,6 +19,7 @@
 
 import { db } from '@/lib/db';
 import { phoneKey } from '@/lib/phone';
+import { forget as forgetProducts } from '@/lib/products';
 import type { Customer, Enquiry, Order, OrderItem, OrderStatus, PaymentStatus, Store } from '@/data/admin-store';
 
 type Row = Record<string, unknown>;
@@ -27,7 +28,7 @@ const str = (value: unknown, fallback = '') => (typeof value === 'string' ? valu
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value ?? 0) || 0);
 
 const ORDER_COLUMNS = `
-  id, reference, customer_id, customer_name, phone, area, channel,
+  approved_design, id, reference, customer_id, customer_name, phone, area, channel,
   delivery_minor, status, payment, paid_minor, note,
   to_char(due_date, 'YYYY-MM-DD') as due_date,
   to_char(created_at, 'YYYY-MM-DD') as created_at,
@@ -38,6 +39,7 @@ const ORDER_COLUMNS = `
 
 function toOrder(row: Row, items: OrderItem[]): Order {
   return {
+    approvedDesign: row.approved_design as Order['approvedDesign'],
     id: str(row.id),
     reference: str(row.reference),
     customerName: str(row.customer_name),
@@ -161,6 +163,19 @@ export async function updateOrder(id: string, patch: {
   const sql = db();
   const status = patch.status ?? null;
 
+  // Cancelling puts the pieces back on the shelf; un-cancelling takes them
+  // again. `stock_taken` makes both happen once, however often the dropdown moves.
+  if (status) {
+    const before = await stockState(id);
+    if (before && status === 'cancelled' && before.status !== 'cancelled' && before.taken) {
+      await returnStock(before.items);
+      await markStockTaken(id, false);
+    } else if (before && status !== 'cancelled' && before.status === 'cancelled' && !before.taken) {
+      await takeStock(before.items, false);
+      await markStockTaken(id, true);
+    }
+  }
+
   // delivered_at follows the status rather than being sent, so "when did it
   // actually arrive" cannot disagree with "has it arrived". Moving an order
   // back out of delivered clears it.
@@ -219,12 +234,8 @@ export async function findOrder(id: string): Promise<Order | null> {
  * is already printed on somebody's receipt.
  */
 async function nextReference(): Promise<string> {
-  const sql = db();
-  const rows = await sql`
-    select coalesce(max(nullif(regexp_replace(reference, '\\D', '', 'g'), '')::bigint), 1042) as top
-    from orders
-  ` as Row[];
-  return `TFS-${num(rows[0]?.top) + 1}`;
+ const rows = await db()`select nextval('order_reference_seq') as value` as Row[];
+ return `TFS-${num(rows[0]?.value)}`;
 }
 
 export async function createOrder(draft: {
@@ -237,22 +248,38 @@ export async function createOrder(draft: {
   deliveryMinor?: number;
   dueDate?: string;
   install?: boolean;
+  /**
+   * 'strict' refuses an order the stock cannot cover (the website and the
+   * assistant); 'lenient' takes what there is (orders the shop types in).
+   * See takeStock.
+   */
+  stock?: 'strict' | 'lenient';
 }): Promise<Order> {
   const sql = db();
+
+  // Stock first, so a sold out piece never gets an order reference.
+  await takeStock(draft.items, draft.stock === 'strict');
 
   const id = crypto.randomUUID();
   const reference = await nextReference();
   const dueDate = draft.dueDate || new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const customerId = await upsertCustomer({ name: draft.customerName, phone: draft.phone, area: draft.area });
 
-  await sql`
-    insert into orders (id, reference, customer_id, customer_name, phone, area, channel,
-                        delivery_minor, status, payment, paid_minor, note, due_date, install)
-    values (${id}, ${reference}, ${customerId}, ${draft.customerName || 'Unnamed customer'},
-            ${draft.phone || ''}, ${draft.area || ''}, ${draft.channel},
-            ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
-            ${draft.install ?? false})
-  `;
+  try {
+    await sql`
+      insert into orders (id, reference, customer_id, customer_name, phone, area, channel,
+                          delivery_minor, status, payment, paid_minor, note, due_date, install)
+      values (${id}, ${reference}, ${customerId}, ${draft.customerName || 'Unnamed customer'},
+              ${draft.phone || ''}, ${draft.area || ''}, ${draft.channel},
+              ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
+              ${draft.install ?? false})
+    `;
+  } catch (error) {
+    // No order, so the pieces go back on the shelf.
+    await returnStock(draft.items).catch(() => {});
+    throw error;
+  }
+  await markStockTaken(id, true);
 
   // One statement for every line rather than a loop of inserts, because each
   // round trip over the HTTP driver costs about as much as the whole request.
@@ -383,6 +410,8 @@ export async function recordPayment(input: {
   method: 'transfer' | 'cash' | 'card' | 'pos' | 'other';
   receivedAt?: string;
   note?: string;
+  /** The gateway's reference. Unique, so one online payment can only be recorded once. */
+  providerRef?: string;
 }): Promise<Order | null> {
   const sql = db();
 
@@ -392,11 +421,18 @@ export async function recordPayment(input: {
   const when = input.receivedAt || new Date().toISOString().slice(0, 10);
 
   await sql.transaction([
-    sql`
-      insert into payments (order_id, amount_minor, method, received_at, note)
-      values (${input.orderId}, ${input.amountMinor}::bigint, ${input.method},
-              ${when}::timestamptz, ${input.note ?? ''})
-    `,
+    sql`select id from orders where id = ${input.orderId} for update`,
+    input.providerRef
+      ? sql`
+        insert into payments (order_id, amount_minor, method, received_at, note, provider_ref)
+        values (${input.orderId}, ${input.amountMinor}::bigint, ${input.method},
+                ${when}::timestamptz, ${input.note ?? ''}, ${input.providerRef})
+      `
+      : sql`
+        insert into payments (order_id, amount_minor, method, received_at, note)
+        values (${input.orderId}, ${input.amountMinor}::bigint, ${input.method},
+                ${when}::timestamptz, ${input.note ?? ''})
+      `,
     sql`
       with paid as (
         select coalesce(sum(amount_minor), 0) as total
@@ -418,8 +454,15 @@ export async function recordPayment(input: {
         end
       where id = ${input.orderId}
     `,
+    // Date and payment are committed together, after the required deposit is met.
+    sql`
+    update orders o set due_date = ${when}::date + q.lead_days
+    from quotes q where q.order_id = o.id and o.id = ${input.orderId} and o.due_date is null
+      and q.deposit_pct > 0 and o.paid_minor >= round((
+        (select coalesce(sum(unit_minor * qty), 0) from order_items where order_id = o.id)
+        + o.delivery_minor)::numeric * q.deposit_pct / 10000) * 100
+    `,
   ]);
-
   return findOrder(input.orderId);
 }
 
@@ -496,10 +539,132 @@ export async function deletePayment(id: number): Promise<Order | null> {
   return findOrder(orderId);
 }
 
-export async function setStock(productSlug: string, qty: number): Promise<void> {
+/** A null count stops tracking the piece: it is then never shown as sold out. */
+export async function setStock(productSlug: string, qty: number | null): Promise<void> {
   const sql = db();
-  await sql`
-    insert into stock (product_slug, qty) values (${productSlug}, ${Math.max(0, Math.round(qty))})
-    on conflict (product_slug) do update set qty = excluded.qty, updated_at = now()
-  `;
+  if (qty === null) {
+    await sql`delete from stock where product_slug = ${productSlug}`;
+  } else {
+    await sql`
+      insert into stock (product_slug, qty) values (${productSlug}, ${Math.max(0, Math.round(qty))})
+      on conflict (product_slug) do update set qty = excluded.qty, updated_at = now()
+    `;
+  }
+  forgetProducts();
+}
+
+/* ---- stock that follows orders ------------------------------------------ */
+
+/** Thrown when a customer orders more than the shop has. Carries what is short. */
+export class OutOfStock extends Error {
+  constructor(public short: Array<{ slug: string; name: string; left: number }>) {
+    super(short.map((line) => (line.left > 0 ? `Only ${line.left} of ${line.name} left.` : `${line.name} has sold out.`)).join(' '));
+  }
+}
+
+type StockLine = { productSlug: string; name: string; qty: number };
+
+function bySlug(items: StockLine[]) {
+  const totals = new Map<string, { name: string; qty: number }>();
+  for (const item of items) {
+    const entry = totals.get(item.productSlug) ?? { name: item.name, qty: 0 };
+    entry.qty += item.qty;
+    totals.set(item.productSlug, entry);
+  }
+  return totals;
+}
+
+/**
+ * Takes ordered pieces out of stock. Pieces with no stock row are not tracked
+ * and are skipped, which also covers custom frames.
+ *
+ * STRICT (the website, the WhatsApp assistant): every line must be available,
+ * or nothing is taken and OutOfStock is thrown. Each decrement is conditional
+ * (`qty >= n`), so two customers buying the last one at the same moment cannot
+ * both win: the second update matches no row, and what the first took is put
+ * back.
+ *
+ * LENIENT (the shop typing in a walk-in or an accepted quote): the piece is in
+ * front of her, so the count goes to zero rather than refusing her own order.
+ */
+export async function takeStock(items: StockLine[], strict: boolean): Promise<void> {
+  const totals = bySlug(items);
+  const slugs = [...totals.keys()];
+  if (!slugs.length) return;
+  const sql = db();
+  const tracked = await sql`select product_slug, qty from stock where product_slug = any(${slugs})` as Row[];
+  if (!tracked.length) return;
+
+  if (!strict) {
+    for (const row of tracked) {
+      const slug = str(row.product_slug);
+      await sql`update stock set qty = greatest(0, qty - ${totals.get(slug)!.qty}), updated_at = now() where product_slug = ${slug}`;
+    }
+    forgetProducts();
+    return;
+  }
+
+  const taken: Array<[string, number]> = [];
+  for (const row of tracked) {
+    const slug = str(row.product_slug);
+    const want = totals.get(slug)!;
+    const done = await sql`
+      update stock set qty = qty - ${want.qty}, updated_at = now()
+      where product_slug = ${slug} and qty >= ${want.qty}
+      returning qty
+    ` as Row[];
+    if (done.length) { taken.push([slug, want.qty]); continue; }
+
+    // Short. Put back whatever this order already took, then say what is left.
+    await returnStock(taken.map(([productSlug, qty]) => ({ productSlug, qty, name: '' })));
+    const now = await sql`select product_slug, qty from stock where product_slug = any(${slugs})` as Row[];
+    const left = new Map(now.map((entry) => [str(entry.product_slug), num(entry.qty)]));
+    throw new OutOfStock(slugs.flatMap((key) => {
+      const have = left.get(key);
+      const need = totals.get(key)!;
+      return have !== undefined && have < need.qty ? [{ slug: key, name: need.name, left: have }] : [];
+    }));
+  }
+  forgetProducts();
+}
+
+/**
+ * Whether an order holds stock. Tolerates a database that has not had
+ * `npm run db:setup` run since the column was added: orders still work, and
+ * cancelling simply does not restock until it has.
+ */
+async function markStockTaken(orderId: string, taken: boolean) {
+  try {
+    await db()`update orders set stock_taken = ${taken} where id = ${orderId}`;
+  } catch (error) {
+    console.error('[stock] could not mark the order; run npm run db:setup', error instanceof Error ? error.message : error);
+  }
+}
+
+async function stockState(orderId: string) {
+  try {
+    const sql = db();
+    const [order, items] = await Promise.all([
+      sql`select status, stock_taken from orders where id = ${orderId}` as Promise<Row[]>,
+      sql`select product_slug, name, qty from order_items where order_id = ${orderId}` as Promise<Row[]>,
+    ]);
+    if (!order.length) return null;
+    return {
+      status: str(order[0].status),
+      taken: Boolean(order[0].stock_taken),
+      items: items.map((row) => ({ productSlug: str(row.product_slug), name: str(row.name), qty: num(row.qty) })),
+    };
+  } catch (error) {
+    console.error('[stock] could not read the order; run npm run db:setup', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+/** Puts pieces back, for a cancelled order. Untracked pieces stay untracked. */
+export async function returnStock(items: StockLine[]): Promise<void> {
+  const sql = db();
+  for (const [slug, entry] of bySlug(items)) {
+    await sql`update stock set qty = qty + ${entry.qty}, updated_at = now() where product_slug = ${slug}`;
+  }
+  forgetProducts();
 }

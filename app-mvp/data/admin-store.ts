@@ -1,3 +1,4 @@
+import type { WallDesign } from './wall-design';
 /**
  * The shapes the back office works in, and the arithmetic that goes with them.
  *
@@ -40,6 +41,7 @@ export type OrderItem = {
 };
 
 export type Order = {
+  approvedDesign?: { design: WallDesign; revision: number; reference: string; rooms?: number } | null;
   id: string;
   reference: string;
   customerName: string;
@@ -116,6 +118,8 @@ export type QuoteItem = {
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired';
 
 export type Quote = {
+  revision: number;
+  design: WallDesign | null;
   id: string;
   reference: string;
   token: string;
@@ -167,6 +171,7 @@ export const JOB_STAGES: { id: JobStage; label: string }[] = [
 ];
 
 export type Job = {
+  approvedDesign: { design: WallDesign; revision: number; reference: string; rooms?: number } | null;
   id: number;
   orderId: string;
   orderReference: string;

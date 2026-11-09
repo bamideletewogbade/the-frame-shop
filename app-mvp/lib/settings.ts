@@ -18,8 +18,9 @@
 
 import { db } from '@/lib/db';
 import {
-  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Settings, type Zone,
+  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Payments, type Settings, type Zone,
 } from '@/data/settings';
+import type { CustomPricing } from '@/data/custom-frame';
 
 type Row = Record<string, unknown>;
 type Key = keyof Settings;
@@ -38,6 +39,8 @@ export async function getSettings(): Promise<Settings> {
       business: cleanBusiness(stored.business ?? {}),
       zones: cleanZones(stored.zones ?? []),
       assistant: cleanAssistant(stored.assistant ?? {}),
+      custom: cleanCustom(stored.custom ?? DEFAULT_SETTINGS.custom),
+      payments: cleanPayments(stored.payments ?? DEFAULT_SETTINGS.payments),
     };
     cache = { at: Date.now(), value };
     return value;
@@ -48,7 +51,11 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function saveSetting(key: Key, raw: unknown): Promise<Settings> {
-  const value = key === 'business' ? cleanBusiness(raw) : key === 'zones' ? cleanZones(raw) : cleanAssistant(raw);
+  const value = key === 'business' ? cleanBusiness(raw)
+    : key === 'zones' ? cleanZones(raw)
+    : key === 'custom' ? cleanCustom(raw)
+    : key === 'payments' ? cleanPayments(raw)
+    : cleanAssistant(raw);
   await db()`
     insert into shop_settings (key, value, updated_at) values (${key}, ${JSON.stringify(value)}::jsonb, now())
     on conflict (key) do update set value = excluded.value, updated_at = now()
@@ -95,6 +102,41 @@ function cleanZones(raw: unknown): Zone[] {
       days: text(input.days, 60),
     };
   }).filter((zone) => zone.name);
+}
+
+/** Rates are kobo per square inch; a bad number falls back to the default rather than pricing at zero. */
+function cleanCustom(raw: unknown): CustomPricing {
+  const input = record(raw);
+  const base = DEFAULT_SETTINGS.custom;
+  const int = (value: unknown, min: number, max: number, fallback: number) => {
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+  };
+  const finishes = Array.isArray(input.finishes)
+    ? input.finishes.slice(0, 12).map((entry, index) => {
+      const finish = record(entry);
+      return {
+        id: text(finish.id, 30).replace(/[^a-z0-9-]/gi, '').toLowerCase() || `f${index + 1}`,
+        name: text(finish.name, 40),
+        rateMinor: int(finish.rateMinor, 1, 10_000_000, 0),
+      };
+    }).filter((finish) => finish.name && finish.rateMinor > 0)
+    : base.finishes;
+  const minInches = int(input.minInches, 1, 100, base.minInches);
+  return {
+    enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
+    finishes: finishes.length ? finishes : base.finishes,
+    printRateMinor: int(input.printRateMinor, 0, 10_000_000, base.printRateMinor),
+    minimumMinor: int(input.minimumMinor, 0, 10_000_000_00, base.minimumMinor),
+    leadDays: int(input.leadDays, 1, 90, base.leadDays),
+    minInches,
+    maxInches: Math.max(minInches, int(input.maxInches, 1, 200, base.maxInches)),
+  };
+}
+
+function cleanPayments(raw: unknown): Payments {
+  const pct = Math.round(Number(record(raw).depositPct));
+  return { depositPct: Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : DEFAULT_SETTINGS.payments.depositPct };
 }
 
 function cleanAssistant(raw: unknown): Assistant {

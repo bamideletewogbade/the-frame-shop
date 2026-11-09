@@ -1,3 +1,4 @@
+import { AI_ENABLED, aiOff } from '@/lib/features';
 import { allProducts } from '@/lib/products';
 import { complete, configured, parseJson } from '@/lib/openrouter';
 import { guard, tooMany } from '@/lib/guard';
@@ -10,6 +11,7 @@ import { redactPayment } from '@/lib/redact';
  */
 
 export async function POST(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   if (!configured()) {
     return Response.json(
       { error: 'No OPENROUTER_API_KEY set. Add one to .env to switch the assistant on.' },

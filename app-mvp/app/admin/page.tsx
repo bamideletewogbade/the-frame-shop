@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, MessageSquare, Package, Sparkles, Wallet } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
+import { AI_ENABLED } from '@/lib/features';
 import { AgeBar, HBars, SERIES, Sparkline, WeeklyColumns, type WeekPoint } from '@/components/admin-charts';
 import { money } from '@/data/catalogue';
 
@@ -255,11 +256,11 @@ export default function AdminOverview() {
         ) : null}
       </div>
 
-      <section className="ov-brief" aria-label="AI daily brief">
+      {AI_ENABLED ? <section className="ov-brief" aria-label="AI daily brief">
         <div><Sparkles size={18} /><div><strong>Daily brief <span>AI</span></strong><p>A short reading of your latest shop records. Check it against the figures before acting.</p></div></div>
         <button type="button" className="ad-btn" disabled={noteLoading || refreshing || !!failed} onClick={readBrief}>{noteLoading ? 'Preparing brief…' : note ? 'Regenerate brief' : 'Generate brief'}</button>
         <div className="ov-brief-result" role="status">{noteLoading ? 'Reading your latest figures…' : note}</div>
-      </section>
+      </section> : null}
 
       {/* 3. Which way is it going? */}
       <div className="ov-charts">

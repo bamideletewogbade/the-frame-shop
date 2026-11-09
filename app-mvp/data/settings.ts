@@ -12,6 +12,8 @@
  * do everything it could.
  */
 
+import { DEFAULT_CUSTOM, type CustomPricing } from '@/data/custom-frame';
+
 export type Business = {
   name: string;
   /** International format without the plus, as wa.me wants it: 2348168572880. */
@@ -59,7 +61,20 @@ export type Assistant = {
   instructions: string;
 };
 
-export type Settings = { business: Business; zones: Zone[]; assistant: Assistant };
+/**
+ * Online payment rules. The gateway keys are secrets in the environment, not
+ * settings; this is only what she decides.
+ */
+export type Payments = {
+  /**
+   * The down payment a customer may pay instead of the full amount, as a
+   * percentage of the order. 0 or 100 means pay in full only. An order made
+   * from a quote uses the quote's own deposit instead.
+   */
+  depositPct: number;
+};
+
+export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing; payments: Payments };
 
 export const DEFAULT_SETTINGS: Settings = {
   business: {
@@ -78,6 +93,8 @@ export const DEFAULT_SETTINGS: Settings = {
     can: { orders: true, orderStatus: true, photos: true, previews: true },
     instructions: '',
   },
+  custom: DEFAULT_CUSTOM,
+  payments: { depositPct: 50 },
 };
 
 /** Which tools the assistant has, given what the shop allowed. */

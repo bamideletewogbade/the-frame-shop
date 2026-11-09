@@ -43,7 +43,7 @@ function shrink(file: File): Promise<{ url: string; aspect: number }> {
 
 type Scene = { photo: string; placement: Placement; label: string; own: boolean };
 
-export function TryIt({ pieces, initialSlug }: { pieces: Piece[]; initialSlug?: string }) {
+export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; initialSlug?: string; wallImageId?: string }) {
   const first = rooms[0];
   const [scene, setScene] = useState<Scene>({
     photo: first.photo, placement: first.placement, label: first.name, own: false,
@@ -66,6 +66,18 @@ export function TryIt({ pieces, initialSlug }: { pieces: Piece[]; initialSlug?: 
   // changing the room, the piece or the size throws it away rather than leaving
   // a stale photograph sitting over a different mockup.
   useEffect(() => { setShot(null); }, [scene.photo, piece.slug, live?.width, live?.height]);
+
+  useEffect(() => {
+    if (!wallImageId) return;
+    const abort = new AbortController();
+    fetch(`/api/admin/wall-images?id=${encodeURIComponent(wallImageId)}`, { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Sign in to the admin to open this private room photo.');
+        const blob = await response.blob();
+        if (!abort.signal.aborted) await useMyRoom(new File([blob], 'client-wall.jpg', { type: blob.type }));
+      }).catch((failure) => { if (!abort.signal.aborted) setError(failure.message); });
+    return () => abort.abort();
+  }, [wallImageId]);
 
   async function useMyRoom(file: File) {
     setMeasuring(true); setError('');

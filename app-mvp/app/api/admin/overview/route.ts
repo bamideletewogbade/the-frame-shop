@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '@/lib/features';
 import { overview } from '@/lib/metrics';
 import { dbError } from '@/lib/db';
 import { complete, configured } from '@/lib/openrouter';
@@ -117,7 +118,8 @@ export async function GET(request: Request) {
     // the note in a second request. Asking for both in one response held every
     // number on the page behind a model call of up to twelve seconds, and the
     // numbers are the part she opened the screen for.
-    const asked = new URL(request.url).searchParams.get('note');
+    // AI off: figures only, never a model call. See lib/features.ts.
+    const asked = AI_ENABLED ? new URL(request.url).searchParams.get('note') : 'no';
     if (asked === 'only') {
       return Response.json({ note: await note(data) }, { headers: { 'cache-control': 'no-store' } });
     }

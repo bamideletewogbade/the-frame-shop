@@ -24,6 +24,9 @@ import { configured, signedIn } from '@/lib/session';
 
 const OPEN = new Set(['/admin/login', '/api/admin/session']);
 
+/** Admin screens off the menu for now. The code stays; see lib/features.ts. */
+const RETIRED = ['/admin/order-desk', '/admin/agent', '/admin/assistant', '/admin/projects'];
+
 export const config = {
   matcher: ['/admin/:path*', '/api/admin/:path*', '/api/assist'],
 };
@@ -32,6 +35,15 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (OPEN.has(pathname)) return NextResponse.next();
+
+  // Screens taken off the menu for now (2026-11). An old bookmark lands on
+  // Today rather than on a screen that is no longer looked after.
+  if (RETIRED.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+    const today = request.nextUrl.clone();
+    today.pathname = '/admin';
+    today.search = '';
+    return NextResponse.redirect(today);
+  }
 
   if (!configured()) {
     return new NextResponse(

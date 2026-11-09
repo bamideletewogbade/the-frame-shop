@@ -1,4 +1,5 @@
-﻿import { handleMessage } from '@/lib/agent';
+import { AI_ENABLED } from '@/lib/features';
+import { handleMessage } from '@/lib/agent';
 import { fetchMedia, parseInbound, sendImage, sendText, signatureValid, verifyChallenge, whatsappConfigured } from '@/lib/whatsapp';
 
 /**
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
     console.warn('[whatsapp] rejected a delivery with a bad signature');
     return new Response('Forbidden', { status: 403 });
   }
+
+  // AI off: Meta still gets its 200 so it stops retrying, but no agent runs and
+  // nothing is sent back automatically. Messages are answered by a person in
+  // the WhatsApp app. See lib/features.ts.
+  if (!AI_ENABLED) return new Response('OK', { status: 200 });
 
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return new Response('OK', { status: 200 }); }

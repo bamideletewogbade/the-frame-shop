@@ -1,5 +1,7 @@
 # The Frame Shop: admin research and module roadmap
 
+> Historical research snapshot. The implementation has advanced since this audit. See `WALL-DESIGN-WORKFLOW.md` and `app-mvp/README.md` for the current workflow and verification. The unbuilt/stub descriptions below describe the earlier audit date.
+
 Research and code review: 28 September 2026. This is a proposed product direction, not a claim that the modules below are delivered. The current local preview contains records; their presence does not establish that they are real trading history.
 
 ## Recommendation

@@ -1,6 +1,6 @@
-import { body, fail, json, text, withCustomer } from '@/lib/api';
+import { body, fail, json, text, withMaybeCustomer } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
-import { createOrder, findOrder } from '@/lib/repo';
+import { createOrder, findOrder, OutOfStock } from '@/lib/repo';
 import { db } from '@/lib/db';
 import { money } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
@@ -23,7 +23,7 @@ import type { OrderItem } from '@/data/admin-store';
  * rule the admin's order endpoint follows.
  */
 
-export const POST = withCustomer('checkout', async (request, customer) => {
+export const POST = withMaybeCustomer('checkout', async (request, customer) => {
   // Public in the sense that anyone with an account can reach it, so it is
   // still worth a limit: an order is a database write and a reference number,
   // and a script with one account could otherwise consume both all afternoon.
@@ -32,7 +32,18 @@ export const POST = withCustomer('checkout', async (request, customer) => {
 
   const input = await body(request);
 
-  const phone = text(input.phone, 24) || customer.phone;
+  // A field people never see. A bot filling every box fills this one too, and
+  // gets a polite refusal rather than an order in the shop's books.
+  if (text(input.website, 200)) return fail('That order could not be placed. Please try again.');
+
+  // GUESTS ORDER TOO. Asking somebody to create an account before they can
+  // pay is where small shops lose sales, so an account is a convenience
+  // (history, saved details), never a gate. A guest gives a name and a phone
+  // number, which is what the shop needs to confirm and deliver anyway.
+  const name = customer?.name || text(input.name, 80);
+  if (!name) return fail('What name should we put on the order?');
+
+  const phone = text(input.phone, 24) || customer?.phone || '';
   if (!phone) return fail('We need a phone number to confirm delivery.');
   if (!isCustomerNumber(phone)) return fail('That phone number does not look right.');
 
@@ -61,8 +72,11 @@ export const POST = withCustomer('checkout', async (request, customer) => {
 
   if (!items.length) return fail('Your cart is empty.');
 
-  const order = await createOrder({
-    customerName: customer.name,
+  let order;
+  try {
+    order = await createOrder({
+    stock: 'strict',
+    customerName: name,
     phone,
     area,
     channel: 'shop',
@@ -73,12 +87,16 @@ export const POST = withCustomer('checkout', async (request, customer) => {
     deliveryMinor: 0,
     note: text(input.note, 400),
   });
+  } catch (error) {
+    // Somebody else bought the last one between the cart and this tap.
+    if (error instanceof OutOfStock) return fail(error.message, 409);
+    throw error;
+  }
 
   // Ties the order to the ACCOUNT, not just to a matching phone number. The
   // repo already links a customer by phone, and that is the right behaviour for
   // an order typed in at the counter. Here we know exactly who placed it.
-  const sql = db();
-  await sql`update orders set customer_id = ${customer.id} where id = ${order.id}`;
+  if (customer) await db()`update orders set customer_id = ${customer.id} where id = ${order.id}`;
 
   const saved = await findOrder(order.id);
   const total = items.reduce((sum, item) => sum + item.unitMinor * item.qty, 0);
@@ -88,6 +106,6 @@ export const POST = withCustomer('checkout', async (request, customer) => {
     /** Written here so the shop's own reference is in the first message. */
     whatsapp: `Hello! I have placed order ${order.reference} on the website.\n\n`
       + items.map((item) => `${item.qty} x ${item.name}, ${item.sizeLabel}, ${item.finish}`).join('\n')
-      + `\n\nTotal before delivery: ${money(total)}\nDeliver to: ${area}\nName: ${customer.name}`,
+      + `\n\nTotal before delivery: ${money(total)}\nDeliver to: ${area}\nName: ${name}`,
   }, { status: 201 });
 });

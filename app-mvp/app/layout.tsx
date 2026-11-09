@@ -1,3 +1,4 @@
+import './wall-design.css';
 import './globals.css';
 
 export const metadata = {

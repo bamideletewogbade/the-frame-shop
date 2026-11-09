@@ -1,7 +1,8 @@
+import type { WallDesign } from '@/data/wall-design';
 import { dbError } from '@/lib/db';
 import { allProducts } from '@/lib/products';
 import {
-  acceptQuote, listQuotes, markDeclined, markSent, saveQuote, QuoteLocked, type QuoteDraft,
+  quoteHistory, acceptQuote, listQuotes, markDeclined, markSent, saveQuote, QuoteLocked, type QuoteDraft,
 } from '@/lib/quotes';
 import { lagosToday, type QuoteItem } from '@/data/admin-store';
 import type { Product } from '@/data/catalogue';
@@ -74,7 +75,28 @@ async function readDraft(request: Request): Promise<{ draft: QuoteDraft; id: str
   try { input = await request.json(); } catch { return 'Send a quote.'; }
   const body = record(input);
 
-  const items = resolveItems(body.items, await allProducts());
+  const products = await allProducts();
+  let design: WallDesign | null = null;
+  if (body.design) {
+    const raw = record(body.design);
+    if (!Array.isArray(raw.options) || raw.options.length < 1 || raw.options.length > 3) return 'Add one to three design options.';
+    const options: WallDesign['options'] = [];
+    for (const entry of raw.options) {
+      const option = record(entry);
+      const items = resolveItems(option.items, products);
+      if (typeof items === 'string') return items;
+      const id = text(option.id, 64);
+      if (!id || options.some((existing) => existing.id === id)) return 'Each design needs a different identifier.';
+      const label = text(option.label, 80);
+      if (!label) return 'Name each design option.';
+      options.push({ id, label, imageId: text(option.imageId, 64), specification: text(option.specification, 1500), items });
+    }
+    design = { wallImageId: text(raw.wallImageId, 64), budget: text(raw.budget, 160),
+      measurements: text(raw.measurements, 1000), measurementsConfirmed: raw.measurementsConfirmed === true,
+      options, selectedOptionId: null, changeRequest: '' };
+    if (design.measurementsConfirmed && !design.measurements) return 'Record the measurements and who confirmed them.';
+  }
+  const items = design ? design.options[0].items : resolveItems(body.items, products);
   if (typeof items === 'string') return items;
 
   const channel = text(body.channel, 16) || 'whatsapp';
@@ -89,6 +111,8 @@ async function readDraft(request: Request): Promise<{ draft: QuoteDraft; id: str
   return {
     id: text(body.id, 64),
     draft: {
+      revision: whole(body.revision, 0, 1000000, 0),
+      design,
       enquiryId: text(body.enquiryId, 64) || null,
       customerName,
       phone: text(body.phone, 24),
@@ -113,8 +137,10 @@ function failed(where: string, error: unknown) {
   return Response.json({ error: message }, { status });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const id = new URL(request.url).searchParams.get('history');
+    if (id) return Response.json({ history: await quoteHistory(id) }, { headers: noStore });
     return Response.json({ quotes: await listQuotes(), today: lagosToday() }, { headers: noStore });
   } catch (error) { return failed('GET', error); }
 }
@@ -152,9 +178,9 @@ export async function PATCH(request: Request) {
     if (action === 'sent') return Response.json({ quote: await markSent(id) }, { headers: noStore });
     if (action === 'declined') return Response.json({ quote: await markDeclined(id) }, { headers: noStore });
     if (action === 'accept') {
-      const result = await acceptQuote(id, 'shop');
+      const result = await acceptQuote(id, 'shop', Number(body.revision), text(body.optionId, 64));
       if (!result.ok) {
-        const why = { missing: 'That quote is not here any more.', declined: 'This quote was declined.', expired: 'This quote has expired.', empty: 'This quote has no lines.' };
+        const why = { changed: 'This quote changed. Reload it before accepting.', design: 'Choose a complete design and confirm the measurements before accepting. Resolve any requested changes first.', missing: 'That quote is not here any more.', declined: 'This quote was declined.', expired: 'This quote has expired.', empty: 'This quote has no lines.' };
         return Response.json({ error: why[result.reason] }, { status: 409 });
       }
       return Response.json({ quote: result.quote, orderReference: result.orderReference }, { headers: noStore });

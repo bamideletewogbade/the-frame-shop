@@ -50,7 +50,7 @@ export async function loadProduction(): Promise<{ jobs: Job[]; unscheduled: Unsc
   // order is gone at once: it is not the workshop's problem any more.
   const [jobRows, looseRows] = await Promise.all([
     sql`
-      select j.id, j.order_id, o.reference, o.customer_name, o.status as order_status,
+      select o.approved_design, j.id, j.order_id, o.reference, o.customer_name, o.status as order_status,
              to_char(o.due_date, 'YYYY-MM-DD') as due_date,
              i.name, i.size_label, i.finish, i.qty, j.stage, j.assignee, j.note
       from production_jobs j
@@ -72,6 +72,7 @@ export async function loadProduction(): Promise<{ jobs: Job[]; unscheduled: Unsc
 
   return {
     jobs: jobRows.map((row) => ({
+      approvedDesign: row.approved_design as Job['approvedDesign'],
       id: num(row.id),
       orderId: str(row.order_id),
       orderReference: str(row.reference),

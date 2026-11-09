@@ -5,7 +5,9 @@ import { Plus, Trash2 } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 import { CAPABILITIES, type Assistant, type Business, type Settings, type Zone } from '@/data/settings';
-import { fetchSettings, saveSettings } from '@/lib/admin-client';
+import { fetchSettings, saveSettings, type PaystackStatus } from '@/lib/admin-client';
+import { AI_ENABLED } from '@/lib/features';
+import { priceCustom, type CustomPricing } from '@/data/custom-frame';
 import type { AiUsage, Feature } from '@/lib/ai-log';
 
 /**
@@ -20,7 +22,9 @@ import type { AiUsage, Feature } from '@/lib/ai-log';
  * on the same screen.
  */
 
-type Section = 'business' | 'zones' | 'assistant';
+type Section = 'business' | 'zones' | 'assistant' | 'custom' | 'payments';
+
+type CustomDraft = { enabled: boolean; finishes: Array<{ id: string; name: string; rate: string }>; print: string; minimum: string; leadDays: string };
 
 // Labels are repeated here rather than imported from lib/ai-log, which is
 // server code; only its types may cross into the browser.
@@ -39,9 +43,12 @@ const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(micros === 
 export default function AdminSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [usage, setUsage] = useState<AiUsage | null>(null);
+  const [paystack, setPaystack] = useState<PaystackStatus | null>(null);
+  const [deposit, setDeposit] = useState('');
   const [business, setBusiness] = useState<Business | null>(null);
   const [zones, setZones] = useState<Array<Zone & { fee: string }>>([]);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
+  const [custom, setCustom] = useState<CustomDraft | null>(null);
   const [saving, setSaving] = useState<Section | ''>('');
   const [saved, setSaved] = useState<Section | ''>('');
   const [error, setError] = useState('');
@@ -51,14 +58,22 @@ export default function AdminSettings() {
     setBusiness(next.business);
     setZones(next.zones.map((zone) => ({ ...zone, fee: naira(zone.feeMinor) })));
     setAssistant(next.assistant);
+    setDeposit(String(next.payments.depositPct));
+    setCustom({
+      enabled: next.custom.enabled,
+      finishes: next.custom.finishes.map((finish) => ({ id: finish.id, name: finish.name, rate: naira(finish.rateMinor) })),
+      print: naira(next.custom.printRateMinor),
+      minimum: naira(next.custom.minimumMinor),
+      leadDays: String(next.custom.leadDays),
+    });
   }
 
   useEffect(() => {
-    fetchSettings().then((result) => { adopt(result.settings); setUsage(result.usage); })
+    fetchSettings(AI_ENABLED).then((result) => { adopt(result.settings); setUsage(result.usage); setPaystack(result.paystack ?? null); })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Settings could not be loaded.'));
   }, []);
 
-  if (!settings || !business || !assistant) {
+  if (!settings || !business || !assistant || !custom) {
     return <AdminShell current="/admin/settings" title="Settings">{error ? <p className="ad-fail" role="alert">{error}</p> : 'Loading...'}</AdminShell>;
   }
 
@@ -70,7 +85,11 @@ export default function AdminSettings() {
         ? await saveSettings('business', business!)
         : section === 'zones'
           ? await saveSettings('zones', zones.map(({ fee, ...zone }) => ({ ...zone, feeMinor: kobo(fee) })))
-          : await saveSettings('assistant', assistant!);
+          : section === 'custom'
+            ? await saveSettings('custom', customPricing())
+          : section === 'payments'
+            ? await saveSettings('payments', { depositPct: Math.min(100, Math.max(0, Math.round(Number(deposit)) || 0)) })
+            : await saveSettings('assistant', assistant!);
       adopt(next);
       setSaved(section);
     } catch (failure) {
@@ -83,6 +102,28 @@ export default function AdminSettings() {
   const setB = <K extends keyof Business>(key: K, value: Business[K]) => setBusiness((current) => current && ({ ...current, [key]: value }));
   const setZone = (id: string, patch: Partial<Zone & { fee: string }>) =>
     setZones((current) => current.map((zone) => zone.id === id ? { ...zone, ...patch } : zone));
+
+  const customDraft = custom;
+  function customPricing(): CustomPricing {
+    return {
+      ...settings!.custom,
+      enabled: customDraft.enabled,
+      finishes: customDraft.finishes.map((finish) => ({ id: finish.id, name: finish.name.trim(), rateMinor: kobo(finish.rate) })),
+      printRateMinor: kobo(customDraft.print),
+      minimumMinor: kobo(customDraft.minimum),
+      leadDays: Math.max(1, Math.round(Number(customDraft.leadDays) || settings!.custom.leadDays)),
+    };
+  }
+  const setFinish = (id: string, patch: Partial<CustomDraft['finishes'][number]>) =>
+    setCustom((current) => current && ({ ...current, finishes: current.finishes.map((finish) => finish.id === id ? { ...finish, ...patch } : finish) }));
+  // A worked example, so a rate per square inch turns into a number she recognises.
+  const example = (() => {
+    const pricing = customPricing();
+    const first = pricing.finishes.find((finish) => finish.name && finish.rateMinor > 0);
+    if (!first) return null;
+    const result = priceCustom({ ...pricing, finishes: [first] }, { width: 24, height: 36, finishId: first.id, print: true, qty: 1 });
+    return result.ok ? `24 x 36 in, printed, in ${first.name}: ${money(result.unitMinor)}` : null;
+  })();
 
   const foot = (section: Section, label: string) => (
     <div className="row st-foot">
@@ -98,7 +139,7 @@ export default function AdminSettings() {
   const peak = Math.max(1, ...(usage?.byDay.map((day) => day.costMicros) ?? [1]));
 
   return (
-    <AdminShell current="/admin/settings" title="Settings" lead="Your shop's details, where you deliver, and what the assistant may do.">
+    <AdminShell current="/admin/settings" title="Settings" lead="Your shop's details, where you deliver, payments and custom frame prices.">
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
 
       <div className="ad-panel">
@@ -148,6 +189,66 @@ export default function AdminSettings() {
         {saved === 'zones' ? <p className="row muted" role="status">Saved. The assistant and new quotes use these now.</p> : null}
       </div>
 
+      <div className="ad-panel">
+        <header>
+          <h2>Online payments</h2>
+          <small>
+            {!paystack?.configured ? 'Paystack not connected yet: customers pay by transfer, as now'
+              : paystack.mode === 'test' ? 'Paystack connected in TEST mode: no real money moves'
+                : 'Paystack connected: customers can pay online'}
+          </small>
+        </header>
+        <div className="row no-grid">
+          <label>Down payment, % of the order
+            <input className="ad-input" value={deposit} inputMode="numeric" placeholder="50" onChange={(e) => setDeposit(e.target.value.replace(/\D/g, ''))} />
+          </label>
+          <p className="no-wide muted st-note">
+            Customers choose between this down payment and paying in full. Set 0 or 100 to ask for the full amount only.
+            Orders from a quote use the quote's own deposit. Payments are recorded on the order by themselves, and
+            Paystack's fee is logged under Money as a bank and payment fee.
+          </p>
+        </div>
+        {foot('payments', 'Save payments')}
+      </div>
+
+      <div className="ad-panel">
+        <header>
+          <h2>Custom frame prices</h2>
+          <small>{custom.enabled ? 'Customers see a price straight away on the website' : 'Off: the custom page sends people to WhatsApp'}</small>
+        </header>
+        <div className="row st-caps">
+          <label className={custom.enabled ? 'st-cap is-on' : 'st-cap'}>
+            <input type="checkbox" checked={custom.enabled} onChange={(e) => setCustom({ ...custom, enabled: e.target.checked })} />
+            <span><b>Price custom frames on the website</b><small>Price = size in square inches x (finish rate + print rate if you print it). Never below the minimum, rounded up to the nearest ₦500.</small></span>
+          </label>
+        </div>
+        {custom.finishes.map((finish) => (
+          <div className="row st-finish" key={finish.id}>
+            <label>Finish<input className="ad-input" value={finish.name} placeholder="Slim black" onChange={(e) => setFinish(finish.id, { name: e.target.value })} /></label>
+            <label>₦ per square inch<input className="ad-input" value={finish.rate} inputMode="decimal" placeholder="32" onChange={(e) => setFinish(finish.id, { rate: e.target.value })} /></label>
+            <button type="button" className="ad-btn" aria-label={`Remove ${finish.name || 'this finish'}`}
+              onClick={() => setCustom({ ...custom, finishes: custom.finishes.filter((entry) => entry.id !== finish.id) })}><Trash2 size={14} /></button>
+          </div>
+        ))}
+        <div className="row no-grid">
+          <label>Printing, ₦ per square inch<input className="ad-input" value={custom.print} inputMode="decimal" onChange={(e) => setCustom({ ...custom, print: e.target.value })} /></label>
+          <label>Smallest job, ₦<input className="ad-input" value={custom.minimum} inputMode="numeric" onChange={(e) => setCustom({ ...custom, minimum: e.target.value })} /></label>
+          <label>Working days to make<input className="ad-input" value={custom.leadDays} inputMode="numeric" onChange={(e) => setCustom({ ...custom, leadDays: e.target.value })} /></label>
+        </div>
+        {example ? <p className="row muted st-note">Example: {example}</p> : null}
+        <div className="row st-foot">
+          <button type="button" className="ad-btn" onClick={() => setCustom({ ...custom, finishes: [...custom.finishes, { id: `f${Date.now().toString(36)}`, name: '', rate: '' }] })}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> Add a finish
+          </button>
+          <button type="button" className="ad-btn ad-btn-primary" onClick={() => save('custom')} disabled={Boolean(saving)}>
+            {saving === 'custom' ? 'Saving...' : 'Save custom prices'}
+          </button>
+        </div>
+        {saved === 'custom' ? <p className="row muted" role="status">Saved. The website prices with these now.</p> : null}
+      </div>
+
+      {/* AI is off for now (lib/features.ts): the assistant and its costs come back with it. */}
+      {AI_ENABLED ? (<>
       <div className="ad-panel">
         <header>
           <h2>The assistant</h2>
@@ -233,6 +334,7 @@ export default function AdminSettings() {
           </>
         )}
       </div>
+      </>) : null}
     </AdminShell>
   );
 }

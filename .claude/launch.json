@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frame-shop",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "app-mvp", "run", "dev"],
+      "port": 3000
+    }
+  ]
+}

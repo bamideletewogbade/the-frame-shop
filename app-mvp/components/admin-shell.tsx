@@ -2,50 +2,45 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3, Boxes, Hammer, LayoutGrid, MessageSquare, Menu, Package,
-  ArrowRight, Lock, Settings, Sparkles, Truck, Users, Wallet, X,
+  Boxes, Hammer, House, MessageSquare, Menu, MoreHorizontal, Package,
+  ArrowRight, Lock, Settings, Truck, Users, Wallet, X,
 } from '@/lib/icons';
 
 /**
- * Grouped by where a sale is in its life, not by how often we imagine she opens
- * a screen.
+ * Five screens she uses every day, then everything else under "More".
  *
- * The old grouping was "Every day / The work / The business / Set up", and it
- * broke on both counts. Deliveries are every bit as daily as Orders, so that
- * line described our build order rather than her day. And "The business" held
- * products, customers, projects and money, which have nothing in common except
- * that there was nowhere else to put them. A junk drawer gets worse every time
- * something is added, which is the opposite of what a growing business needs.
- *
- * This grouping follows the money: somebody asks, they order, we make it, we
- * deliver it, we get paid. New modules have an obvious home before they are
- * built, which is why Quotes and Expenses already have their slot. Returns will
- * sit under Sales, suppliers under Workshop, staff and roles under Shop.
+ * The menu used to list thirteen screens in five groups, which is a map of what
+ * was built rather than of her day. Her day is: what needs me (Today), what
+ * people have ordered, who is asking, what is in the shop, and whether money
+ * came in. Those five are always one tap away, on a phone in the bottom bar.
+ * The rest are still here, one tap further, and nothing was removed.
+ */
+const EVERYDAY = [
+  { href: '/admin', label: 'Today', short: 'Today', icon: House, built: true },
+  { href: '/admin/orders', label: 'Orders', short: 'Orders', icon: Package, built: true },
+  { href: '/admin/enquiries', label: 'Enquiries', short: 'Enquiries', icon: MessageSquare, built: true },
+  { href: '/admin/products', label: 'Products & stock', short: 'Products', icon: Boxes, built: true },
+  { href: '/admin/money', label: 'Money', short: 'Money', icon: Wallet, built: true },
+];
+
+/**
+ * Kept deliberately short (2026-11). Quotes & projects, Order desk, the
+ * WhatsApp agent and the Assistant are off the menu for now; their pages send
+ * people back to Today (proxy.ts) and the AI ones are switched off in
+ * lib/features.ts. The code is all still there.
  */
 export const MODULES = [
-  { group: '', items: [
-    { href: '/admin', label: 'Overview', icon: LayoutGrid, built: true },
-  ]},
-  { group: 'Sales', items: [
-    { href: '/admin/enquiries', label: 'Enquiries', icon: MessageSquare, built: true },
-    { href: '/admin/projects', label: 'Quotes & projects', icon: BarChart3, built: true },
-    { href: '/admin/orders', label: 'Orders', icon: Package, built: true },
-    { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
-  ]},
-  { group: 'Workshop', items: [
-    { href: '/admin/production', label: 'Production', icon: Hammer, built: true },
+  { group: '', items: EVERYDAY },
+  { group: 'More', items: [
+    { href: '/admin/production', label: 'Workshop', icon: Hammer, built: true },
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: true },
-  ]},
-  { group: 'Money', items: [
-    { href: '/admin/money', label: 'Money', icon: Wallet, built: true },
-  ]},
-  { group: 'Shop', items: [
-    { href: '/admin/products', label: 'Products & stock', icon: Boxes, built: true },
-    { href: '/admin/agent', label: 'Agent', icon: MessageSquare, built: true },
-    { href: '/admin/assistant', label: 'Assistant', icon: Sparkles, built: true },
+    { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
     { href: '/admin/settings', label: 'Settings', icon: Settings, built: true },
   ]},
 ];
+
+/** On a phone, four everyday screens and More fit the bottom bar at a 44px touch size. */
+const TABS = EVERYDAY.filter((item) => item.href !== '/admin/products');
 
 /** Clearing the cookie is the server's job, so this asks rather than deletes. */
 async function signOut() {
@@ -111,6 +106,20 @@ export function AdminShell({ current, title, lead, children }: {
         </header>
         <main id="admin-content" className="ad-body" tabIndex={-1}>{children}</main>
       </div>
+
+      {/* Phone only. The thumb's reach, not the top of the screen. */}
+      <nav className="ad-tabs" aria-label="Main screens">
+        {TABS.map(({ href, short, icon: Icon }) => (
+          <a key={href} href={href} aria-current={href === current ? 'page' : undefined}>
+            <Icon size={20} aria-hidden="true" /><span>{short}</span>
+          </a>
+        ))}
+        <button type="button" aria-expanded={open} aria-controls="admin-navigation"
+          aria-current={!TABS.some((tab) => tab.href === current) ? 'page' : undefined}
+          onClick={() => { setOpen((value) => !value); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+          <MoreHorizontal size={20} aria-hidden="true" /><span>More</span>
+        </button>
+      </nav>
     </div>
   );
 }

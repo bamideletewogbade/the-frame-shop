@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { WallDesignReview } from '@/components/wall-design-review';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 import {
@@ -127,6 +128,19 @@ export default function AdminOrders() {
                     ) : null}
                   </div>
 
+                  {/* A custom frame order carries the customer's photo, kept private
+                      and only openable from here. */}
+                  {(() => {
+                    const photo = /wall-images\?id=([\w-]+)/.exec(order.note)?.[1];
+                    return photo ? (
+                      <a className="od-photo" href={`/api/admin/wall-images?id=${photo}`} target="_blank" rel="noreferrer">
+                        <img src={`/api/admin/wall-images?id=${photo}`} alt="The customer's photo to frame" />
+                        <span>Customer's photo · open full size to print</span>
+                      </a>
+                    ) : null;
+                  })()}
+
+                  {order.approvedDesign ? <WallDesignReview design={order.approvedDesign.design} selected={order.approvedDesign.design.selectedOptionId || ''} rooms={order.approvedDesign.rooms ?? 1} deliveryMinor={order.deliveryMinor} depositPct={0} locked /> : null}
                   <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
                     <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                       Where it has got to
@@ -145,13 +159,14 @@ export default function AdminOrders() {
                     </label>
                     <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                       Promised for
+                      {!order.dueDate ? <small>Awaiting deposit or a confirmed production date</small> : null}
                       <input className="ad-input" type="date" value={order.dueDate} onChange={(e) => update(order.id, { dueDate: e.target.value })} />
                     </label>
                   </div>
 
                   <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                     Note
-                    <input className="ad-input" defaultValue={order.note} placeholder="Anything the workshop or the driver needs to know"
+                    <textarea className="ad-input" rows={3} defaultValue={order.note} placeholder="Anything the workshop or the driver needs to know"
                       onBlur={(e) => update(order.id, { note: e.target.value.trim() })} />
                   </label>
 
@@ -162,6 +177,25 @@ export default function AdminOrders() {
                       )}`}>
                       Message {order.customerName} on WhatsApp
                     </a>
+                  ) : null}
+
+                  {/* The customer's own pay page: a down payment or the full
+                      amount by card or transfer, through Paystack. Recorded on
+                      this order by itself once they pay. */}
+                  {due > 0 && order.status !== 'cancelled' ? (
+                    <div className="od-pay">
+                      {waNumber(order.phone) ? (
+                        <a className="ad-btn ad-btn-primary" target="_blank" rel="noreferrer"
+                          href={`https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(
+                            `Hello ${order.customerName}, here is the secure link to pay for order ${order.reference} (${money(due)} left to pay). You can pay a down payment or in full, by card or transfer:\n${window.location.origin}/pay/${order.id}`,
+                          )}`}>
+                          Send payment link
+                        </a>
+                      ) : null}
+                      <button type="button" className="ad-btn" onClick={() => {
+                        void navigator.clipboard?.writeText(`${window.location.origin}/pay/${order.id}`);
+                      }}>Copy payment link</button>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

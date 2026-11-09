@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { WallImage } from '@/components/wall-image';
 import { AdminShell } from '@/components/admin-shell';
 import { JOB_STAGES, daysUntil, type Job, type JobStage } from '@/data/admin-store';
 import { fetchBoard, patchJob, sendToWorkshop, type Board } from '@/lib/admin-client';
@@ -22,6 +23,7 @@ const stageIndex = (stage: JobStage) => JOB_STAGES.findIndex((entry) => entry.id
 const labelOf = (stage: JobStage) => JOB_STAGES[stageIndex(stage)]?.label ?? stage;
 
 function dueText(job: Job) {
+  if (!job.dueDate) return { text: 'Date to confirm', tone: 'pill-soft' };
   const days = daysUntil(job.dueDate);
   if (job.stage === 'done') return { text: 'Done', tone: 'pill-paid' };
   if (days < 0) return { text: `${-days} day${days === -1 ? '' : 's'} late`, tone: 'pill-warn' };
@@ -104,7 +106,7 @@ export default function AdminProduction() {
             <div key={first.orderId} className="pj-order">
               <div className="pj-head">
                 <strong>{first.orderReference} · {first.customerName}</strong>
-                <small className="muted">promised for {first.dueDate}</small>
+                <small className="muted">{first.dueDate ? `promised for ${first.dueDate}` : 'Production date to confirm'}</small>
               </div>
               {jobs.map((job) => {
                 const due = dueText(job);
@@ -115,6 +117,11 @@ export default function AdminProduction() {
                     <div>
                       <strong>{job.name}{job.qty > 1 ? ` x${job.qty}` : ''}</strong>
                       <small className="muted">{[job.sizeLabel, job.finish].filter(Boolean).join(' · ')}</small>
+                      {job.approvedDesign ? <details className="wall-job"><summary>Approved design / revision {job.approvedDesign.revision}</summary>
+                        <WallImage id={job.approvedDesign.design.options.find((option) => option.id === job.approvedDesign?.design.selectedOptionId)?.imageId || ''} alt="Approved arrangement for this job" />
+                        <p className="wall-spec">{job.approvedDesign.design.options.find((option) => option.id === job.approvedDesign?.design.selectedOptionId)?.specification}</p>
+                        <p className="wall-spec">{job.approvedDesign.design.measurements}</p>
+                      </details> : null}
                     </div>
                     <span className={`pill ${due.tone}`}>{due.text}</span>
                     <select className="ad-select" value={job.stage} aria-label={`Stage for ${job.name}`}

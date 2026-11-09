@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Package } from '@/lib/icons';
 import { useAccount } from '@/components/account';
+import { PayNow } from '@/components/pay-now';
+import { deviceOrders, type DeviceOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
 
 /**
@@ -16,6 +18,7 @@ import { money } from '@/data/catalogue';
  */
 
 type Order = {
+  id: string;
   reference: string; status: string; payment: string; area: string;
   dueDate: string; createdAt: string; totalMinor: number; paidMinor: number;
   items: Array<{ slug: string; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number }>;
@@ -34,6 +37,8 @@ export default function AccountPage() {
   const { customer, ready, signOut, ask } = useAccount();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [notice, setNotice] = useState('');
+  const [device, setDevice] = useState<DeviceOrder[]>([]);
+  useEffect(() => { setDevice(deviceOrders()); }, []);
 
   // The Google callback sends people back here with a message when something
   // went wrong, because there is nowhere better to tell them.
@@ -60,16 +65,35 @@ export default function AccountPage() {
   if (!customer) {
     return (
       <main className="shell section acc-page">
-        <h1>Your account</h1>
-        <p className="acc-quiet">
-          Sign in to see your orders and where each one has got to.
-        </p>
+        <h1>Your orders</h1>
         {notice ? <p className="acc-error" role="alert">{notice}</p> : null}
-        <div className="hero-actions">
-          <button type="button" className="btn btn-brass" onClick={() => ask('/account')}>
-            Sign in or create an account
-          </button>
-          <a className="btn btn-ghost" href="/#shop">Back to the shop <ArrowRight size={16} /></a>
+
+        {/* Guests: what was ordered on this phone or computer, each with the
+            way back to paying for it. No account needed. */}
+        {device.length ? (
+          <section className="acc-orders">
+            <h2><Package size={17} /> Ordered on this device</h2>
+            {device.map((order) => (
+              <a className="acc-device" key={order.id} href={`/pay/${order.id}`}>
+                <span>
+                  <strong>{order.reference}</strong>
+                  <small>Placed {new Date(order.placedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+                </span>
+                {order.totalMinor ? <span className="price">{money(order.totalMinor)}</span> : null}
+                <em>View and pay <ArrowRight size={14} /></em>
+              </a>
+            ))}
+          </section>
+        ) : (
+          <p className="acc-quiet">Orders you place on this device appear here, with the link to pay for them. No account needed.</p>
+        )}
+
+        <div className="acc-signup">
+          <p><b>Want your orders on every device?</b> An account keeps your history and details in one place. It is optional.</p>
+          <div className="hero-actions">
+            <button type="button" className="btn btn-solid" onClick={() => ask('/account')}>Sign in or create an account</button>
+            <a className="btn btn-line" href="/shop">Back to the shop <ArrowRight size={16} /></a>
+          </div>
         </div>
       </main>
     );
@@ -130,9 +154,15 @@ export default function AccountPage() {
             ))}
 
             <footer>
-              <span>Promised for {order.dueDate}</span>
+              <span>{order.dueDate ? `Promised for ${order.dueDate}` : 'Date confirmed once the down payment is in'}</span>
               <strong className="price">{money(order.totalMinor)}</strong>
             </footer>
+            {order.payment !== 'paid' && order.status !== 'cancelled' && order.id ? (
+              <div className="acc-pay">
+                {order.paidMinor > 0 ? <small>{money(order.totalMinor - order.paidMinor)} left to pay</small> : <span />}
+                <PayNow orderId={order.id} label={order.paidMinor > 0 ? 'Pay the balance' : 'Pay now'} />
+              </div>
+            ) : null}
           </article>
         ))}
       </section>

@@ -1,0 +1,32 @@
+
+/* Wall design: the same readable proposal in the back office and client link. */
+.wall-editor, .wall-review { min-width: 0; display: grid; gap: 20px; }
+.wall-editor fieldset { min-width: 0; border: 1px solid var(--line, #ded8cc); padding: 18px; border-radius: 10px; }
+.wall-editor legend { padding: 0 8px; font-weight: 600; }
+.wall-heading { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.wall-heading h2, .wall-heading h3 { margin: 0; }
+.wall-brief { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 22px; }
+.wall-brief > div, .wall-fields { min-width: 0; display: grid; gap: 12px; align-content: start; }
+.wall-editor label, .wall-response label { display: grid; gap: 7px; font-size: .9rem; }
+.wall-editor input[type=file] { display: block; max-width: 100%; width: 100%; font-size: .85rem; }
+.wall-editor textarea, .wall-response textarea { width: 100%; min-height: 110px; resize: vertical; font: inherit; padding: 12px; border: 1px solid var(--line, #ded8cc); border-radius: 6px; background: var(--paper, #fffdf8); color: inherit; box-sizing: border-box; }
+.wall-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.wall-image { display: block; width: 100%; max-height: 420px; object-fit: contain; background: #ece8df; border-radius: 8px; }
+.wall-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.wall-option { min-width: 0; border: 1px solid var(--line, #ded8cc); border-radius: 12px; overflow: hidden; background: var(--paper, #fffdf8); }
+.wall-option.is-selected { border: 2px solid #756044; }
+.wall-option .wall-image { border-radius: 0; aspect-ratio: 4/3; }
+.wall-option-body { display: grid; gap: 10px; padding: 18px; }
+.wall-option-body h3, .wall-option-body p { margin: 0; }
+.wall-spec { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.wall-measurements, .wall-request { padding: 18px; border-radius: 8px; background: #eee9de; color: #3c352c; }
+.wall-original summary, .wall-response summary, .wall-job summary { cursor: pointer; padding: 10px 0; }
+.wall-original .wall-image { max-width: 520px; margin-top: 10px; }
+.wall-check { display: flex !important; gap: 10px; align-items: flex-start; line-height: 1.5; }
+.wall-check input { flex: 0 0 auto; margin-top: 5px; width: 18px; height: 18px; }
+.wall-response { display: grid; gap: 18px; margin: 24px 0; }
+.wall-response details > button { margin-top: 12px; }
+.wall-review { margin-bottom: 22px; }
+.wall-job .wall-image { max-width: 400px; }
+.wall-review button:disabled, .wall-response button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 650px) { .wall-brief { grid-template-columns: 1fr; } .wall-editor fieldset { padding: 12px; } }

@@ -1,10 +1,10 @@
-import { ArrowRight, Truck, Ruler, ShieldCheck } from '@/lib/icons';
+import { ArrowRight, MessageCircle, ShieldCheck, Truck } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
-import { HeroSizer } from '@/components/hero-sizer';
-import { AddToBag } from '@/components/cart';
-import { brandById, categoriesFor, featuredFor, money, productsFor, type Product } from '@/data/catalogue';
-import { roomById } from '@/data/rooms';
+import { ProductCard } from '@/components/product-card';
+import { HeroCarousel, type Slide } from '@/components/hero-carousel';
+import { aisleOf, featuredFor, money, productsFor, soldOut, type Aisle, type Product } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
+import { getSettings } from '@/lib/settings';
 
 // Read on every request (through a twenty second cache), because the catalogue
 // is edited in the back office now and a page frozen at build time would keep
@@ -15,231 +15,105 @@ const BRAND = 'tfs';
 const WHATSAPP = '2348168572880';
 
 /**
- * The three rooms the hero offers. Every number comes from data/rooms.ts.
- *
- * It used to carry its own table of hang points, tuned by eye against the
- * hero's cropped box, which drifted away from the measured ones the /try page
- * and the WhatsApp preview use. The crop is now undone inside the sizer, so
- * there is one set of measurements and three things reading it.
+ * The banner's slides, all her own photographs. Each says one thing and offers
+ * the next step for that thing. To change the order or the words, edit here.
  */
-const HERO_ROOMS = ['living-room', 'bedroom', 'hotel-room'].flatMap((id) => {
-  const room = roomById(id);
-  if (!room) return [];
-  return [{
-    id: room.id,
-    name: room.name,
-    photo: room.photo,
-    widthPerInch: room.placement.widthPerInch,
-    centreX: room.placement.hang.x,
-    centreY: room.placement.hang.y,
-    tilt: room.placement.tilt,
-    reference: room.placement.reference,
-  }];
-});
+const SLIDES: Slide[] = [
+  {
+    tab: 'Home', eyebrow: 'Frames and decor · Lagos', title: 'Art that feels like home.',
+    lede: 'Ready-to-hang frames and home decor, delivered nationwide. Or bring your own photo and we will frame it.',
+    image: 'tree-landscape.jpg', alt: 'A large framed tree print in the shop, in front of shelves of decor', focus: 'center 60%',
+    primary: { label: 'Shop now', href: '/shop' }, secondary: { label: 'Custom framing', href: '/custom' },
+  },
+  {
+    tab: 'Large', eyebrow: 'Statement pieces', title: 'Go big. Make the wall count.',
+    lede: 'Pieces up to six feet tall, for the living room and stairwell walls that a small frame gets lost on.',
+    image: 'ashford.jpg', alt: 'Two tall framed pieces standing in the shop, taller than the person beside them', focus: 'center 45%',
+    primary: { label: 'Shop statement pieces', href: '/shop?cats=statement' }, secondary: { label: 'See it on your wall', href: '/try' },
+  },
+  {
+    tab: 'Decor', eyebrow: 'Frames and decor together', title: 'Finish the room, not just the wall.',
+    lede: 'Sculpture, vases and ornaments chosen alongside your frames, from the same shop and in one delivery.',
+    image: 'triptych.jpg', alt: 'A three panel framed set in front of shelves of gold and white decor', focus: 'center 40%',
+    primary: { label: 'Shop decor', href: '/shop?aisle=decor' }, secondary: { label: 'Shop frames', href: '/shop?aisle=frames' },
+  },
+  {
+    tab: 'Hotels', eyebrow: 'Hotels, short-lets and homes', title: 'Hung, level and ready for guests.',
+    lede: 'One look repeated across every room, priced per room and installed by us before your handover date.',
+    image: 'tree-diptych.jpg', alt: 'A two panel tree print hung over a bed in a finished bedroom', focus: 'center 55%',
+    primary: { label: 'Hotels and projects', href: '/projects' }, secondary: { label: 'Split panels', href: '/shop?cats=panels' },
+  },
+  {
+    tab: 'Custom', eyebrow: 'Custom framing', title: 'Your photo, framed properly.',
+    lede: 'Choose the size and finish, see it to scale on a wall, and see the price before you order.',
+    image: 'portrait.jpg', alt: 'The team holding framed portraits in the shop', focus: 'center 55%',
+    primary: { label: 'Design your frame', href: '/custom' }, secondary: { label: 'Ask on WhatsApp', href: `https://wa.me/${WHATSAPP}` },
+  },
+];
 
-/** Only pieces whose image is the artwork itself. See `previewable`. */
-const heroPieces = (list: Product[]) => list
-  .filter((product) => product.previewable && product.image)
-  .map((product) => ({
-    slug: product.slug,
-    name: product.name,
-    image: product.image,
-    widthInches: product.dims.width,
-    heightInches: product.dims.height,
-  }));
-
-
+/**
+ * A shop front, not a brochure.
+ *
+ * The page used to open with a dark full-screen panel, a draggable wall
+ * preview, a moving ticker and three illustrated steps before a single price
+ * appeared. Customers who came to buy had to scroll past all of it. Now it is:
+ * one short banner with two buttons, what is selling, the three ways in with a
+ * starting price on each, and one line of reassurance. The wall preview still
+ * lives at /try and on the product pages, where someone deciding on a size
+ * actually needs it.
+ */
 export default async function Home() {
-  const list = await liveProducts();
-  const HERO_PIECES = heroPieces(list);
-  const brand = brandById(BRAND)!;
-  const categories = categoriesFor(BRAND);
-  const featured = featuredFor(list, BRAND);
+  const [list, { custom }] = await Promise.all([liveProducts(), getSettings()]);
   const all = productsFor(list, BRAND);
+  const featured = featuredFor(list, BRAND);
+  // Selling now: featured first, then the rest, sold out pieces last.
+  const selling = [...featured, ...all.filter((product) => !product.featured)]
+    .sort((a, b) => Number(soldOut(a)) - Number(soldOut(b)))
+    .slice(0, 8);
+
+  const from = (aisle: Aisle) => {
+    const prices = all.filter((product) => aisleOf(product) === aisle && !soldOut(product)).map((product) => product.priceMinor);
+    return prices.length ? Math.min(...prices) : null;
+  };
+  const tiles: Array<{ href: string; title: string; image: string; fromMinor: number | null; empty: string }> = [
+    { href: '/shop?aisle=frames', title: 'Frames', image: 'art-queen-gold.jpg', fromMinor: from('frames'), empty: 'Wall art, ready to hang' },
+    { href: '/shop?aisle=decor', title: 'Decor', image: 'install-bedroom.jpg', fromMinor: from('decor'), empty: 'New pieces coming in' },
+    { href: '/custom', title: 'Custom framing', image: 'portrait.jpg', fromMinor: custom.enabled ? custom.minimumMinor : null, empty: 'Your photo, your size' },
+  ];
 
   return (
-    <main>
-      {/*
-        Full bleed, split, and the right half runs off the edge of the screen.
+    <main className="home">
+      <HeroCarousel slides={SLIDES} />
 
-        The left panel says what this is. The right half is the product itself,
-        working: a real room, a real frame, and a corner you drag to change the
-        size. Every other frame shop opens with a photograph of a frame. This
-        one opens with the question its customers actually have, already being
-        answered.
-
-        The strip underneath is the whole journey in three steps, so nobody has
-        to hunt for the way through.
-      */}
-      <section className="hero-bleed">
-        <div className="hero-panel">
-          <div className="hero-copy">
-            <p className="eyebrow">{brand.tagline}</p>
-            <h1 className="hero-title">
-              <span>The wall is</span>
-              <span>the last thing</span>
-              <span>anyone <em>finishes.</em></span>
-            </h1>
-            <p className="hero-lede">
-              Wall frames sized properly for the room they are going into, and delivered nationwide.
-              Buy a piece here, or send us the wall and we will work it out with you.
-            </p>
-            <div className="hero-actions">
-              <a className="btn btn-brass" href="/try"><Ruler size={16} /> See it on your wall</a>
-              <a className="btn btn-ghost" href="#shop">Shop the frames <ArrowRight size={16} /></a>
-            </div>
-            <dl className="hero-facts">
-              <div><dt>2 to 4 days</dt><dd>Lagos delivery</dd></div>
-              <div><dt>Nationwide</dt><dd>Quoted before you pay</dd></div>
-              <div><dt>Any size</dt><dd>Made to order</dd></div>
-            </dl>
-          </div>
+      <section className="shell home-section">
+        <div className="home-head">
+          <h2>Selling now</h2>
+          <a href="/shop">See everything <ArrowRight size={15} /></a>
         </div>
-
-        {/* Not a picture of the product. The product, working. See
-            components/hero-sizer.tsx for why this replaced a rotating collage. */}
-        <HeroSizer rooms={HERO_ROOMS} pieces={HERO_PIECES} />
-      </section>
-
-      {/* The shortest route through the business, said once, near the top.
-          Each step is a link to the thing it describes, so the strip is the
-          navigation rather than a description of it. */}
-      <section className="shell steps" aria-label="How it works">
-        <a href="/try">
-          <span className="steps-n">01</span>
-          <strong>Find your size</strong>
-          <small>Photograph your wall and we measure it. The piece is drawn at the size it really is.</small>
-          <em>Size my wall <ArrowRight size={14} /></em>
-        </a>
-        <a href="#shop">
-          <span className="steps-n">02</span>
-          <strong>Choose the piece</strong>
-          <small>Single frames, split panels, gallery sets. Every price on the page, nothing to request.</small>
-          <em>Browse the shop <ArrowRight size={14} /></em>
-        </a>
-        <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer">
-          <span className="steps-n">03</span>
-          <strong>Order and we deliver</strong>
-          <small>Your cart goes to WhatsApp with sizes and total. Delivery confirmed before you pay.</small>
-          <em>Talk to the shop <ArrowRight size={14} /></em>
-        </a>
-      </section>
-
-      <section className="shell section" id="shop">
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">The shop</p>
-            <h2>Ready to hang</h2>
-            <p>Every piece comes finished, wired and ready for the wall. Sizes are the finished frame, not the print.</p>
-          </div>
-        </div>
-
-        <nav className="filters" aria-label="Categories">
-          <a href="#shop" aria-current="true">Everything</a>
-          {categories.map((category) => (
-            <a key={category.id} href={`#${category.id}`}>{category.name}</a>
-          ))}
-        </nav>
-
         <div className="grid">
-          {featured.map((product) => (
-            <article className="card" key={product.id}>
-              <a href={`/shop/${product.slug}`}>
-                <Artwork src={product.image} alt={product.name} shape={product.dims.shape} />
-              </a>
-              <h3><a href={`/shop/${product.slug}`}>{product.name}</a></h3>
-              <p className="card-meta">{product.sizeLabel} · {product.finish}</p>
-              <div className="card-foot">
-                <span className="price">{money(product.priceMinor)}</span>
-                {product.madeToOrder ? <span className="made">Made to order</span> : <AddToBag slug={product.slug} label="Add" />}
-              </div>
-            </article>
+          {selling.map((product: Product) => <ProductCard key={product.id} product={product} />)}
+        </div>
+      </section>
+
+      <section className="shell home-section">
+        <div className="home-head"><h2>Shop by</h2></div>
+        <div className="home-tiles">
+          {tiles.map((tile) => (
+            <a key={tile.href} className="home-tile" href={tile.href}>
+              <Artwork src={tile.image} alt="" ratio="4 / 3" />
+              <span>
+                <strong>{tile.title}</strong>
+                <small>{tile.fromMinor !== null ? `From ${money(tile.fromMinor)}` : tile.empty}</small>
+              </span>
+            </a>
           ))}
         </div>
       </section>
 
-      {categories.map((category) => {
-        const items = all.filter((product) => product.categoryId === category.id);
-        if (!items.length) return null;
-        return (
-          <section className="shell section" id={category.id} key={category.id}>
-            <div className="section-head">
-              <div>
-                <h2>{category.name}</h2>
-                <p>{category.blurb}</p>
-              </div>
-            </div>
-            <div className="grid">
-              {items.map((product) => (
-                <article className="card" key={product.id}>
-                  <a href={`/shop/${product.slug}`}>
-                    <Artwork src={product.image} alt={product.name} shape={product.dims.shape} />
-                  </a>
-                  <h3><a href={`/shop/${product.slug}`}>{product.name}</a></h3>
-                  <p className="card-meta">{product.sizeLabel} · {product.finish}</p>
-                  <div className="card-foot">
-                    <span className="price">{money(product.priceMinor)}</span>
-                    {product.madeToOrder ? <span className="made">Made to order</span> : <AddToBag slug={product.slug} label="Add" />}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        );
-      })}
-
-      <section className="projects-room">
-        <div className="shell">
-          <p className="eyebrow">Projects</p>
-          <h2>Hotels, short-lets and interior designers.</h2>
-          <p>
-            Whole floors, repeated room sets and commissioned pieces. We quote per room, install
-            ourselves, and work to your handover date.
-          </p>
-          <div className="project-grid">
-            {/* Real photographs rather than three empty placeholders. This is
-                the section that sells a whole floor of a hotel, so it was the
-                worst place on the site to be showing nothing. */}
-            <article>
-              <Artwork src="install-bedroom.jpg" alt="A two panel piece installed over a headboard" ratio="4 / 3" />
-              <h3>Repeated room sets</h3>
-              <p>One specification, priced per room and rolled out across a floor.</p>
-            </article>
-            <article>
-              <Artwork src="hero-canvas.jpg" alt="A large commissioned piece in a reception area" ratio="4 / 3" />
-              <h3>Reception and lobby</h3>
-              <p>The large single piece that carries a double height wall.</p>
-            </article>
-            <article>
-              <Artwork src="portrait.jpg" alt="Frames being prepared for installation" ratio="4 / 3" />
-              <h3>Installation</h3>
-              <p>We hang it. Templates, fixings and a straight line, done once.</p>
-            </article>
-          </div>
-          <div className="hero-actions">
-            <a className="btn btn-solid" href="/projects">See the projects room <ArrowRight size={16} /></a>
-          </div>
-        </div>
-      </section>
-
-      <section className="shell section" id="visit">
-        <div className="grid">
-          <article className="card">
-            <Ruler size={22} color="#9A7433" />
-            <h3 style={{ marginTop: 12 }}>Sized for the wall</h3>
-            <p className="card-meta">Send a photograph with a door or sofa in it and we will tell you what size actually works.</p>
-          </article>
-          <article className="card">
-            <Truck size={22} color="#9A7433" />
-            <h3 style={{ marginTop: 12 }}>Nationwide delivery</h3>
-            <p className="card-meta">Lagos within days. Everywhere else quoted when you order, before you pay.</p>
-          </article>
-          <article className="card">
-            <ShieldCheck size={22} color="#9A7433" />
-            <h3 style={{ marginTop: 12 }}>Made properly</h3>
-            <p className="card-meta">Premium finish, wired and ready to hang. Made to order pieces confirmed before production.</p>
-          </article>
-        </div>
+      <section className="shell home-trust" aria-label="Buying from us">
+        <span><Truck size={18} /> Lagos in 2 to 4 days, nationwide delivery</span>
+        <span><ShieldCheck size={18} /> Every order checked by a person before you pay</span>
+        <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Questions? WhatsApp us</a>
       </section>
     </main>
   );

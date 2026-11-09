@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'See it on your wall | The Frame Shop',
-  description: 'Put a piece on your own wall, at the size it really is, before you buy it.',
+  description: 'Put a piece on your own wall, to explore the arrangement before you buy it.',
 };
 
 /**
@@ -15,8 +15,8 @@ export const metadata = {
  * Server component: the catalogue is read here and handed down as plain data,
  * so the client bundle never carries the shop.
  */
-export default async function TryPage({ searchParams }: { searchParams: Promise<{ piece?: string }> }) {
-  const { piece } = await searchParams;
+export default async function TryPage({ searchParams }: { searchParams: Promise<{ piece?: string; wall?: string }> }) {
+  const { piece, wall } = await searchParams;
 
   /**
    * Only pieces whose image is the artwork itself.
@@ -42,12 +42,12 @@ export default async function TryPage({ searchParams }: { searchParams: Promise<
         <p className="eyebrow">Before you buy</p>
         <h1>See it on your wall</h1>
         <p>
-          Pick a room or photograph your own. The piece is drawn at the size it actually is, measured
-          against something in the picture, so what you see is the size that arrives.
+          Pick a room or photograph your own. Explore pieces and arrangements in your space. Scale is estimated from the photo;
+          confirm measurements with the shop before ordering a custom size.
         </p>
       </header>
 
-      <TryIt pieces={pieces} initialSlug={piece} />
+      {pieces.length ? <TryIt pieces={pieces} initialSlug={piece} wallImageId={wall} /> : <p>No catalogue pieces have preview images yet. The shop can still prepare a mockup for your quote.</p>}
     </main>
   );
 }

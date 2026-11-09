@@ -1,0 +1,176 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from '@/lib/icons';
+import { artworkUrl } from '@/data/catalogue';
+
+export type Slide = {
+  /** Short label under its progress bar: "Home", "Custom". */
+  tab: string;
+  eyebrow: string;
+  title: string;
+  lede: string;
+  image: string;
+  alt: string;
+  /** Where the photograph's subject sits, so a crop never cuts it off. */
+  focus?: string;
+  primary: { label: string; href: string };
+  secondary?: { label: string; href: string };
+};
+
+/** How long each slide stays: long enough to read the headline and reach a button, short enough to feel alive. */
+const DWELL_MS = 4000;
+
+/**
+ * The home page banner, as a slow carousel.
+ *
+ * CALM ON PURPOSE. One slide every six and a half seconds, a crossfade rather
+ * than a slide, and a zoom so slow it reads as the photograph breathing rather
+ * than moving. The words change with the picture, so each slide says one thing
+ * and offers its own next step.
+ *
+ * IT STOPS WHEN IT SHOULD: while a pointer is over it or a finger is on it,
+ * while anything inside has focus, when the tab is in the background, when
+ * the visitor asks their device for reduced motion, and whenever the pause
+ * button is pressed. Moving content with no way to stop it is both an
+ * accessibility failure and the quickest way to make a shop feel pushy.
+ */
+export function HeroCarousel({ slides }: { slides: Slide[] }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [cycle, setCycle] = useState(0);
+  const touch = useRef<number | null>(null);
+
+  const count = slides.length;
+  const go = useCallback((next: number) => {
+    setIndex(((next % count) + count) % count);
+    setCycle((value) => value + 1);
+  }, [count]);
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener('change', update);
+    const visibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', visibility);
+    return () => { query.removeEventListener('change', update); document.removeEventListener('visibilitychange', visibility); };
+  }, []);
+
+  // Preload the next picture so the crossfade never shows a blank.
+  useEffect(() => {
+    const next = slides[(index + 1) % count];
+    if (next) { const image = new Image(); image.src = artworkUrl(next.image); }
+  }, [index, count, slides]);
+
+  const running = !paused && !held && !reduced && !hidden && count > 1;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setTimeout(() => go(index + 1), DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, [running, index, cycle, go]);
+
+  function onKey(event: React.KeyboardEvent) {
+    if (event.key === 'ArrowRight') { event.preventDefault(); go(index + 1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); go(index - 1); }
+  }
+
+  const slide = slides[index];
+
+  return (
+    <section
+      className="hc"
+      aria-roledescription="carousel"
+      aria-label="Featured"
+      data-running={running ? 'true' : 'false'}
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setHeld(false); }}
+      onKeyDown={onKey}
+      style={{ ['--hc-dwell' as string]: `${DWELL_MS}ms` }}
+    >
+      <div className="shell hc-inner">
+        {/* The words. Every slide's copy sits in the same grid cell, so the
+            block is always as tall as the longest one and nothing below it
+            jumps when the text changes. */}
+        <div className="hc-copy">
+          {slides.map((entry, position) => (
+            <div key={entry.tab} className="hc-text" data-active={position === index ? 'true' : 'false'}
+              aria-hidden={position !== index} role="group" aria-roledescription="slide" aria-label={`${position + 1} of ${count}: ${entry.tab}`}>
+              <p className="eyebrow">{entry.eyebrow}</p>
+              {/* One page heading: the first slide's. The rest look the same but are h2s. */}
+              {position === 0 ? <h1 className="hc-title">{entry.title}</h1> : <h2 className="hc-title">{entry.title}</h2>}
+              <p className="hc-lede">{entry.lede}</p>
+              <div className="hero-actions">
+                <a className="btn btn-solid" href={entry.primary.href} tabIndex={position === index ? 0 : -1}>{entry.primary.label} <ArrowRight size={16} /></a>
+                {entry.secondary ? (
+                  <a className="btn btn-line" href={entry.secondary.href} tabIndex={position === index ? 0 : -1}
+                    {...(entry.secondary.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                    {entry.secondary.label}
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* The pictures, stacked and crossfaded. */}
+        <div
+          className="hc-art"
+          onTouchStart={(event) => { touch.current = event.touches[0].clientX; setHeld(true); }}
+          onTouchEnd={(event) => {
+            const start = touch.current;
+            touch.current = null;
+            setHeld(false);
+            if (start === null) return;
+            const moved = event.changedTouches[0].clientX - start;
+            if (Math.abs(moved) > 40) go(index + (moved < 0 ? 1 : -1));
+          }}
+        >
+          {slides.map((entry, position) => (
+            <img
+              key={entry.image}
+              src={artworkUrl(entry.image)}
+              alt={position === index ? entry.alt : ''}
+              aria-hidden={position !== index}
+              className="hc-img"
+              data-active={position === index ? 'true' : 'false'}
+              style={{ objectPosition: entry.focus ?? 'center' }}
+              loading={position === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+              {...(position === 0 ? { fetchPriority: 'high' as const } : {})}
+            />
+          ))}
+          <div className="hc-arrows">
+            <button type="button" onClick={() => go(index - 1)} aria-label="Previous slide"><ChevronLeft size={18} /></button>
+            <button type="button" onClick={() => go(index + 1)} aria-label="Next slide"><ChevronRight size={18} /></button>
+          </div>
+        </div>
+
+        <div className="hc-nav">
+          <div className="hc-bars" role="tablist" aria-label="Choose a slide">
+            {slides.map((entry, position) => (
+              <button key={entry.tab} type="button" role="tab" aria-selected={position === index}
+                aria-label={`${entry.tab}, slide ${position + 1} of ${count}`} onClick={() => go(position)}
+                className={position < index ? 'is-done' : position === index ? 'is-now' : ''}>
+                <i><b key={position === index ? `run-${cycle}` : 'still'} /></i>
+                <span>{entry.tab}</span>
+              </button>
+            ))}
+          </div>
+          {count > 1 && !reduced ? (
+            <button type="button" className="hc-pause" onClick={() => setPaused((value) => !value)}
+              aria-label={paused ? 'Play the slides' : 'Pause the slides'} aria-pressed={paused}>
+              {paused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <span className="visually-hidden" aria-live="polite">{running ? '' : `${slide.tab}: ${slide.title}`}</span>
+    </section>
+  );
+}

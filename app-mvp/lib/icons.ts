@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Every icon the site uses, imported from its own file rather than through
  * lucide's barrel.
  *
@@ -47,3 +47,21 @@ export { default as Users } from 'lucide-react/dist/esm/icons/users.mjs';
 export { default as Wallet } from 'lucide-react/dist/esm/icons/wallet.mjs';
 export { default as X } from 'lucide-react/dist/esm/icons/x.mjs';
 export { default as UserRound } from 'lucide-react/dist/esm/icons/user-round.mjs';
+export { default as Clock } from 'lucide-react/dist/esm/icons/clock.mjs';
+export { default as FileText } from 'lucide-react/dist/esm/icons/file-text.mjs';
+export { default as Copy } from 'lucide-react/dist/esm/icons/copy.mjs';
+export { default as RefreshCw } from 'lucide-react/dist/esm/icons/refresh-cw.mjs';
+export { default as Volume2 } from 'lucide-react/dist/esm/icons/volume-2.mjs';
+export { default as ExternalLink } from 'lucide-react/dist/esm/icons/external-link.mjs';
+export { default as Scissors } from 'lucide-react/dist/esm/icons/scissors.mjs';
+export { default as MoreHorizontal } from 'lucide-react/dist/esm/icons/more-horizontal.mjs';
+export { default as Upload } from 'lucide-react/dist/esm/icons/upload.mjs';
+export { default as House } from 'lucide-react/dist/esm/icons/house.mjs';
+export { default as Receipt } from 'lucide-react/dist/esm/icons/receipt.mjs';
+export { default as Search } from 'lucide-react/dist/esm/icons/search.mjs';
+export { default as SlidersHorizontal } from 'lucide-react/dist/esm/icons/sliders-horizontal.mjs';
+export { default as Pause } from 'lucide-react/dist/esm/icons/pause.mjs';
+export { default as Play } from 'lucide-react/dist/esm/icons/play.mjs';
+export { default as ChevronLeft } from 'lucide-react/dist/esm/icons/chevron-left.mjs';
+export { default as ChevronRight } from 'lucide-react/dist/esm/icons/chevron-right.mjs';
+

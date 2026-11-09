@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Trash2, Wallet } from '@/lib/icons';
+import { ArrowRight, Check, Download, Trash2, Wallet } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 import { waNumber } from '@/lib/phone';
@@ -175,6 +175,53 @@ export default function AdminMoney() {
 
   const outMinor = Math.round((Number(cost.replace(/[^\d.]/g, '')) || 0) * 100);
 
+  const running = data.categories.filter((entry) => entry.category !== 'materials').reduce((sum, entry) => sum + entry.totalMinor, 0);
+  const pl = {
+    sales: data.sold.totalMinor,
+    cost: data.margin.costMinor,
+    gross: data.sold.totalMinor - data.margin.costMinor,
+    running,
+    net: data.sold.totalMinor - data.margin.costMinor - running,
+  };
+
+  /**
+   * One CSV with every payment and expense in the period, plus the profit and
+   * loss lines, in naira. Built in the browser from what is already on screen,
+   * so it always matches the page. Opens in Excel, Google Sheets or Numbers.
+   */
+  const exportCsv = () => {
+    const cell = (value: string | number) => {
+      const text = String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const naira = (minor: number) => (minor / 100).toFixed(2);
+    const rows: Array<Array<string | number>> = [
+      ['The Frame Shop', `${RANGES[range].from} to ${RANGES[range].to}`],
+      [],
+      ['PROFIT AND LOSS', '', '', '', 'Naira'],
+      ['Sales', '', '', '', naira(pl.sales)],
+      ['Cost to make what sold', '', '', '', naira(-pl.cost)],
+      ['Gross profit', '', '', '', naira(pl.gross)],
+      ['Running costs (excluding materials)', '', '', '', naira(-pl.running)],
+      ['Profit', '', '', '', naira(pl.net)],
+      [],
+      ['MONEY IN', 'Date', 'Order', 'Customer', 'Naira', 'Method'],
+      ...data.payments.map((payment) => ['Payment', payment.receivedAt, payment.reference, payment.customerName, naira(payment.amountMinor), METHOD_LABEL[payment.method] ?? payment.method]),
+      ['Total in', '', '', '', naira(data.received.totalMinor)],
+      [],
+      ['MONEY OUT', 'Date', 'Kind', 'What', 'Naira', 'Paid to'],
+      ...data.expenses.map((expense) => ['Expense', expense.spentAt, CATEGORY_LABEL[expense.category] ?? expense.category, expense.description, naira(expense.amountMinor), expense.supplier]),
+      ['Total out', '', '', '', naira(data.spent.totalMinor)],
+    ];
+    const csv = rows.map((row) => row.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `frame-shop-money-${RANGES[range].from.slice(0, 7)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   async function addExpense() {
     if (savingOut || !what.trim() || !outMinor) return;
     setSavingOut(true); setFailed(''); setSaved('');
@@ -244,6 +291,131 @@ export default function AdminMoney() {
           <strong>{money(data.kept)}</strong>
           <small>in {RANGES[range].label}</small>
         </div>
+      </div>
+
+      {failed ? <p className="ad-fail" role="alert">{failed}</p> : null}
+      {saved ? <p className="mn-ok" role="status"><Check size={14} /> {saved}</p> : null}
+
+      {/* Tap to open. On a phone the two things she does most here sit at the
+          top, closed, rather than two long forms she has to scroll past. */}
+      <div className="mn-forms">
+      <details className="ad-panel mn-form">
+        <summary><h2>+ Money in</h2><small>Record a payment against an order</small></summary>
+        <div className="row no-grid">
+          <label className="no-wide">
+            Which order
+            <select className="ad-select" value={orderId} onChange={(event) => setOrderId(event.target.value)}>
+              <option value="">Choose an order</option>
+              {data.unpaid.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.reference} · {entry.customerName} · {money(entry.dueMinor)} still owing
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Amount, in naira
+            <input
+              className="ad-input" value={amount} inputMode="numeric"
+              placeholder={chosen ? String(Math.round(chosen.dueMinor / 100)) : '0'}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </label>
+          <label>
+            How they paid
+            <select className="ad-select" value={method} onChange={(event) => setMethod(event.target.value)}>
+              {METHODS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label>
+            When it arrived
+            <input className="ad-input" type="date" max={today()} value={receivedAt}
+              onChange={(event) => setReceivedAt(event.target.value)} />
+          </label>
+        </div>
+
+        <div className="row no-foot">
+          <div className="no-total">
+            {chosen ? (
+              <>
+                <span>After this payment</span>
+                <strong className="money">{money(Math.max(0, chosen.dueMinor - amountMinor))} left owing</strong>
+                <small>{chosen.reference} · {money(chosen.totalMinor)} total</small>
+              </>
+            ) : <span>Choose an order to record against</span>}
+          </div>
+          <button type="button" className="ad-btn ad-btn-primary" onClick={record} disabled={saving || !orderId || !amountMinor}>
+            {saving ? 'Saving...' : 'Record the payment'}
+          </button>
+        </div>
+      </details>
+
+      <details className="ad-panel mn-form">
+        <summary><h2>− Money out</h2><small>Record an expense</small></summary>
+        <div className="row no-grid">
+          <label className="no-wide">
+            What was it for
+            <input className="ad-input" value={what} placeholder="Black oak moulding, 40 lengths"
+              onChange={(event) => setWhat(event.target.value)} />
+          </label>
+          <label>
+            Kind of spend
+            <select className="ad-select" value={category} onChange={(event) => setCategory(event.target.value)}>
+              {CATEGORIES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label>
+            Amount, in naira
+            <input className="ad-input" value={cost} placeholder="0" inputMode="numeric"
+              onChange={(event) => setCost(event.target.value)} />
+          </label>
+          <label>
+            Who you paid
+            <input className="ad-input" value={supplier} placeholder="Optional"
+              onChange={(event) => setSupplier(event.target.value)} />
+          </label>
+          <label>
+            When
+            <input className="ad-input" type="date" max={today()} value={spentAt}
+              onChange={(event) => setSpentAt(event.target.value)} />
+          </label>
+        </div>
+        <div className="row no-foot">
+          <div className="no-total">
+            <span>Adding</span>
+            <strong className="money">{money(outMinor)}</strong>
+            <small>{CATEGORY_LABEL[category]}</small>
+          </div>
+          <button type="button" className="ad-btn ad-btn-primary" onClick={addExpense} disabled={savingOut || !what.trim() || !outMinor}>
+            {savingOut ? 'Saving...' : 'Record the expense'}
+          </button>
+        </div>
+      </details>
+
+      </div>
+
+      {/* Profit and loss, in the order an accountant reads it. Materials are
+          left out of running costs because what a piece costs to make is
+          already counted in "cost to make"; counting the moulding bill as well
+          would charge the same wood twice. */}
+      <div className="ad-panel mn-pl">
+        <header>
+          <h2>Profit and loss · {RANGES[range].label}</h2>
+          <button type="button" className="ad-btn" onClick={exportCsv}><Download size={14} /> Export for your accountant</button>
+        </header>
+        <div className="mn-pl-lines">
+          <div><span>Sales</span><small>{data.sold.orders} order{data.sold.orders === 1 ? '' : 's'} placed, paid or not</small><b>{money(pl.sales)}</b></div>
+          <div><span>Cost to make what sold</span><small>{data.margin.coveredPct === 100 || pl.sales === 0 ? 'From the cost on each product' : `Known for ${data.margin.coveredPct}% of sales`}</small><b>−{money(pl.cost)}</b></div>
+          <div className="is-sub"><span>Gross profit</span><small /><b>{money(pl.gross)}</b></div>
+          <div><span>Running costs</span><small>Rent, power, staff, delivery, adverts and the rest</small><b>−{money(pl.running)}</b></div>
+          <div className={pl.net < 0 ? 'is-total bad' : 'is-total'}><span>Profit</span><small>{pl.net < 0 ? 'A loss this month' : 'Before tax'}</small><b>{money(pl.net)}</b></div>
+        </div>
+        {pl.sales > 0 && data.margin.coveredPct < 100 ? (
+          <p className="row muted st-note">
+            {100 - data.margin.coveredPct}% of sales have no cost price yet, so profit reads higher than it is.{' '}
+            <a href="/admin/products">Add cost prices in Products</a>.
+          </p>
+        ) : null}
       </div>
 
       <div className="ov-money">
@@ -316,102 +488,6 @@ export default function AdminMoney() {
           <div className={data.owed.overAMonthMinor > 0 ? 'bad' : ''}>
             <span>Over a month late</span><strong>{money(data.owed.overAMonthMinor)}</strong>
           </div>
-        </div>
-      </div>
-
-      <div className="ad-panel">
-        <header><h2>Record a payment</h2><small>Money in, against an order</small></header>
-        <div className="row no-grid">
-          <label className="no-wide">
-            Which order
-            <select className="ad-select" value={orderId} onChange={(event) => setOrderId(event.target.value)}>
-              <option value="">Choose an order</option>
-              {data.unpaid.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.reference} · {entry.customerName} · {money(entry.dueMinor)} still owing
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Amount, in naira
-            <input
-              className="ad-input" value={amount} inputMode="numeric"
-              placeholder={chosen ? String(Math.round(chosen.dueMinor / 100)) : '0'}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          </label>
-          <label>
-            How they paid
-            <select className="ad-select" value={method} onChange={(event) => setMethod(event.target.value)}>
-              {METHODS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
-          </label>
-          <label>
-            When it arrived
-            <input className="ad-input" type="date" max={today()} value={receivedAt}
-              onChange={(event) => setReceivedAt(event.target.value)} />
-          </label>
-        </div>
-
-        {failed ? <p className="ad-fail" role="alert">{failed}</p> : null}
-        {saved ? <p className="mn-ok" role="status"><Check size={14} /> {saved}</p> : null}
-
-        <div className="row no-foot">
-          <div className="no-total">
-            {chosen ? (
-              <>
-                <span>After this payment</span>
-                <strong className="money">{money(Math.max(0, chosen.dueMinor - amountMinor))} left owing</strong>
-                <small>{chosen.reference} · {money(chosen.totalMinor)} total</small>
-              </>
-            ) : <span>Choose an order to record against</span>}
-          </div>
-          <button type="button" className="ad-btn ad-btn-primary" onClick={record} disabled={saving || !orderId || !amountMinor}>
-            {saving ? 'Saving...' : 'Record the payment'}
-          </button>
-        </div>
-      </div>
-
-      <div className="ad-panel">
-        <header><h2>Record an expense</h2><small>Money out</small></header>
-        <div className="row no-grid">
-          <label className="no-wide">
-            What was it for
-            <input className="ad-input" value={what} placeholder="Black oak moulding, 40 lengths"
-              onChange={(event) => setWhat(event.target.value)} />
-          </label>
-          <label>
-            Kind of spend
-            <select className="ad-select" value={category} onChange={(event) => setCategory(event.target.value)}>
-              {CATEGORIES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
-          </label>
-          <label>
-            Amount, in naira
-            <input className="ad-input" value={cost} placeholder="0" inputMode="numeric"
-              onChange={(event) => setCost(event.target.value)} />
-          </label>
-          <label>
-            Who you paid
-            <input className="ad-input" value={supplier} placeholder="Optional"
-              onChange={(event) => setSupplier(event.target.value)} />
-          </label>
-          <label>
-            When
-            <input className="ad-input" type="date" max={today()} value={spentAt}
-              onChange={(event) => setSpentAt(event.target.value)} />
-          </label>
-        </div>
-        <div className="row no-foot">
-          <div className="no-total">
-            <span>Adding</span>
-            <strong className="money">{money(outMinor)}</strong>
-            <small>{CATEGORY_LABEL[category]}</small>
-          </div>
-          <button type="button" className="ad-btn ad-btn-primary" onClick={addExpense} disabled={savingOut || !what.trim() || !outMinor}>
-            {savingOut ? 'Saving...' : 'Record the expense'}
-          </button>
         </div>
       </div>
 
@@ -520,8 +596,8 @@ export default function AdminMoney() {
       <p className="ov-caveat">
         "What you kept" is money that arrived minus money that left, in this period. It is not the
         same as profit: buying ₦200,000 of moulding in one month that sells across the next three
-        makes this month look bad and the next two look better than they were. A true profit figure
-        needs the cost of making each piece, which is not in the system yet.
+        makes this month look bad and the next two look better than they were. The profit and loss
+        above is the truer figure, and gets more accurate as cost prices are added to products.
         <a href="/admin/orders" style={{ marginLeft: 6 }}>Open orders <ArrowRight size={12} style={{ verticalAlign: -1 }} /></a>
       </p>
     </AdminShell>

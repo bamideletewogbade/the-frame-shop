@@ -43,6 +43,9 @@ export const GET = withCustomer('account/orders', async (_request, customer) => 
       const lines = byOrder.get(str(row.id)) ?? [];
       const itemsMinor = lines.reduce((sum, line) => sum + num(line.unit_minor) * num(line.qty), 0);
       return {
+        // The id is what the pay page is addressed by. It is the customer's own
+        // order, scoped to them in the query above.
+        id: str(row.id),
         reference: str(row.reference),
         status: str(row.status),
         payment: str(row.payment),

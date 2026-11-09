@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Sparkles, Trash2, X } from '@/lib/icons';
-import { artworkUrl, categories, money, type Product, type ProductStatus } from '@/data/catalogue';
+import { AI_ENABLED } from '@/lib/features';
+import { AISLES, artworkUrl, categories, money, type Product, type ProductStatus } from '@/data/catalogue';
 
 /**
  * Adding or changing one piece, in a drawer over the product list.
@@ -235,7 +236,12 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
             <label>
               Category
               <select className="ad-select" value={draft.categoryId} onChange={(event) => set('categoryId', event.target.value)}>
-                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                {AISLES.map((aisle) => (
+                  <optgroup key={aisle.id} label={aisle.name}>
+                    {categories.filter((category) => category.aisle === aisle.id)
+                      .map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </label>
             <label>
@@ -298,13 +304,15 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
           <label className="pe-blurb">
             <span>
               Description
-              <button type="button" className="ad-btn pe-write" onClick={write} disabled={Boolean(busy) || !draft.name}
-                title="Drafts a description in your shop's voice from the details above. Anything you have typed is used as notes.">
-                <Sparkles size={14} /> {busy === 'write' ? 'Writing…' : 'Write it for me'}
-              </button>
+              {AI_ENABLED ? (
+                <button type="button" className="ad-btn pe-write" onClick={write} disabled={Boolean(busy) || !draft.name}
+                  title="Drafts a description in your shop's voice from the details above. Anything you have typed is used as notes.">
+                  <Sparkles size={14} /> {busy === 'write' ? 'Writing…' : 'Write it for me'}
+                </button>
+              ) : null}
             </span>
             <textarea className="ad-area" maxLength={600} value={draft.blurb}
-              placeholder="One or two sentences on what this piece does on a wall. Or jot a few notes and press Write it for me."
+              placeholder="One or two sentences on what this piece does on a wall."
               onChange={(event) => set('blurb', event.target.value)} />
           </label>
 

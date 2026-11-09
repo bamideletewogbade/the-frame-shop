@@ -62,6 +62,9 @@ export const POST = withCustomer('cart', async (request, customer) => {
     if (error instanceof Error && error.message.startsWith('Unknown piece')) {
       return fail(error.message, 400);
     }
+    if (error instanceof Error && error.message.startsWith('Sold out: ')) {
+      return fail(error.message.slice('Sold out: '.length), 409);
+    }
     throw error;
   }
 });

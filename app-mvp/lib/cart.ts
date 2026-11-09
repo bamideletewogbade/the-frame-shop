@@ -17,6 +17,7 @@
 
 import { db } from '@/lib/db';
 import { liveProducts } from '@/lib/products';
+import { soldOut } from '@/data/catalogue';
 
 export type CartLine = { slug: string; qty: number };
 
@@ -31,6 +32,14 @@ const clamp = (qty: number) => Math.min(MAX_QTY, Math.max(1, Math.round(qty) || 
 // Live pieces only. A hidden or draft piece cannot be added, and one that was
 // taken down while it sat in a cart drops out on the next read.
 const known = async (slug: string) => (await liveProducts()).some((product) => product.slug === slug);
+
+/** Sold out pieces cannot be added; counted pieces cap at what is left. */
+async function available(slug: string, qty: number) {
+  const product = (await liveProducts()).find((entry) => entry.slug === slug);
+  if (!product) throw new Error(`Unknown piece: ${slug}`);
+  if (soldOut(product)) throw new Error(`Sold out: ${product.name} has sold out.`);
+  return typeof product.stock === 'number' && !product.madeToOrder ? Math.min(qty, product.stock) : qty;
+}
 
 export async function readCart(customerId: string): Promise<CartLine[]> {
   const sql = db();
@@ -50,14 +59,14 @@ export async function readCart(customerId: string): Promise<CartLine[]> {
 
 /** Adds to whatever is already there. The verb people mean by "add". */
 export async function addToCart(customerId: string, slug: string, qty = 1): Promise<CartLine[]> {
-  if (!await known(slug)) throw new Error(`Unknown piece: ${slug}`);
+  const most = await available(slug, MAX_QTY);
   const sql = db();
 
   await sql`
     insert into cart_items (customer_id, product_slug, qty)
-    values (${customerId}, ${slug}, ${clamp(qty)})
+    values (${customerId}, ${slug}, ${Math.min(most, clamp(qty))})
     on conflict (customer_id, product_slug) do update
-      set qty = least(${MAX_QTY}, cart_items.qty + ${clamp(qty)}), updated_at = now()
+      set qty = least(${most}, cart_items.qty + ${clamp(qty)}), updated_at = now()
   `;
 
   return readCart(customerId);
@@ -73,11 +82,12 @@ export async function setCartQty(customerId: string, slug: string, qty: number):
     return readCart(customerId);
   }
 
+  const capped = await available(slug, clamp(qty));
   await sql`
     insert into cart_items (customer_id, product_slug, qty)
-    values (${customerId}, ${slug}, ${clamp(qty)})
+    values (${customerId}, ${slug}, ${capped})
     on conflict (customer_id, product_slug) do update
-      set qty = ${clamp(qty)}, updated_at = now()
+      set qty = ${capped}, updated_at = now()
   `;
 
   return readCart(customerId);

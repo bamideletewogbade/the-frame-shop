@@ -1,3 +1,4 @@
+import { AI_ENABLED, aiOff } from '@/lib/features';
 import { dbError } from '@/lib/db';
 import { followups, markChased, setNote, snooze } from '@/lib/followup';
 
@@ -22,6 +23,7 @@ function failed(where: string, error: unknown) {
 }
 
 export async function GET(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   try {
     // The link in a chase message has to open on the shop's own address,
     // whichever one this admin is being used from.
@@ -30,6 +32,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  if (!AI_ENABLED) return aiOff();
   let input: Record<string, unknown>;
   try { input = (await request.json()) as Record<string, unknown>; } catch { return Response.json({ error: 'Send a change.' }, { status: 400 }); }
   const id = typeof input.id === 'string' ? input.id.slice(0, 64) : '';

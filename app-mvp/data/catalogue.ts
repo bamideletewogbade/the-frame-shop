@@ -26,9 +26,22 @@ export type Brand = {
   live: boolean;
 };
 
+/**
+ * The two aisles of the one shop. Ope sells frames and decor under one name,
+ * so a customer browses both from the same page, one cart, one checkout.
+ * Custom framing is the third door, but it is a builder, not an aisle.
+ */
+export type Aisle = 'frames' | 'decor';
+
+export const AISLES: { id: Aisle; name: string; blurb: string }[] = [
+  { id: 'frames', name: 'Frames', blurb: 'Wall art, ready to hang. Sizes are the finished frame.' },
+  { id: 'decor', name: 'Decor', blurb: 'Mirrors, vases, ornaments and the finishing touches.' },
+];
+
 export type Category = {
   id: string;
   brandId: string;
+  aisle: Aisle;
   name: string;
   blurb: string;
 };
@@ -85,7 +98,22 @@ export type Product = {
   status?: ProductStatus;
   /** Working days to make, for made to order pieces. Null when not stated. */
   leadTimeDays?: number | null;
+  /**
+   * How many the shop has. Null or missing means the piece is not counted and
+   * is always available; a number means it is counted, and zero is sold out.
+   * Orders take from it automatically (lib/repo.ts takeStock).
+   */
+  stock?: number | null;
 };
+
+/** Counted, not made to order, and none left. */
+export const soldOut = (product: Pick<Product, 'madeToOrder' | 'stock'>) =>
+  !product.madeToOrder && typeof product.stock === 'number' && product.stock <= 0;
+
+/** "Only 2 left": counted and down to the last few. */
+export const fewLeft = (product: Pick<Product, 'madeToOrder' | 'stock'>) =>
+  !product.madeToOrder && typeof product.stock === 'number' && product.stock > 0 && product.stock <= 3
+    ? product.stock : 0;
 
 export type ProductStatus = 'live' | 'draft' | 'hidden';
 
@@ -115,11 +143,17 @@ export const brands: Brand[] = [
 ];
 
 export const categories: Category[] = [
-  { id: 'gallery-walls', brandId: 'tfs', name: 'Gallery walls', blurb: 'Sets that fill a wall properly, hung as one piece.' },
-  { id: 'statement', brandId: 'tfs', name: 'Statement pieces', blurb: 'One large frame that carries the whole room.' },
-  { id: 'panels', brandId: 'tfs', name: 'Split panels', blurb: 'One artwork across two or three frames, hung almost touching.' },
-  { id: 'portraits', brandId: 'tfs', name: 'Portraits', blurb: 'Your own photographs, framed to last.' },
-  { id: 'words', brandId: 'tfs', name: 'Words and scripture', blurb: 'Text pieces for hallways, bedrooms and offices.' },
+  { id: 'gallery-walls', brandId: 'tfs', aisle: 'frames', name: 'Gallery walls', blurb: 'Sets that fill a wall properly, hung as one piece.' },
+  { id: 'statement', brandId: 'tfs', aisle: 'frames', name: 'Statement pieces', blurb: 'One large frame that carries the whole room.' },
+  { id: 'panels', brandId: 'tfs', aisle: 'frames', name: 'Split panels', blurb: 'One artwork across two or three frames, hung almost touching.' },
+  { id: 'portraits', brandId: 'tfs', aisle: 'frames', name: 'Portraits', blurb: 'Your own photographs, framed to last.' },
+  { id: 'words', brandId: 'tfs', aisle: 'frames', name: 'Words and scripture', blurb: 'Text pieces for hallways, bedrooms and offices.' },
+  // Decor. Same brand, same cart: the decor pieces are added in the back
+  // office under these categories and appear in the Decor aisle.
+  { id: 'mirrors', brandId: 'tfs', aisle: 'decor', name: 'Mirrors', blurb: 'Wall and floor mirrors that open a room up.' },
+  { id: 'vases', brandId: 'tfs', aisle: 'decor', name: 'Vases and bowls', blurb: 'For a console, a shelf or the centre of a table.' },
+  { id: 'ornaments', brandId: 'tfs', aisle: 'decor', name: 'Ornaments and sculpture', blurb: 'Small pieces that finish a surface.' },
+  { id: 'candles', brandId: 'tfs', aisle: 'decor', name: 'Candles and lighting', blurb: 'Holders, lanterns and warm light.' },
 ];
 
 /**
@@ -239,6 +273,9 @@ export const liveBrands = () => brands.filter((brand) => brand.live);
 export const brandById = (id: string) => brands.find((brand) => brand.id === id);
 export const categoriesFor = (brandId: string) => categories.filter((category) => category.brandId === brandId);
 export const categoryById = (id: string) => categories.find((category) => category.id === id);
+export const categoriesInAisle = (aisle: Aisle) => categories.filter((category) => category.aisle === aisle);
+/** A product's aisle, from its category. Unknown categories count as frames. */
+export const aisleOf = (product: Pick<Product, 'categoryId'>): Aisle => categoryById(product.categoryId)?.aisle ?? 'frames';
 
 // Each helper takes the list it reads from. The list comes from the database
 // now, so a helper that quietly read a module-level array would be reading the

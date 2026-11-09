@@ -6,18 +6,20 @@ This folder is the product. The commercial relationship, discovery notes and pri
 
 ## Status
 
-**Nothing is signed.** There is a working preview build in `app-mvp/`, built to win the work rather than because the work is agreed. Every price and product in it is invented. See [app-mvp/README.md](file:///c:/Users/HP/Desktop/Side%20Hustle/The-Frame-Shop/app-mvp/README.md).
+**First client intro call completed on 2026-10-01.** Ope saw the preview build in `app-mvp/` and loved what's already built. Because she was occupied during the daytime call, an in-depth follow-up meeting is scheduled for tonight from **8:30 PM WAT (Naija time) upwards** to walk through the operational workflow, Google Business Profile finding, and starter packages.
 
-What runs today: the storefront, the projects room, a bag that hands off to WhatsApp, a passcode-protected back office, a "see it on your wall" preview that hangs a piece on the customer's own photograph at true size, and five AI routes on OpenRouter (customer chat, wall photograph sizing, room measuring, a photographic render, and a WhatsApp conversation to draft order extractor for staff).
+The current local build contains the shop, wall preview, customer account/order flow and a database-backed back office: enquiries, quotes, orders, products/stock, customers, money, production, deliveries, settings and the agent console.
 
-What is not built: card checkout, the WhatsApp agent, a database, and five of the admin modules.
+The wall-design workflow now connects private client photos and up to three priced mockups to a revisioned quote. A selected, approved design is saved with the order and visible to the workshop. See `docs/WALL-DESIGN-WORKFLOW.md` for the workflow, validation and remaining boundaries.
+
+These are implementation statements, not a production launch claim. Card checkout and named staff accounts are still outstanding. WhatsApp integration code and its local console do not establish that her business number is connected.
 
 | | |
 |---|---|
 | Client | Ope, The Frame Shop (@theframe_shop, @tfs_gallery, @decors_store) |
 | Market | Lagos, Nigeria. Prices in NGN |
 | Contact route | One WhatsApp number: +234 816 857 2880 |
-| Blocking | Her answers to the questions page, and the checkout decision below |
+| Next milestone | Deep-dive meeting tonight (2026-10-01, ~8:30 PM+ WAT) to finalize starter scope |
 
 ## What is being built
 
