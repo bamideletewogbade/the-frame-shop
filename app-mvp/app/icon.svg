@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#141310"/>
+  <rect x="9" y="13" width="46" height="38" fill="none" stroke="#C9A961" stroke-width="3.2"/>
+  <rect x="14.5" y="18.5" width="35" height="27" fill="none" stroke="#C9A961" stroke-width="1.2"/>
+  <text x="32" y="38.4" text-anchor="middle" font-family="Fraunces, Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="0.5" fill="#FFFFFF">TFS</text>
+</svg>

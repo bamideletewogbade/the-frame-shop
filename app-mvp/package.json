@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "check:db": "node --env-file=.env scripts/check-database.mjs",
     "build": "next build",
     "start": "next start",
     "db:setup": "node --env-file=.env scripts/db-setup.mjs",

@@ -217,7 +217,7 @@ export function BuyBar({ slug }: { slug: string }) {
   return (
     <div className={away ? 'buybar is-away' : 'buybar'} aria-hidden={away || undefined}>
       <span>
-        <strong>{money(product.priceMinor)}</strong>
+        <strong>{money(product.priceMinor)}{product.wasMinor ? <s>{money(product.wasMinor)}</s> : null}</strong>
         <small>{product.sizeLabel}</small>
       </span>
       {soldOut(product) ? (
@@ -314,7 +314,10 @@ function CartDrawer() {
                       ? <small className="stock-note is-out">Only {maxStock} left.</small>
                       : fewLeft(row.product) ? <small className="stock-note">Only {row.product.stock} left</small> : null}
                 </div>
-                <span className="price">{money(row.product.priceMinor * row.qty)}</span>
+                <span className="price">
+                  {money(row.product.priceMinor * row.qty)}
+                  {row.product.wasMinor ? <s className="was">{money(row.product.wasMinor * row.qty)}</s> : null}
+                </span>
               </div>
             );
           })}

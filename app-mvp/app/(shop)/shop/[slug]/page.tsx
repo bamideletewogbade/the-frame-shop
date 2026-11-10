@@ -1,8 +1,12 @@
 import { ArrowLeft, Ruler } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { AddToBag, BuyBar } from '@/components/cart';
-import { ProductCard } from '@/components/product-card';
-import { fewLeft, money, relatedTo, soldOut } from '@/data/catalogue';
+import { ProductCard, SaleTag } from '@/components/product-card';
+import { fewLeft, money, percentOff, relatedTo, soldOut } from '@/data/catalogue';
+
+/** "30 November", from YYYY-MM-DD, without letting a timezone move the day. */
+const saleEnd = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 import { liveProduct, liveProducts } from '@/lib/products';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +46,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     );
   }
 
-  const related = relatedTo(list, product);
+  const related = relatedTo(list, product, 4);
+  const off = percentOff(product);
 
   return (
     <main className="product-page-pad">
@@ -60,6 +65,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           there is no photograph, so an empty slot is the shape of the frame
           rather than a generic rectangle.
         */}
+        <div className="product-art">
+        {off && !soldOut(product) ? <SaleTag off={off} large /> : null}
         <Artwork
           src={product.image}
           alt={product.name}
@@ -69,12 +76,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           fit="whole"
           priority
         />
+        </div>
         <div>
           <a className="back-link" href="/shop" style={{ color: 'var(--warm)', fontSize: '.875rem' }}>
             <ArrowLeft size={14} style={{ verticalAlign: 'middle' }} /> Back to the shop
           </a>
           <h1 style={{ marginTop: 14 }}>{product.name}</h1>
-          <p className="product-price">{money(product.priceMinor)}</p>
+          <p className={off ? 'product-price is-sale' : 'product-price'}>{money(product.priceMinor)}</p>
+          {off && product.wasMinor ? (
+            <p className="product-sale">
+              <s aria-label={`Regular price ${money(product.wasMinor)}`}>{money(product.wasMinor)}</s>
+              <span className="save">Save {money(product.wasMinor - product.priceMinor)} · {off}% off</span>
+              {product.saleEndsOn ? <span className="ends">Sale price until {saleEnd(product.saleEndsOn)}.</span> : null}
+            </p>
+          ) : null}
 
           <dl className="spec">
             <div><dt>Size</dt><dd>{product.sizeLabel}</dd></div>
@@ -129,7 +144,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
       {related.length > 0 ? (
         <section className="shell section">
-          <div className="section-head"><h2>Goes with this</h2></div>
+          <div className="section-head"><h2>You might also like</h2></div>
           <div className="grid">
             {related.map((item) => <ProductCard key={item.id} product={item} />)}
           </div>

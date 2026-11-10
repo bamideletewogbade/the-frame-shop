@@ -10,8 +10,16 @@ export type Slide = {
   eyebrow: string;
   title: string;
   lede: string;
+  /** The still: shown alone, or as the video's poster while it loads. */
   image: string;
   alt: string;
+  /**
+   * A short muted loop played inside the frame instead of the still, from
+   * /public/video. Vertical phone footage suits the portrait slot.
+   */
+  video?: string;
+  /** How long this slide stays, when it should not be the usual 6.5 seconds (a longer clip). */
+  dwellMs?: number;
   /** Where the photograph's subject sits, so a crop never cuts it off. */
   focus?: string;
   primary: { label: string; href: string };
@@ -19,7 +27,7 @@ export type Slide = {
 };
 
 /** How long each slide stays: long enough to read the headline and reach a button, short enough to feel alive. */
-const DWELL_MS = 4000;
+const DWELL_MS = 6500;
 
 /**
  * The home page banner, as a slow carousel.
@@ -67,11 +75,29 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
   }, [index, count, slides]);
 
   const running = !paused && !held && !reduced && !hidden && count > 1;
+  const dwell = slides[index]?.dwellMs ?? DWELL_MS;
   useEffect(() => {
     if (!running) return;
-    const timer = window.setTimeout(() => go(index + 1), DWELL_MS);
+    const timer = window.setTimeout(() => go(index + 1), dwell);
     return () => window.clearTimeout(timer);
-  }, [running, index, cycle, go]);
+  }, [running, index, cycle, go, dwell]);
+
+  // Only the slide on screen plays, from the start each time it comes round.
+  // Pause and reduced motion stop it too: the poster stays, nothing moves.
+  const videos = useRef(new Map<number, HTMLVideoElement>());
+  const lastIndex = useRef(-1);
+  useEffect(() => {
+    const arrived = lastIndex.current !== index;
+    lastIndex.current = index;
+    const still = paused || reduced || hidden;
+    videos.current.forEach((video, position) => {
+      if (position !== index) { video.pause(); return; }
+      if (arrived) video.currentTime = 0;
+      if (still) { video.pause(); return; }
+      // Autoplay can be refused (data saver); the poster then simply stays.
+      video.play().catch(() => {});
+    });
+  }, [index, paused, reduced, hidden]);
 
   function onKey(event: React.KeyboardEvent) {
     if (event.key === 'ArrowRight') { event.preventDefault(); go(index + 1); }
@@ -132,6 +158,31 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
           }}
         >
           {slides.map((entry, position) => (
+            <div key={`backdrop-${entry.tab}`} className="hc-backdrop" aria-hidden="true"
+              data-active={position === index ? 'true' : 'false'}
+              style={{ backgroundImage: position === index || position === (index + 1) % count ? `url(${artworkUrl(entry.image)})` : undefined }} />
+          ))}
+          {slides.map((entry, position) => entry.video ? (
+            <video
+              key={entry.video}
+              ref={(element) => { if (element) videos.current.set(position, element); else videos.current.delete(position); }}
+              className="hc-img hc-video"
+              data-active={position === index ? 'true' : 'false'}
+              poster={artworkUrl(entry.image)}
+              muted
+              loop
+              playsInline
+              disablePictureInPicture
+              // The first slide's clip loads straight away; the rest wait until
+              // they are next, so a phone on data does not fetch every clip.
+              preload={position === index || position === (index + 1) % count ? 'auto' : 'none'}
+              aria-label={entry.alt}
+              aria-hidden={position !== index}
+              style={{ objectPosition: entry.focus ?? 'center' }}
+            >
+              <source src={entry.video} type="video/mp4" />
+            </video>
+          ) : (
             <img
               key={entry.image}
               src={artworkUrl(entry.image)}

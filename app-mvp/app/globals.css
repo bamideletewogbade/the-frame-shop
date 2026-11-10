@@ -2182,6 +2182,56 @@ h1, .display { font-weight: 300; }
   background: var(--charcoal); color: var(--plaster); font-size: .75rem; font-weight: 500; letter-spacing: .02em;
 }
 .stock-badge.is-few { background: var(--brass-lit); color: var(--ink); }
+
+/* ---------- sale (2026-11) ----------
+   A swing tag hung from the corner of the picture on a short string, like the
+   price tags on the frames in the shop. Deep red so it reads at a glance on
+   every artwork, white type, and a slow sway on hover. */
+:root { --sale: #B3261E; --sale-deep: #8C1C16; }
+.sale-swing {
+  position: absolute; right: 14px; top: 0; z-index: 2; display: grid; justify-items: center;
+  transform-origin: 50% 0; animation: sale-in .6s var(--ease) both; pointer-events: none;
+}
+.sale-swing > i { width: 1px; height: 14px; background: rgba(28,26,23,.55); }
+.sale-swing > i::before {
+  content: ''; display: block; width: 6px; height: 6px; margin: -3px 0 0 -2.5px; border-radius: 50%; background: var(--charcoal);
+}
+.sale-swing > span {
+  position: relative; display: grid; justify-items: center; gap: 0; padding: 12px 9px 8px; min-width: 50px;
+  background: var(--sale); color: #fff; border-radius: 5px 5px 6px 6px;
+  clip-path: polygon(50% 0, 100% 10px, 100% 100%, 0 100%, 0 10px);
+  box-shadow: 0 6px 14px -6px rgba(140,28,22,.6);
+}
+.sale-swing > span::before {
+  content: ''; position: absolute; top: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #fff; opacity: .9;
+}
+.sale-swing small { font-size: .5625rem; letter-spacing: .16em; text-transform: uppercase; opacity: .9; margin-top: 2px; }
+.sale-swing b { font-size: .9375rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sale-swing.is-large { right: 22px; }
+.sale-swing.is-large > i { height: 22px; }
+.sale-swing.is-large > span { min-width: 68px; padding: 15px 12px 10px; }
+.sale-swing.is-large b { font-size: 1.25rem; }
+.card:hover .sale-swing { animation: sale-sway 1.4s ease-in-out; }
+@keyframes sale-in { from { opacity: 0; transform: rotate(-8deg) translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes sale-sway { 0%,100% { transform: rotate(0); } 25% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .sale-swing, .card:hover .sale-swing { animation: none; } }
+
+.price-pair { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.price.is-sale { color: var(--sale); }
+.price-was { color: var(--faint); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.product-sale { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; }
+.product-sale s { color: var(--faint); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.product-sale .save {
+  display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+  background: #FBE9E7; color: var(--sale-deep); font-size: .8125rem; font-weight: 600;
+}
+.product-sale .ends { flex-basis: 100%; color: var(--warm); font-size: .8125rem; }
+.product-price.is-sale { color: var(--sale); }
+.product-art { position: relative; min-width: 0; }
+.sb-switch.is-sale b { color: var(--sale); }
+.sb-switch.is-sale input { accent-color: var(--sale); }
+.buybar s { color: var(--faint); font-size: .75rem; margin-left: 6px; font-weight: 400; }
+.drawer-line .was { display: block; color: var(--faint); font-size: .75rem; font-weight: 400; text-align: right; }
 .card.is-sold-out .card-art img { filter: grayscale(.6) opacity(.75); }
 .btn.is-sold-out { opacity: .65; cursor: not-allowed; }
 .stock-note { display: block; margin-top: 4px; font-size: .75rem; color: var(--brass); }
@@ -2243,7 +2293,14 @@ h1, .display { font-weight: 300; }
    =========================================================================== */
 .site-head { position: sticky; top: 0; z-index: 60; background: #fff; border-bottom: 1px solid var(--line); }
 .sh-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 24px; min-height: 68px; }
-.sh-mark { font-family: var(--display); font-size: 1.3rem; letter-spacing: .01em; white-space: nowrap; color: var(--charcoal); }
+.sh-mark { font-family: var(--display); font-size: 1.3rem; letter-spacing: .01em; white-space: nowrap; color: var(--charcoal); gap: 10px; }
+.sh-mark .logo-mark { flex: none; }
+/* The logo's frame: brass on cream, the lighter brass on the dark footer. */
+:root { --logo-frame: var(--brass); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.foot { --logo-frame: var(--brass-lit); }
+.foot-logo { color: #FFFFFF; margin: 0 0 18px; }
+.foot-logo svg { display: block; }
 .sh-nav { display: flex; justify-content: center; gap: 30px; font-size: .9375rem; }
 .sh-nav a { color: var(--charcoal); padding: 6px 0; border-bottom: 2px solid transparent; transition: color var(--quick), border-color var(--quick); }
 .sh-nav a:hover { color: var(--brass); }
@@ -2272,7 +2329,9 @@ h1, .display { font-weight: 300; }
 @media (max-width: 900px) {
   .sh-row { grid-template-columns: auto 1fr auto; gap: 6px; min-height: 60px; }
   .sh-burger { display: inline-grid; margin-left: -10px; }
-  .sh-mark { font-size: 1.15rem; }
+  /* A phone header has room for the mark and the name only if both shrink. */
+  .sh-mark { font-size: 1.02rem; gap: 7px; }
+  .sh-mark .logo-mark { width: 29px; height: 23px; }
   .sh-nav {
     display: none; grid-column: 1 / -1; order: 10; flex-direction: column; gap: 0;
     padding: 6px 0 14px; border-top: 1px solid var(--line);
@@ -2888,3 +2947,49 @@ h1, .display { font-weight: 300; }
  .acc-card-panel { padding: 16px; }
 }
 @media(prefers-reduced-motion:reduce) { .cf-studio-frame,.cf-scene-frame { transition:none; } }
+
+
+/* A full first screen, with the catalogue revealed on scroll. */
+.hc-inner { min-height: calc(100svh - 68px); box-sizing: border-box; }
+.hc-art { height: min(76svh, 760px); max-height: none; aspect-ratio: auto; background: #f1ede6; }
+/* Every picture fills the frame edge to edge. "Contain" with padding left a
+   grey band around any photo not exactly the frame's shape. */
+.hc-img { object-fit: cover; transform: none; padding: 0; }
+.hc-img[data-active="true"] { animation: none; }
+.hc-video { width: 100%; height: 100%; }
+/* Behind each picture, the same picture blurred: where a whole photo has to
+   be shown (a phone's near-square frame), the space round it is its own
+   colours instead of grey. */
+.hc-backdrop {
+  position: absolute; inset: -24px; background-size: cover; background-position: center;
+  filter: blur(22px) saturate(1.15) brightness(.92); opacity: 0; transition: opacity 1.1s ease;
+}
+.hc-backdrop[data-active="true"] { opacity: 1; }
+.card-art .art img { object-fit: contain; padding: 10px; }
+.customer-reviews { margin-top: 64px; padding: 64px 0; background: #f1eee7; }
+.reviews-intro { color: var(--warm); max-width: 56ch; margin: 0 0 28px; }
+.reviews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.review-story { display: block; }
+.review-story img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 6px; background: #e8e2d8; }
+.review-story small { display: block; margin-top: 18px; color: var(--warm); }
+.review-story h3 { font-size: 1.35rem; font-weight: 400; margin: 6px 0 12px; }
+.review-story > span { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
+.instagram-catalogue { margin: 44px 0; }
+.instagram-catalogue > h2 { margin: 8px 0; }
+.instagram-catalogue > p:not(.eyebrow) { color: var(--warm); margin-bottom: 24px; }
+.instagram-photo { display: block; background: var(--sunk); border-radius: 6px; overflow: hidden; }
+.instagram-photo img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; }
+.instagram-piece { display: flex; flex-direction: column; }
+.instagram-piece .btn { margin-top: auto; font-size: .8rem; padding: 10px; }
+@media (max-width: 760px) {
+  .hc-inner { min-height: calc(100svh - 60px); grid-template-areas: "art" "copy" "nav"; grid-template-rows: auto 1fr auto; padding-bottom: 24px; }
+  .hc-art { height: clamp(250px, 42svh, 440px); }
+  .hc-copy { padding-block: 12px; }
+  /* The phone frame is nearly square, so filling it would cut the sides off an
+     upright photo or clip (half of a six-foot frame). Show the whole thing,
+     over its own blurred colours. */
+  .hc-img { object-fit: contain; padding: 0; }
+  .customer-reviews { padding: 40px 0; margin-top: 40px; }
+  .reviews-grid { grid-template-columns: 1fr; gap: 32px; }
+  .review-story img { max-height: 520px; }
+}

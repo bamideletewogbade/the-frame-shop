@@ -627,7 +627,12 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   background: var(--brass-soft, #262219); color: var(--brass-lit); border: 1px solid #322C21;
 }
 .ad-login h1 { font-family: var(--display); font-size: 1.375rem; font-weight: 400; color: var(--bone); }
-.ad-login p { margin: -8px 0 4px; font-size: .875rem; color: #A9A093; }
+.ad-login-logo { display: block; justify-self: center; margin: 2px 0 6px; color: #FFFFFF; }
+.ad-login-logo svg { display: block; }
+.ad-login p { margin: 0 0 4px; font-size: .875rem; color: #A9A093; display: flex; align-items: center; justify-content: center; gap: 6px; }
+/* The logo's frame on the dark back office is the lighter brass. */
+.ad, .ad-login { --logo-frame: var(--brass-lit); }
+.ad-pin { display: grid; place-items: center; padding: 0; color: #FFFFFF; }
 .ad-login input {
   min-height: 46px; padding: 0 13px; font-size: 1rem; color: var(--bone);
   border: 1px solid #383227; border-radius: 9px; background: #141210;
@@ -970,6 +975,27 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .mn-margin { grid-template-columns: minmax(0, 1fr) auto auto; }
 .mn-margin > div { display: grid; gap: 2px; }
 .pe-loss { color: #8E3320; }
+
+/* ---- Sale (2026-11) ---------------------------------------------------- */
+.pill-sale { background: #B3261E; color: #fff; }
+.pe-sale.is-on { border-color: #E6B8B2; background: #FDF6F4; }
+.pe-opt { color: var(--faint); font-weight: 400; }
+.pe-sale-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.pe-sale-steps button {
+  min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: var(--paper); color: var(--charcoal); font: inherit; font-size: .8125rem; cursor: pointer;
+}
+.pe-sale-steps button[aria-pressed="true"] { background: #B3261E; border-color: #B3261E; color: #fff; }
+.pe-sale-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 8px; background: #fff; border: 1px dashed #E6B8B2; }
+.pe-sale-preview s { color: var(--faint); }
+.pe-sale-preview b { font-size: 1.05rem; }
+.pe-sale-preview small { flex-basis: 100%; color: var(--warm); font-size: .75rem; }
+.pe-sale-preview.is-ended { opacity: .7; }
+.pe-sale-preview .sale-tag {
+  display: inline-grid; place-items: center; min-width: 46px; height: 26px; padding: 0 8px; border-radius: 999px;
+  background: #B3261E; color: #fff; font-weight: 700; font-size: .8125rem;
+}
+@media (max-width: 900px) { .pe-sale-steps button { min-height: 44px; } }
 
 /* ---- quote follow-up --------------------------------------------------- */
 

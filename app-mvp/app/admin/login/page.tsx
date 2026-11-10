@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Lock } from '@/lib/icons';
+import { Logo } from '@/components/logo';
 
 /**
  * The only page under /admin the proxy lets through unsigned.
@@ -43,9 +44,9 @@ export default function AdminLogin() {
   return (
     <main className="ad-login">
       <form onSubmit={submit}>
-        <span className="ad-login-mark"><Lock size={18} /></span>
-        <h1>The Frame Shop</h1>
-        <p>Back office. Enter the shop passcode.</p>
+        <span className="ad-login-logo"><Logo width={132} /></span>
+        <h1 className="sr-only">The Frame Shop back office</h1>
+        <p><Lock size={13} /> Back office. Enter the shop passcode.</p>
 
         <input
           type="password"

@@ -40,7 +40,15 @@ type Draft = {
   featured: boolean;
   previewable: boolean;
   status: ProductStatus;
+  onSale: boolean;
+  salePriceNaira: string;
+  saleEndsOn: string;
 };
+
+const SALE_STEPS = [10, 15, 20, 25, 30];
+
+/** "20% off" from the regular price, rounded down to the nearest ₦500 so it reads like a price. */
+const discounted = (regular: number, pct: number) => Math.max(500, Math.floor((regular * (1 - pct / 100)) / 500) * 500);
 
 const STATUS_CHOICES: Array<{ id: ProductStatus; label: string; hint: string }> = [
   { id: 'live', label: 'On the website', hint: 'Customers can see and buy it.' },
@@ -52,7 +60,8 @@ function fromProduct(product: Product | null, cost: number | null): Draft {
   return {
     name: product?.name ?? '',
     categoryId: product?.categoryId ?? categories[0]?.id ?? '',
-    priceNaira: product ? String(product.priceMinor / 100) : '',
+    // The regular price: while a sale runs, priceMinor is the sale price.
+    priceNaira: product ? String((product.wasMinor ?? product.priceMinor) / 100) : '',
     costNaira: cost === null ? '' : String(cost / 100),
     sizeLabel: product?.sizeLabel ?? '',
     width: product ? String(product.dims.width) : '',
@@ -68,6 +77,9 @@ function fromProduct(product: Product | null, cost: number | null): Draft {
     featured: product?.featured ?? false,
     previewable: product?.previewable ?? false,
     status: product?.status ?? 'draft',
+    onSale: Boolean(product?.salePriceMinor),
+    salePriceNaira: product?.salePriceMinor ? String(product.salePriceMinor / 100) : '',
+    saleEndsOn: product?.saleEndsOn ?? '',
   };
 }
 
@@ -108,7 +120,14 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
   onSaved: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => fromProduct(product, cost));
-  const priceValue = Number(draft.priceNaira.replace(/[^\d.]/g, ''));
+  const regularValue = Number(draft.priceNaira.replace(/[^\d.]/g, ''));
+  const saleValue = draft.onSale ? Number(draft.salePriceNaira.replace(/[^\d.]/g, '')) : 0;
+  const saleOk = draft.onSale && saleValue > 0 && saleValue < regularValue;
+  const salePct = saleOk ? Math.round(((regularValue - saleValue) / regularValue) * 100) : 0;
+  const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+  const saleEnded = saleOk && draft.saleEndsOn !== '' && draft.saleEndsOn < today;
+  // Margin at the price customers actually pay right now.
+  const priceValue = saleOk && !saleEnded ? saleValue : regularValue;
   const costValue = draft.costNaira.trim() === '' ? null : Number(draft.costNaira.replace(/[^\d.]/g, ''));
   const margin = costValue !== null && Number.isFinite(costValue) && priceValue > 0
     ? { naira: priceValue - costValue, pct: Math.round(((priceValue - costValue) / priceValue) * 100) }
@@ -167,6 +186,8 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
       ...(product ? { id: product.id } : {}),
       name: draft.name, categoryId: draft.categoryId, priceNaira: Number(draft.priceNaira.replace(/[^\d.]/g, '')),
       costNaira: draft.costNaira,
+      salePriceNaira: draft.onSale ? draft.salePriceNaira : '',
+      saleEndsOn: draft.onSale ? draft.saleEndsOn : '',
       sizeLabel: draft.sizeLabel, finish: draft.finish, image: draft.image, blurb: draft.blurb,
       dims: { width: draft.width, height: draft.height, pieces, layout: draft.layout, shape: draft.shape },
       madeToOrder: draft.madeToOrder, leadTimeDays: draft.madeToOrder ? draft.leadTimeDays : '',
@@ -245,7 +266,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
               </select>
             </label>
             <label>
-              Price (₦)
+              Regular price (₦)
               <input className="ad-input" required inputMode="decimal" value={draft.priceNaira} placeholder="85,000"
                 onChange={(event) => set('priceNaira', event.target.value)} />
             </label>
@@ -255,7 +276,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
                 onChange={(event) => set('costNaira', event.target.value)} />
               <small className={margin && margin.naira < 0 ? 'pe-loss' : undefined}>
                 {margin
-                  ? `You keep ${money(Math.round(margin.naira * 100))} a piece, ${margin.pct}%.`
+                  ? `You keep ${money(Math.round(margin.naira * 100))} a piece, ${margin.pct}%${saleOk && !saleEnded ? ', at the sale price' : ''}.`
                   : 'Only you see this. It is how the Money screen works out what each piece earns.'}
               </small>
             </label>
@@ -271,6 +292,54 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
                 onChange={(event) => set('sizeLabel', event.target.value)} />
             </label>
           </div>
+
+          {/* THE SALE. The regular price above never changes; the sale sits on
+              top of it and, with an end date, comes off by itself. */}
+          <fieldset className={draft.onSale ? 'pe-fieldset pe-sale is-on' : 'pe-fieldset pe-sale'}>
+            <legend>Sale</legend>
+            <label className="pe-check">
+              <input type="checkbox" checked={draft.onSale} disabled={!(regularValue > 0)}
+                onChange={(event) => {
+                  const on = event.target.checked;
+                  setDraft((current) => ({
+                    ...current, onSale: on,
+                    salePriceNaira: on && !current.salePriceNaira && regularValue > 0 ? String(discounted(regularValue, 20)) : current.salePriceNaira,
+                  }));
+                }} />
+              <span><b>Put this piece on sale</b><small>Customers see the regular price crossed out and a sale badge on the picture.</small></span>
+            </label>
+            {draft.onSale ? (
+              <>
+                <div className="pe-sale-steps" role="group" aria-label="Quick discount">
+                  {SALE_STEPS.map((pct) => (
+                    <button type="button" key={pct} aria-pressed={salePct === pct}
+                      onClick={() => set('salePriceNaira', String(discounted(regularValue, pct)))}>{pct}% off</button>
+                  ))}
+                </div>
+                <div className="pe-grid">
+                  <label>
+                    Sale price (₦)
+                    <input className="ad-input" inputMode="decimal" required value={draft.salePriceNaira} placeholder="68,000"
+                      onChange={(event) => set('salePriceNaira', event.target.value)} />
+                    {draft.salePriceNaira && !saleOk ? <small className="pe-loss">Must be lower than the regular price.</small> : null}
+                  </label>
+                  <label>
+                    Sale ends, if it does
+                    <input className="ad-input" type="date" min={today} value={draft.saleEndsOn}
+                      onChange={(event) => set('saleEndsOn', event.target.value)} />
+                    <small>{draft.saleEndsOn ? 'Back to the regular price the day after.' : 'Leave empty to keep it on sale until you turn it off.'}</small>
+                  </label>
+                </div>
+                {saleOk ? (
+                  <div className={saleEnded ? 'pe-sale-preview is-ended' : 'pe-sale-preview'} aria-live="polite">
+                    <span className="sale-tag">−{salePct}%</span>
+                    <span><s>{money(Math.round(regularValue * 100))}</s> <b>{money(Math.round(saleValue * 100))}</b></span>
+                    <small>{saleEnded ? `This sale ended on ${draft.saleEndsOn}. Set a new date or turn it off.` : `Customers save ${money(Math.round((regularValue - saleValue) * 100))}.`}</small>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </fieldset>
 
           {/* Real measurements, separate from the label, because the label may
               say "3 frames per room" and the wall preview needs numbers. */}

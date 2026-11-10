@@ -30,15 +30,30 @@ let cache: { at: number; all: Product[] } | null = null;
 const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
 const num = (value: unknown) => (typeof value === 'number' ? value : Number(value ?? 0) || 0);
 
+/** Today in Lagos as YYYY-MM-DD, the day a sale's end date is compared with. */
+const lagosToday = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+
+
 function toProduct(row: Row): Product {
   const dims = (typeof row.dims === 'string' ? JSON.parse(row.dims) : row.dims) as Dims;
+  // A sale runs while its price is set, below the regular one, and its last
+  // day has not passed. Worked out on every read, so it ends by itself.
+  const regular = num(row.price_minor);
+  const sale = row.sale_price_minor === null || row.sale_price_minor === undefined ? null : num(row.sale_price_minor);
+  // Read as text (to_char), never as a Date: a JS Date at midnight Lagos is the
+  // previous day in UTC, which would end every sale a day early.
+  const endsOn = str(row.sale_ends_text) || null;
+  const onSale = sale !== null && sale > 0 && sale < regular && (!endsOn || endsOn >= lagosToday());
   return {
     id: str(row.id),
     brandId: str(row.brand_id, 'tfs'),
     categoryId: str(row.category_id),
     slug: str(row.slug),
     name: str(row.name),
-    priceMinor: num(row.price_minor),
+    priceMinor: onSale ? sale : regular,
+    wasMinor: onSale ? regular : null,
+    salePriceMinor: sale,
+    saleEndsOn: endsOn,
     sizeLabel: str(row.size_label),
     dims,
     finish: str(row.finish),
@@ -64,7 +79,7 @@ export async function allProducts(): Promise<Product[]> {
     const sql = db();
     // Stock rides along, so "sold out" is decided from the same read as the price.
     const rows = await sql`
-      select p.*, s.qty as stock_qty
+      select p.*, s.qty as stock_qty, to_char(p.sale_ends_on, 'YYYY-MM-DD') as sale_ends_text
       from products p left join stock s on s.product_slug = p.slug
       order by p.sort, p.created_at
     ` as Row[];
@@ -78,7 +93,7 @@ export async function allProducts(): Promise<Product[]> {
 
 /** What the shop shows. Drafts and hidden pieces never reach a customer. */
 export async function liveProducts(): Promise<Product[]> {
-  return (await allProducts()).filter((product) => product.status === 'live');
+  return (await allProducts()).filter((product) => product.status === 'live' && Boolean(product.image?.trim()));
 }
 
 export async function liveProduct(slug: string) {
@@ -103,6 +118,10 @@ export type ProductInput = {
   status: ProductStatus;
   /** What it costs the shop to make. Null is "not entered", never zero. Admin only. */
   costMinor: number | null;
+  /** The sale price, or null for no sale. Always below priceMinor. */
+  salePriceMinor: number | null;
+  /** Last day of the sale, YYYY-MM-DD, or null for no end date. */
+  saleEndsOn: string | null;
 };
 
 const STATUSES: ProductStatus[] = ['live', 'draft', 'hidden'];
@@ -153,6 +172,14 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
   const lead = raw.leadTimeDays === '' || raw.leadTimeDays === null || raw.leadTimeDays === undefined
     ? null : Math.max(0, Math.min(365, Math.round(Number(raw.leadTimeDays) || 0)));
 
+  // The sale. Empty means no sale; anything else must be a real discount.
+  const saleText = typeof raw.salePriceNaira === 'string' ? raw.salePriceNaira.replace(/[^\d.]/g, '') : raw.salePriceNaira;
+  const saleNaira = saleText === '' || saleText === null || saleText === undefined ? null : Number(saleText);
+  if (saleNaira !== null && (!Number.isFinite(saleNaira) || saleNaira <= 0)) return { ok: false, error: 'That sale price does not look right.' };
+  if (saleNaira !== null && saleNaira >= naira) return { ok: false, error: 'The sale price has to be lower than the regular price.' };
+  const saleEnds = text(raw.saleEndsOn, 10);
+  if (saleEnds && !/^\d{4}-\d{2}-\d{2}$/.test(saleEnds)) return { ok: false, error: 'The sale end date should be a date.' };
+
   return {
     ok: true,
     value: {
@@ -172,6 +199,8 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
       previewable: Boolean(raw.previewable) && Boolean(image),
       status,
       costMinor: cost === null ? null : Math.round(cost * 100),
+      salePriceMinor: saleNaira === null ? null : Math.round(saleNaira * 100),
+      saleEndsOn: saleNaira === null ? null : saleEnds || null,
     },
   };
 }
@@ -194,11 +223,12 @@ export async function createProduct(input: ProductInput) {
 
   await sql.transaction([
     sql`insert into products (id, brand_id, category_id, slug, name, price_minor, size_label, dims, finish, image, blurb,
-                              made_to_order, lead_time_days, featured, previewable, status, sort, cost_minor)
+                              made_to_order, lead_time_days, featured, previewable, status, sort, cost_minor,
+                              sale_price_minor, sale_ends_on)
         values (${id}, 'tfs', ${input.categoryId}, ${slug}, ${input.name}, ${input.priceMinor}, ${input.sizeLabel},
                 ${JSON.stringify(input.dims)}::jsonb, ${input.finish}, ${input.image}, ${input.blurb},
                 ${input.madeToOrder}, ${input.leadTimeDays}, ${input.featured}, ${input.previewable}, ${input.status}, ${num(next)},
-                ${input.costMinor}::bigint)`,
+                ${input.costMinor}::bigint, ${input.salePriceMinor}::bigint, ${input.saleEndsOn}::date)`,
     sql`insert into product_prices (product_id, price_minor) values (${id}, ${input.priceMinor})`,
   ]);
   forget();
@@ -217,7 +247,8 @@ export async function updateProduct(id: string, input: ProductInput) {
           size_label = ${input.sizeLabel}, dims = ${JSON.stringify(input.dims)}::jsonb, finish = ${input.finish},
           image = ${input.image}, blurb = ${input.blurb}, made_to_order = ${input.madeToOrder},
           lead_time_days = ${input.leadTimeDays}, featured = ${input.featured}, previewable = ${input.previewable},
-          status = ${input.status}, cost_minor = ${input.costMinor}::bigint, updated_at = now()
+          status = ${input.status}, cost_minor = ${input.costMinor}::bigint,
+          sale_price_minor = ${input.salePriceMinor}::bigint, sale_ends_on = ${input.saleEndsOn}::date, updated_at = now()
         where id = ${id}`,
   ];
   if (num(before.price_minor) !== input.priceMinor) {

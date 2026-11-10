@@ -52,8 +52,18 @@ export type Product = {
   categoryId: string;
   slug: string;
   name: string;
-  /** Kobo, never naira. Integers only, so no floating point touches money. */
+  /**
+   * Kobo, never naira. Integers only, so no floating point touches money.
+   * WHAT THE CUSTOMER PAYS TODAY: the sale price while a sale is on, so the
+   * cart, checkout and orders all charge it without knowing about sales.
+   */
   priceMinor: number;
+  /** The regular price, set only while the piece is on sale: shown struck through. */
+  wasMinor?: number | null;
+  /** The sale as entered in the back office, whether or not it is running. */
+  salePriceMinor?: number | null;
+  /** Last day of the sale (YYYY-MM-DD, Lagos), or null for "until I end it". */
+  saleEndsOn?: string | null;
   sizeLabel: string;
   /**
    * The real geometry, in inches, and the authority for anything drawn to
@@ -105,6 +115,11 @@ export type Product = {
    */
   stock?: number | null;
 };
+
+/** Percent off, rounded, while on sale; 0 otherwise. */
+export const percentOff = (product: Pick<Product, 'priceMinor' | 'wasMinor'>) =>
+  product.wasMinor && product.wasMinor > product.priceMinor
+    ? Math.round(((product.wasMinor - product.priceMinor) / product.wasMinor) * 100) : 0;
 
 /** Counted, not made to order, and none left. */
 export const soldOut = (product: Pick<Product, 'madeToOrder' | 'stock'>) =>
@@ -283,5 +298,36 @@ export const aisleOf = (product: Pick<Product, 'categoryId'>): Aisle => category
 export const productsFor = (list: Product[], brandId: string) => list.filter((product) => product.brandId === brandId);
 export const productBySlug = (list: Product[], slug: string) => list.find((product) => product.slug === slug);
 export const featuredFor = (list: Product[], brandId: string) => productsFor(list, brandId).filter((product) => product.featured);
-export const relatedTo = (list: Product[], product: Product, limit = 3) =>
-  productsFor(list, product.brandId).filter((item) => item.id !== product.id && item.categoryId === product.categoryId).slice(0, limit);
+/**
+ * "You might also like": the closest pieces, not only the same category.
+ *
+ * Same-category only left most pages with one suggestion or none (there is
+ * one portrait). Now every live piece is scored: same category first, then the
+ * same frame colour, a similar price (what this customer was ready to spend),
+ * a similar size, the same aisle. On sale is a small nudge up; sold out goes
+ * last, so the first card can always be bought.
+ */
+const FRAME_WORDS = ['black', 'gold', 'white', 'walnut', 'oak', 'wood', 'silver', 'brass'];
+export function relatedTo(list: Product[], product: Product, limit = 4) {
+  const words = (finish: string) => FRAME_WORDS.filter((word) => finish.toLowerCase().includes(word));
+  const mine = words(product.finish);
+  const longest = (item: Product) => Math.max(item.dims.width, item.dims.height);
+  return productsFor(list, product.brandId)
+    .filter((item) => item.id !== product.id)
+    .map((item) => {
+      let score = 0;
+      if (item.categoryId === product.categoryId) score += 6;
+      if (aisleOf(item) === aisleOf(product)) score += 2;
+      if (words(item.finish).some((word) => mine.includes(word))) score += 2;
+      const priceGap = Math.abs(item.priceMinor - product.priceMinor) / Math.max(product.priceMinor, 1);
+      score += priceGap <= 0.2 ? 3 : priceGap <= 0.4 ? 1.5 : 0;
+      const sizeGap = Math.abs(longest(item) - longest(product)) / Math.max(longest(product), 1);
+      if (sizeGap <= 0.25) score += 1;
+      if (item.wasMinor) score += 0.5;
+      if (soldOut(item)) score -= 10;
+      return { item, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.item);
+}

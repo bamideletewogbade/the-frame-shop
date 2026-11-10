@@ -2,9 +2,9 @@ import { ArrowRight, MessageCircle, ShieldCheck, Truck } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { ProductCard } from '@/components/product-card';
 import { HeroCarousel, type Slide } from '@/components/hero-carousel';
-import { aisleOf, featuredFor, money, productsFor, soldOut, type Aisle, type Product } from '@/data/catalogue';
+import { featuredFor, productsFor, soldOut, type Product } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
-import { getSettings } from '@/lib/settings';
+import { CustomerReviews } from '@/components/customer-reviews';
 
 // Read on every request (through a twenty second cache), because the catalogue
 // is edited in the back office now and a page frozen at build time would keep
@@ -22,19 +22,22 @@ const SLIDES: Slide[] = [
   {
     tab: 'Home', eyebrow: 'Frames and decor · Lagos', title: 'Art that feels like home.',
     lede: 'Ready-to-hang frames and home decor, delivered nationwide. Or bring your own photo and we will frame it.',
-    image: 'tree-landscape.jpg', alt: 'A large framed tree print in the shop, in front of shelves of decor', focus: 'center 60%',
+    // The clip's own Instagram caption was cropped off the top when it was encoded.
+    image: 'hero-large-frames.jpg', video: '/video/hero-large-frames.mp4', dwellMs: 9_000,
+    alt: 'Two six-foot black and white figure artworks standing in the shop, taller than the person beside them', focus: 'center',
     primary: { label: 'Shop now', href: '/shop' }, secondary: { label: 'Custom framing', href: '/custom' },
   },
   {
     tab: 'Large', eyebrow: 'Statement pieces', title: 'Go big. Make the wall count.',
     lede: 'Pieces up to six feet tall, for the living room and stairwell walls that a small frame gets lost on.',
-    image: 'ashford.jpg', alt: 'Two tall framed pieces standing in the shop, taller than the person beside them', focus: 'center 45%',
-    primary: { label: 'Shop statement pieces', href: '/shop?cats=statement' }, secondary: { label: 'See it on your wall', href: '/try' },
+    image: 'hero-window-art.jpg', video: '/video/hero-window-art.mp4', dwellMs: 10_400,
+    alt: 'Two installers lifting a tall torn-paper sunset artwork into place on a stairwell wall', focus: 'center',
+    primary: { label: 'Shop large frames', href: '/shop?cats=statement' }, secondary: { label: 'Preview on a wall', href: '/try' },
   },
   {
     tab: 'Decor', eyebrow: 'Frames and decor together', title: 'Finish the room, not just the wall.',
     lede: 'Sculpture, vases and ornaments chosen alongside your frames, from the same shop and in one delivery.',
-    image: 'triptych.jpg', alt: 'A three panel framed set in front of shelves of gold and white decor', focus: 'center 40%',
+    image: 'ig-horse-cape.jpg', alt: 'A wide artwork of a horse and rider in a flowing red cape, in front of shelves of gold and white ornaments', focus: 'center',
     primary: { label: 'Shop decor', href: '/shop?aisle=decor' }, secondary: { label: 'Shop frames', href: '/shop?aisle=frames' },
   },
   {
@@ -45,25 +48,14 @@ const SLIDES: Slide[] = [
   },
   {
     tab: 'Custom', eyebrow: 'Custom framing', title: 'Your photo, framed properly.',
-    lede: 'Choose the size and finish, see it to scale on a wall, and see the price before you order.',
-    image: 'portrait.jpg', alt: 'The team holding framed portraits in the shop', focus: 'center 55%',
+    lede: 'Choose the size and finish, preview it in a room, and see the price before you order.',
+    image: 'ig-braided-portrait.jpg', alt: 'A framed portrait hung on a hallway wall under a pendant light', focus: 'center 40%',
     primary: { label: 'Design your frame', href: '/custom' }, secondary: { label: 'Ask on WhatsApp', href: `https://wa.me/${WHATSAPP}` },
   },
 ];
 
-/**
- * A shop front, not a brochure.
- *
- * The page used to open with a dark full-screen panel, a draggable wall
- * preview, a moving ticker and three illustrated steps before a single price
- * appeared. Customers who came to buy had to scroll past all of it. Now it is:
- * one short banner with two buttons, what is selling, the three ways in with a
- * starting price on each, and one line of reassurance. The wall preview still
- * lives at /try and on the product pages, where someone deciding on a size
- * actually needs it.
- */
 export default async function Home() {
-  const [list, { custom }] = await Promise.all([liveProducts(), getSettings()]);
+  const list = await liveProducts();
   const all = productsFor(list, BRAND);
   const featured = featuredFor(list, BRAND);
   // Selling now: featured first, then the rest, sold out pieces last.
@@ -71,14 +63,10 @@ export default async function Home() {
     .sort((a, b) => Number(soldOut(a)) - Number(soldOut(b)))
     .slice(0, 8);
 
-  const from = (aisle: Aisle) => {
-    const prices = all.filter((product) => aisleOf(product) === aisle && !soldOut(product)).map((product) => product.priceMinor);
-    return prices.length ? Math.min(...prices) : null;
-  };
-  const tiles: Array<{ href: string; title: string; image: string; fromMinor: number | null; empty: string }> = [
-    { href: '/shop?aisle=frames', title: 'Frames', image: 'art-queen-gold.jpg', fromMinor: from('frames'), empty: 'Wall art, ready to hang' },
-    { href: '/shop?aisle=decor', title: 'Decor', image: 'install-bedroom.jpg', fromMinor: from('decor'), empty: 'New pieces coming in' },
-    { href: '/custom', title: 'Custom framing', image: 'portrait.jpg', fromMinor: custom.enabled ? custom.minimumMinor : null, empty: 'Your photo, your size' },
+  const tiles = [
+    { href: '/shop?aisle=frames', title: 'Frames', image: 'ig-yellow-blossom.jpg', detail: 'Find a piece for your wall' },
+    { href: '/shop?aisle=decor', title: 'Decor', image: 'ig-decor-shelves.jpg', detail: 'The finishing touches for your home' },
+    { href: '/custom', title: 'Custom framing', image: 'art-queen-gold.jpg', detail: 'Your picture, in a frame you choose' },
   ];
 
   return (
@@ -103,16 +91,18 @@ export default async function Home() {
               <Artwork src={tile.image} alt="" ratio="4 / 3" />
               <span>
                 <strong>{tile.title}</strong>
-                <small>{tile.fromMinor !== null ? `From ${money(tile.fromMinor)}` : tile.empty}</small>
+                <small>{tile.detail}</small>
               </span>
             </a>
           ))}
         </div>
       </section>
 
+      <CustomerReviews />
+
       <section className="shell home-trust" aria-label="Buying from us">
         <span><Truck size={18} /> Lagos in 2 to 4 days, nationwide delivery</span>
-        <span><ShieldCheck size={18} /> Every order checked by a person before you pay</span>
+        <span><ShieldCheck size={18} /> Help choosing the right size and frame</span>
         <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Questions? WhatsApp us</a>
       </section>
     </main>

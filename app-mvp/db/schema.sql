@@ -495,6 +495,12 @@ alter table products    add column if not exists cost_minor bigint check (cost_m
 alter table order_items add column if not exists cost_minor bigint check (cost_minor is null or cost_minor >= 0);
 alter table quote_items add column if not exists cost_minor bigint check (cost_minor is null or cost_minor >= 0);
 
+-- SALE PRICES. price_minor stays the regular price; while sale_price_minor is
+-- set, lower, and sale_ends_on has not passed, the shop charges the sale price
+-- and shows the regular one struck through. See db/sale-prices.sql.
+alter table products add column if not exists sale_price_minor bigint check (sale_price_minor is null or sale_price_minor > 0);
+alter table products add column if not exists sale_ends_on date;
+
 -- SETTINGS, the things that were written into the code: the shop's details,
 -- where it delivers and for how much, and what the assistant may do.
 --

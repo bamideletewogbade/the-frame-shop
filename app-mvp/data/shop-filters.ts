@@ -100,10 +100,12 @@ export type Filters = {
   size: SizeBand[];
   finish: string[];
   ready: boolean;
+  /** Only pieces on sale right now. */
+  sale: boolean;
   sort: Sort;
 };
 
-export const NO_FILTERS: Filters = { q: '', aisle: '', cats: [], price: [], size: [], finish: [], ready: false, sort: 'popular' };
+export const NO_FILTERS: Filters = { q: '', aisle: '', cats: [], price: [], size: [], finish: [], ready: false, sale: false, sort: 'popular' };
 
 /** Each group is "any of" within, "all of" across, the way every shop filter works. */
 export function applyFilters(products: Product[], filters: Filters) {
@@ -117,6 +119,7 @@ export function applyFilters(products: Product[], filters: Filters) {
     && (!filters.size.length || filters.size.includes(sizeBand(product)))
     && (!filters.finish.length || finishTags(product).some((tag) => filters.finish.includes(tag)))
     && (!filters.ready || (!product.madeToOrder && !soldOut(product)))
+    && (!filters.sale || Boolean(product.wasMinor))
     && matches(product, filters.q));
 
   const order = new Map(products.map((product, index) => [product.id, index]));
@@ -149,6 +152,7 @@ export function filtersFromParams(params: URLSearchParams): Filters {
     size: list(params.get('size')).filter((id): id is SizeBand => SIZE_BANDS.some((band) => band.id === id)),
     finish: list(params.get('finish')).filter((id) => FINISHES.some((finish) => finish.id === id)),
     ready: params.get('ready') === '1',
+    sale: params.get('sale') === '1',
     sort: sort === 'low' || sort === 'high' || sort === 'new' ? sort : 'popular',
   };
 }
@@ -162,6 +166,7 @@ export function filtersToQuery(filters: Filters) {
   if (filters.size.length) params.set('size', filters.size.join(','));
   if (filters.finish.length) params.set('finish', filters.finish.join(','));
   if (filters.ready) params.set('ready', '1');
+  if (filters.sale) params.set('sale', '1');
   if (filters.sort !== 'popular') params.set('sort', filters.sort);
   const text = params.toString();
   return text ? `?${text}` : '';
@@ -169,4 +174,4 @@ export function filtersToQuery(filters: Filters) {
 
 /** How many filters are on, for the "Filters (3)" button. Search and sort are not filters. */
 export const activeCount = (filters: Filters) =>
-  filters.cats.length + filters.price.length + filters.size.length + filters.finish.length + (filters.ready ? 1 : 0);
+  filters.cats.length + filters.price.length + filters.size.length + filters.finish.length + (filters.ready ? 1 : 0) + (filters.sale ? 1 : 0);

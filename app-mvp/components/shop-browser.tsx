@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, MessageCircle, Search, SlidersHorizontal, X } from '@/lib/icons';
+import { InstagramCatalogue } from '@/components/instagram-catalogue';
 import { ProductCard } from '@/components/product-card';
 import { AISLES, categories, type Aisle, type Product } from '@/data/catalogue';
 import {
@@ -46,7 +47,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
   // An aisle with nothing listed yet (decor, until Ope adds pieces) shows only
   // the message: a column of filters that all read 0 is noise.
   const bare = useMemo(
-    () => applyFilters(products, { ...filters, q: '', cats: [], price: [], size: [], finish: [], ready: false }).length === 0,
+    () => applyFilters(products, { ...filters, q: '', cats: [], price: [], size: [], finish: [], ready: false, sale: false }).length === 0,
     [products, filters],
   );
 
@@ -61,7 +62,8 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
   const aisleHref = (aisle: Aisle | '') => `/shop${filtersToQuery({
     ...filters, aisle, cats: filters.cats.filter((id) => !aisle || categories.find((c) => c.id === id)?.aisle === aisle),
   })}`;
-  const clearAll = () => setFilters((current) => ({ ...current, cats: [], price: [], size: [], finish: [], ready: false }));
+  const onSale = products.filter((product) => Boolean(product.wasMinor)).length;
+  const clearAll =() => setFilters((current) => ({ ...current, cats: [], price: [], size: [], finish: [], ready: false, sale: false }));
 
   /** How many pieces this option would show, with everything else as it is. */
   const would = (key: ListKey, value: string) => {
@@ -78,6 +80,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
     ...filters.size.map((id) => ({ key: `s-${id}`, label: `${SIZE_BANDS.find((b) => b.id === id)?.label} size`, off: () => toggle('size', id) })),
     ...filters.finish.map((id) => ({ key: `f-${id}`, label: FINISHES.find((f) => f.id === id)?.label ?? id, off: () => toggle('finish', id) })),
     ...(filters.ready ? [{ key: 'ready', label: 'Ready to ship', off: () => set({ ready: false }) }] : []),
+    ...(filters.sale ? [{ key: 'sale', label: 'On sale', off: () => set({ sale: false }) }] : []),
   ];
 
   const panel = (
@@ -136,6 +139,14 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
         <input type="checkbox" checked={filters.ready} onChange={(event) => set({ ready: event.target.checked })} />
         <span><b>Ready to ship</b><small>In stock now, not made to order</small></span>
       </label>
+
+      {/* Offered only while something is actually on sale. */}
+      {onSale ? (
+        <label className="sb-switch is-sale">
+          <input type="checkbox" checked={filters.sale} onChange={(event) => set({ sale: event.target.checked })} />
+          <span><b>On sale</b><small>{onSale} piece{onSale === 1 ? '' : 's'} at a lower price now</small></span>
+        </label>
+      ) : null}
     </div>
   );
 
@@ -197,18 +208,20 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
             <div className="grid sb-grid">
               {results.map((product) => <ProductCard key={product.id} product={product} />)}
             </div>
-          ) : (
+          ) : bare && !count && !filters.q ? null : (
             <div className="shop-empty">
               <p>
                 <b>{products.length && (count || filters.q) ? 'Nothing matches all of that.' : 'New pieces are on their way.'}</b>{' '}
                 {count || filters.q ? 'Try removing a filter, or ask us: the shop has more in store than online.' : 'Nothing is listed here yet, but the shop has more in store than online.'}
               </p>
-              {count || filters.q ? <button type="button" className="btn btn-solid" onClick={() => setFilters((current) => ({ ...current, q: '', cats: [], price: [], size: [], finish: [], ready: false }))}>Clear filters</button> : null}
+              {count || filters.q ? <button type="button" className="btn btn-solid" onClick={() => setFilters((current) => ({ ...current, q: '', cats: [], price: [], size: [], finish: [], ready: false, sale: false }))}>Clear filters</button> : null}
               <a className="btn btn-line" href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(`Hello! Do you have ${filters.q || 'anything new'} at the moment?`)}`} target="_blank" rel="noreferrer">
                 <MessageCircle size={16} /> Ask on WhatsApp
               </a>
             </div>
           )}
+
+          {!count ? <InstagramCatalogue aisle={filters.aisle} query={filters.q} /> : null}
 
           {filters.aisle !== 'decor' ? (
             <a className="custom-band" href="/custom">

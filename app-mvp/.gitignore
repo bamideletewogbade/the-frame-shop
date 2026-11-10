@@ -8,3 +8,4 @@ dist
 .wall-design-check.json
 
 test-results/
+.vercel

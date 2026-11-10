@@ -5,7 +5,7 @@ import { AdminShell } from '@/components/admin-shell';
 import { Artwork } from '@/components/artwork';
 import { ProductEditor } from '@/components/admin-product-editor';
 import { Plus } from '@/lib/icons';
-import { categories, money, type Product, type ProductStatus } from '@/data/catalogue';
+import { categories, money, percentOff, type Product, type ProductStatus } from '@/data/catalogue';
 import { fetchStore, setStock as saveStock } from '@/lib/admin-client';
 
 /**
@@ -183,6 +183,7 @@ export default function AdminProducts() {
                 <small>{product.sizeLabel}{product.finish ? ` · ${product.finish}` : ''}</small>
                 <span className="pr-tags">
                   <span className={`pill pill-st-${product.status}`}>{STATUS_LABEL[product.status ?? 'live']}</span>
+                  {product.wasMinor ? <span className="pill pill-sale">On sale −{percentOff(product)}%{product.saleEndsOn ? ` until ${product.saleEndsOn.slice(8)}/${product.saleEndsOn.slice(5, 7)}` : ''}</span> : null}
                   {product.featured ? <span className="pill pill-soft">Home page</span> : null}
                   {!product.image ? <span className="pill pill-warn">No picture</span> : null}
                   {!product.madeToOrder && count === 0 ? <span className="pill pill-warn">Sold out on the website</span>
@@ -192,7 +193,8 @@ export default function AdminProducts() {
 
               <div className="pr-price">
                 <b>{money(product.priceMinor)}</b>
-                {previous ? <small>was {money(previous.priceMinor)}</small> : null}
+                {product.wasMinor ? <small><s>{money(product.wasMinor)}</s> regular</small>
+                  : previous ? <small>was {money(previous.priceMinor)}</small> : null}
               </div>
 
               <div className="pr-sold"><b>{sold}</b><small>sold</small></div>
