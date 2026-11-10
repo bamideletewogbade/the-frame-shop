@@ -143,7 +143,7 @@ export default function AdminSettings() {
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
 
       <div className="ad-panel">
-        <header><h2>Your shop</h2><small>Used on quotes and by the assistant</small></header>
+        <header><h2>Your shop</h2><small>Shown to customers on the website and payment page</small></header>
         <div className="row no-grid">
           <label>Shop name<input className="ad-input" value={business.name} onChange={(e) => setB('name', e.target.value)} /></label>
           <label>WhatsApp number<input className="ad-input" value={business.whatsapp} inputMode="tel" placeholder="08168572880" onChange={(e) => setB('whatsapp', e.target.value)} /></label>
@@ -152,7 +152,7 @@ export default function AdminSettings() {
         </div>
         <div className="row no-grid">
           <p className="no-wide muted st-note">
-            Where customers pay a deposit. Shown on a quote only after the customer accepts it, never before.
+            Bank details for transfers. Customers see them on the payment page.
           </p>
           <label>Bank<input className="ad-input" value={business.bankName} placeholder="GTBank" onChange={(e) => setB('bankName', e.target.value)} /></label>
           <label>Account name<input className="ad-input" value={business.accountName} placeholder="The Frame Shop Ltd" onChange={(e) => setB('accountName', e.target.value)} /></label>
@@ -164,7 +164,7 @@ export default function AdminSettings() {
       <div className="ad-panel">
         <header>
           <h2>Delivery zones</h2>
-          <small>{zones.length ? 'The first zone that lists an area wins' : 'None yet, so delivery is quoted by hand'}</small>
+          <small>{zones.length ? 'First matching zone wins' : 'None yet: delivery is quoted by hand'}</small>
         </header>
         {zones.map((zone) => (
           <div className="row st-zone" key={zone.id}>
@@ -186,26 +186,25 @@ export default function AdminSettings() {
             {saving === 'zones' ? 'Saving...' : 'Save zones'}
           </button>
         </div>
-        {saved === 'zones' ? <p className="row muted" role="status">Saved. The assistant and new quotes use these now.</p> : null}
+        {saved === 'zones' ? <p className="row muted" role="status">Saved.</p> : null}
       </div>
 
       <div className="ad-panel">
         <header>
           <h2>Online payments</h2>
           <small>
-            {!paystack?.configured ? 'Paystack not connected yet: customers pay by transfer, as now'
-              : paystack.mode === 'test' ? 'Paystack connected in TEST mode: no real money moves'
-                : 'Paystack connected: customers can pay online'}
+            {!paystack?.configured ? 'Paystack not connected: customers pay by transfer'
+              : paystack.mode === 'test' ? 'Paystack in test mode: no real money moves'
+                : 'Paystack connected'}
           </small>
         </header>
         <div className="row no-grid">
-          <label>Down payment, % of the order
+          <label>Down payment (%)
             <input className="ad-input" value={deposit} inputMode="numeric" placeholder="50" onChange={(e) => setDeposit(e.target.value.replace(/\D/g, ''))} />
           </label>
           <p className="no-wide muted st-note">
-            Customers choose between this down payment and paying in full. Set 0 or 100 to ask for the full amount only.
-            Orders from a quote use the quote's own deposit. Payments are recorded on the order by themselves, and
-            Paystack's fee is logged under Money as a bank and payment fee.
+            Customers pay this much up front, or the full amount. Use 0 or 100 for full payment only.
+            Paystack payments are recorded on the order automatically.
           </p>
         </div>
         {foot('payments', 'Save payments')}
@@ -214,12 +213,12 @@ export default function AdminSettings() {
       <div className="ad-panel">
         <header>
           <h2>Custom frame prices</h2>
-          <small>{custom.enabled ? 'Customers see a price straight away on the website' : 'Off: the custom page sends people to WhatsApp'}</small>
+          <small>{custom.enabled ? 'Priced instantly on the website' : 'Off: customers are sent to WhatsApp'}</small>
         </header>
         <div className="row st-caps">
           <label className={custom.enabled ? 'st-cap is-on' : 'st-cap'}>
             <input type="checkbox" checked={custom.enabled} onChange={(e) => setCustom({ ...custom, enabled: e.target.checked })} />
-            <span><b>Price custom frames on the website</b><small>Price = size in square inches x (finish rate + print rate if you print it). Never below the minimum, rounded up to the nearest ₦500.</small></span>
+            <span><b>Price custom frames on the website</b><small>Size × finish rate, plus printing. Rounded up to the nearest ₦500.</small></span>
           </label>
         </div>
         {custom.finishes.map((finish) => (

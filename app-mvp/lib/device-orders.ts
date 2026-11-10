@@ -14,7 +14,7 @@
 
 const KEY = 'tfs-device-orders';
 
-export type DeviceOrder = { id: string; reference: string; placedAt: string; email?: string; totalMinor?: number };
+export type DeviceOrder = { claimToken?: string; id: string; reference: string; placedAt: string; email?: string; totalMinor?: number };
 
 export function deviceOrders(): DeviceOrder[] {
   try {

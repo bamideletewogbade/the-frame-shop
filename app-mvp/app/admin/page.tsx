@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, MessageSquare, Package, Sparkles, Wallet } from '@/lib/icons';
+import { ArrowRight, Sparkles } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { AI_ENABLED } from '@/lib/features';
 import { AgeBar, HBars, SERIES, Sparkline, WeeklyColumns, type WeekPoint } from '@/components/admin-charts';
@@ -51,13 +51,16 @@ function waited(hours: number) {
 const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
+/** Two short lines rather than one crowded one: the change, then the detail. */
 function Delta({ now, before, label }: { now: number; before: number; label: string }) {
-  if (!before) return <small>{label} · No previous-month baseline</small>;
-  const change = Math.round(((now - before) / before) * 100);
+  const change = before ? Math.round(((now - before) / before) * 100) : null;
   return (
-    <small>
-      <b className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}%</b> vs full previous month · {label}
-    </small>
+    <>
+      {change !== null ? (
+        <small><b className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}%</b> vs last month</small>
+      ) : null}
+      <small>{label}</small>
+    </>
   );
 }
 
@@ -122,10 +125,10 @@ export default function AdminOverview() {
     }
   }
 
-  if (failed && !data) return <AdminShell current="/admin" title="Overview"><p className="ad-fail" role="alert">{failed}</p><button className="ad-btn" onClick={() => setRefresh((value) => value + 1)}>Try again</button> <a className="ad-btn" href="/admin/login">Sign in</a></AdminShell>;
+  if (failed && !data) return <AdminShell current="/admin" title="Today"><p className="ad-fail" role="alert">{failed}</p><button className="ad-btn" onClick={() => setRefresh((value) => value + 1)}>Try again</button> <a className="ad-btn" href="/admin/login">Sign in</a></AdminShell>;
   if (!data) {
     return (
-      <AdminShell current="/admin" title="Overview">
+      <AdminShell current="/admin" title="Today" lead="What needs you, and how the month is going.">
         <p role="status">Loading your shop overview…</p>
         <div className="ov-tiles is-loading" aria-busy="true" aria-label="Loading overview">{[0, 1, 2, 3].map((i) => <div className="ov-tile" key={i} />)}</div>
       </AdminShell>
@@ -156,14 +159,11 @@ export default function AdminOverview() {
   const keptLine = data.weeks.map((week) => week.receivedMinor - week.spentMinor);
 
   return (
-    <AdminShell current="/admin" title="Overview" lead="Your shop at a glance. Start with what needs attention.">
+    <AdminShell current="/admin" title="Today" lead="What needs you, and how the month is going.">
 
       <div className="ov-toolbar">
         <div><strong>{data.month.label}</strong><span role="status">{refreshing ? 'Refreshing…' : `Updated ${updated} · Lagos time`}</span></div>
         <div className="ov-actions">
-          <a className="ad-btn" href="/admin/orders"><Package size={16} /> Manage orders</a>
-          <a className="ad-btn" href="/admin/enquiries"><MessageSquare size={16} /> Enquiries</a>
-          <a className="ad-btn" href="/admin/money"><Wallet size={16} /> Record money</a>
           <button type="button" className="ad-btn" disabled={refreshing} onClick={() => setRefresh((value) => value + 1)}>Refresh</button>
         </div>
       </div>
@@ -171,9 +171,9 @@ export default function AdminOverview() {
 
       <section className="ov-workday" aria-label="Work needing attention">
         {([
-          { kind: 'late', label: 'Overdue orders', count: counts.late, detail: 'Past the promised date' },
-          { kind: 'waiting', label: 'Awaiting a reply', count: counts.waiting, detail: 'New enquiries to follow up' },
-          { kind: 'due', label: 'Due soon', count: counts.due, detail: 'Today and the next 3 days' },
+          { kind: 'late', label: 'Overdue', count: counts.late, detail: 'Past the promised date' },
+          { kind: 'waiting', label: 'To reply to', count: counts.waiting, detail: 'New enquiries' },
+          { kind: 'due', label: 'Due soon', count: counts.due, detail: 'Next 3 days' },
         ] as const).map((item) => <a key={item.kind} href="#attention" className={`ov-workday-item is-${item.kind}`}
           onClick={() => { setFilter(item.kind); setExpanded(false); }}>
           <span>{item.label}<small>{item.detail}</small></span><strong>{item.count}</strong><ArrowRight size={16} />
@@ -186,20 +186,20 @@ export default function AdminOverview() {
           <span className="ov-label">Sold this month</span>
           <strong>{money(data.sales.current.totalMinor)}</strong>
           <Delta now={data.sales.current.totalMinor} before={data.sales.previous.totalMinor}
-            label={`${data.sales.current.orders} order${data.sales.current.orders === 1 ? '' : 's'}, avg ${money(data.sales.current.averageMinor)}`} />
+            label={`${data.sales.current.orders} order${data.sales.current.orders === 1 ? '' : 's'} · avg ${money(data.sales.current.averageMinor)}`} />
           <Sparkline values={soldLine} color={SERIES.sold} label="Sold per week, last twelve weeks" />
         </div>
 
-        <a className="ov-tile" href="/admin/money">
+        <a className="ov-tile" href="/admin/financials">
           <span className="ov-label">Received</span>
           <strong>{money(data.received.current.totalMinor)}</strong>
-          <small>paid to you this month</small>
+          <small>Paid to you this month</small>
           <Sparkline values={receivedLine} color={SERIES.received} label="Received per week, last twelve weeks" />
         </a>
 
         {/* Aged on purpose: ninety thousand owed this week is trading, the
             same amount at sixty days is a collection problem. */}
-        <a className={data.owed.oldestDays > 14 ? 'ov-tile is-warn' : 'ov-tile'} href="/admin/money">
+        <a className={data.owed.oldestDays > 14 ? 'ov-tile is-warn' : 'ov-tile'} href="/admin/financials">
           <span className="ov-label">Owed to you</span>
           <strong>{money(data.owed.totalMinor)}</strong>
           <small>
@@ -208,10 +208,10 @@ export default function AdminOverview() {
           </small>
         </a>
 
-        <a className="ov-tile" href="/admin/money">
-          <span className="ov-label">Net cash movement</span>
+        <a className="ov-tile" href="/admin/financials">
+          <span className="ov-label">Kept this month</span>
           <strong className={data.kept.current < 0 ? 'loss' : undefined}>{money(data.kept.current)}</strong>
-          <small>{money(data.received.current.totalMinor)} in, {money(data.spent.current.totalMinor)} out</small>
+          <small>Money in minus money out</small>
           <Sparkline values={keptLine} color={SERIES.sold} label="Money in minus money out per week, last twelve weeks" />
         </a>
       </div>
@@ -271,8 +271,8 @@ export default function AdminOverview() {
 
         <section className="ad-panel ov-chart">
           <header>
-            <h2>Balances by promised order date</h2>
-            <a className="ad-btn" href="/admin/money">View balances</a>
+            <h2>Owed to you, by how late</h2>
+            <a className="ad-btn" href="/admin/financials">Financials</a>
           </header>
           <AgeBar
             totalMinor={data.ageing.totalMinor}
@@ -317,8 +317,7 @@ export default function AdminOverview() {
       {/* Said plainly rather than quietly left out. A screen about money that
           silently omits profit invites her to read "sold" as "earned". */}
       <p className="ov-caveat">
-        Sold counts orders placed, paid or not. Net cash movement is recorded receipts minus recorded expenses,
-        not profit or your bank balance. Balance ageing uses the promised order date; separate payment terms are not recorded yet.
+        Sold counts every order placed, paid or not. Kept is cash, not profit: <a href="/admin/financials">see Financials for profit</a>.
       </p>
     </AdminShell>
   );

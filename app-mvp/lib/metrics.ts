@@ -618,10 +618,62 @@ export async function marginBetween(period: Period) {
   };
 }
 
+export type MonthPoint = { start: string; receivedMinor: number; spentMinor: number; soldMinor: number };
+
+/**
+ * The last `months` calendar months, oldest first: money in, money out and
+ * sales per month, for the Financials trend chart. Every month is present even
+ * when nothing happened, for the same reason as weeklyTrend.
+ */
+export async function monthlyTrend(months = 6): Promise<MonthPoint[]> {
+  const sql = db();
+  const rows = await sql`
+    with span as (
+      select generate_series(
+        date_trunc('month', current_date) - (${months - 1}::int * interval '1 month'),
+        date_trunc('month', current_date),
+        interval '1 month'
+      )::date as start
+    ),
+    per_order as (
+      select o.id, date_trunc('month', o.created_at)::date as start,
+             o.delivery_minor + coalesce(sum(i.unit_minor * i.qty), 0) as total_minor
+      from orders o
+      left join order_items i on i.order_id = o.id
+      where o.status <> 'cancelled'
+      group by o.id
+    ),
+    sold as (select start, sum(total_minor) as minor from per_order group by start),
+    received as (
+      select date_trunc('month', p.received_at)::date as start, sum(p.amount_minor) as minor
+      from payments p join orders o on o.id = p.order_id
+      group by 1
+    ),
+    spent as (
+      select date_trunc('month', spent_at)::date as start, sum(amount_minor) as minor
+      from expenses group by 1
+    )
+    select to_char(span.start, 'YYYY-MM-DD') as start,
+           coalesce(sold.minor, 0) as sold_minor,
+           coalesce(received.minor, 0) as received_minor, coalesce(spent.minor, 0) as spent_minor
+    from span
+    left join sold on sold.start = span.start
+    left join received on received.start = span.start
+    left join spent on spent.start = span.start
+    order by span.start
+  ` as Row[];
+  return rows.map((row) => ({
+    start: str(row.start),
+    soldMinor: num(row.sold_minor),
+    receivedMinor: num(row.received_minor),
+    spentMinor: num(row.spent_minor),
+  }));
+}
+
 export type Money = Awaited<ReturnType<typeof moneyScreen>>;
 
 export async function moneyScreen(period: Period) {
-  const [received, sold, debts, payments, methods, spent, expenses, categories, margin] = await Promise.all([
+  const [received, sold, debts, payments, methods, spent, expenses, categories, margin, months] = await Promise.all([
     paymentsBetween(period),
     salesBetween(period),
     agedDebt(),
@@ -631,10 +683,12 @@ export async function moneyScreen(period: Period) {
     recentExpenses(period),
     spendByCategory(period),
     marginBetween(period),
+    monthlyTrend(6),
   ]);
 
   return {
     period,
+    months,
     margin,
     received,
     sold,

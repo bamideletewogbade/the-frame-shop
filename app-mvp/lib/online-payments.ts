@@ -136,7 +136,7 @@ export async function confirmPayment(reference: string): Promise<
     if (!order) return { ok: false, status: 'order-missing', orderId };
 
     // Paystack keeps its fee before paying out, so it is a real cost of the
-    // sale. Logged as an expense so Money and the profit and loss are true.
+    // sale. Logged as an expense so Financials and the profit and loss are true.
     if (verified.feesMinor > 0) {
       await recordExpense({
         description: `Paystack fee, ${order.reference}`,

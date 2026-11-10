@@ -144,7 +144,7 @@ export default function AdminProducts() {
   ];
 
   return (
-    <AdminShell current="/admin/products" title="Products & stock" lead="Add a piece, change a price, take something down. The website follows within seconds.">
+    <AdminShell current="/admin/products" title="Products & stock" lead="Add pieces, change prices and stock. The website updates within seconds.">
       {failed ? <p className="ad-fail" role="alert">{failed}</p> : null}
       {notice ? <p className="pr-notice" role="status" onAnimationEnd={() => setNotice('')}>{notice}</p> : null}
 

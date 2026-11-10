@@ -1,3 +1,4 @@
+import { guestClaim } from '@/lib/guest-claims';
 import { body, caught, fail, json, text, withMaybeCustomer } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import { createOrder, findOrder } from '@/lib/repo';
@@ -61,7 +62,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
 
   // The photo is optional at this point: plenty of people would rather send it
   // on WhatsApp. When it was uploaded, check it exists before pointing at it.
-  const photoId = text(input.photoId, 60);
+  const photoId = choice.print ? text(input.photoId, 60) : ''; 
   let photo = '';
   if (photoId) {
     const rows = await db()`select id from wall_images where id = ${photoId}` as Array<{ id: string }>;
@@ -73,7 +74,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const due = new Date(Date.now() + (custom.leadDays + 2) * 86_400_000).toISOString().slice(0, 10);
   const note = [
     'CUSTOM FRAME.',
-    photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : 'No photo uploaded yet: ask for it on WhatsApp.',
+    !choice.print ? 'Customer has physical artwork: arrange drop-off or pickup and confirm measurements.' : photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : 'No photo uploaded yet: ask for it on WhatsApp.',
     text(input.note, 400),
   ].filter(Boolean).join('\n');
 
@@ -100,10 +101,11 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
 
     return json({
       order: saved ?? order,
+    claimToken: customer ? undefined : await guestClaim(order.id),
       whatsapp: `Hello! I have ordered a custom frame on the website, order ${order.reference}.\n\n`
         + `${qty} x ${sizeLabel}, ${price.finish.name}\n`
         + `Price before delivery: ${money(price.unitMinor * qty)}\n`
-        + (photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
+        + (!choice.print ? 'I have physical artwork. Please confirm drop-off or pickup.\n' : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
         + `Deliver to: ${area}\nName: ${name}`,
     }, { status: 201 });
   } catch (error) {

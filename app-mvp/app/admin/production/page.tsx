@@ -44,7 +44,7 @@ export default function AdminProduction() {
     });
   }, []);
 
-  if (!board) return <AdminShell current="/admin/production" title="Production">Loading...</AdminShell>;
+  if (!board) return <AdminShell current="/admin/production" title="Workshop">Loading...</AdminShell>;
 
   /** Same shape as the orders screen: move it on screen now, put it back if the save fails. */
   function move(job: Job, patch: Partial<Pick<Job, 'stage' | 'assignee' | 'note'>>) {
@@ -84,7 +84,7 @@ export default function AdminProduction() {
   const orders = [...new Set(board.jobs.map((job) => job.orderId))].map((orderId) => board.jobs.filter((job) => job.orderId === orderId));
 
   return (
-    <AdminShell current="/admin/production" title="Production" lead="What is being made, by whom, and what is going to be late.">
+    <AdminShell current="/admin/production" title="Workshop" lead="What is being made, by whom, and what is going to be late.">
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
       {notice ? <p className="qt-notice" role="status">{notice}</p> : null}
 
@@ -106,7 +106,7 @@ export default function AdminProduction() {
             <div key={first.orderId} className="pj-order">
               <div className="pj-head">
                 <strong>{first.orderReference} · {first.customerName}</strong>
-                <small className="muted">{first.dueDate ? `promised for ${first.dueDate}` : 'Production date to confirm'}</small>
+                <small className="muted">{first.dueDate ? `promised for ${new Date(`${first.dueDate.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : 'Production date to confirm'}</small>
               </div>
               {jobs.map((job) => {
                 const due = dueText(job);

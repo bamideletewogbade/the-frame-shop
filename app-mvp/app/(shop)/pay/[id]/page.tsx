@@ -1,4 +1,5 @@
 import { Check, MessageCircle } from '@/lib/icons';
+import { CopyText } from '@/components/copy-text';
 import { PayForm } from '@/components/pay-form';
 import { money } from '@/data/catalogue';
 import { confirmPayment, payState } from '@/lib/online-payments';
@@ -50,8 +51,8 @@ export default async function PayPage({ params, searchParams }: {
   if (!state) {
     return (
       <main className="shell section pay-page">
-        <h1>That order could not be found</h1>
-        <p className="muted">Check the link, or message the shop.</p>
+        <h1>We could not load that order</h1>
+        <p className="muted">Try refreshing the page. If it still does not load, check the link or message the shop.</p>
         <a className="btn btn-solid" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Message the shop</a>
       </main>
     );
@@ -72,7 +73,7 @@ export default async function PayPage({ params, searchParams }: {
       {outcome === 'paid' ? (
         <p className="pay-banner is-ok" role="status"><Check size={16} /> Payment received, thank you. The shop has been told.</p>
       ) : outcome === 'failed' ? (
-        <p className="pay-banner is-bad" role="alert">That payment did not go through. Nothing was taken. You can try again below.</p>
+        <p className="pay-banner is-bad" role="alert">We could not confirm this payment yet. If your bank shows a debit, do not pay again; message the shop with your order reference so we can check.</p>
       ) : null}
 
       <section className="pay-card">
@@ -92,7 +93,7 @@ export default async function PayPage({ params, searchParams }: {
       </section>
 
       {state.dueMinor <= 0 ? (
-        <p className="muted">Nothing left to pay. The shop will be in touch about delivery. <a href="/account">See your orders</a>.</p>
+        <p className="muted">The current order total is paid. Any delivery charge still to be confirmed will be agreed with you before dispatch. <a href="/account">See your orders</a>.</p>
       ) : state.blocked ? (
         <div className="pay-off">
           <p>
@@ -104,8 +105,8 @@ export default async function PayPage({ params, searchParams }: {
             <dl className="spec">
               <div><dt>Bank</dt><dd>{business.bankName}</dd></div>
               <div><dt>Account name</dt><dd>{business.accountName}</dd></div>
-              <div><dt>Account number</dt><dd>{business.accountNumber}</dd></div>
-              <div><dt>Reference</dt><dd>{order.reference}</dd></div>
+              <div><dt>Account number</dt><dd><CopyText value={business.accountNumber} label="account number" /></dd></div>
+              <div><dt>Reference</dt><dd><CopyText value={order.reference} label="reference" /></dd></div>
             </dl>
           ) : null}
           <a className="btn btn-line" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like to pay for order ${order.reference}.`)}`} target="_blank" rel="noreferrer">
@@ -121,6 +122,12 @@ export default async function PayPage({ params, searchParams }: {
           email={state.email}
         />
       )}
+
+      {/* The way on. This page used to be a dead end once the order was placed. */}
+      <nav className="pay-next" aria-label="What next">
+        <a href="/account">See your orders</a>
+        <a href="/shop">Keep shopping</a>
+      </nav>
     </main>
   );
 }

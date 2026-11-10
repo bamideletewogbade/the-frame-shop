@@ -298,7 +298,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
                 </select>
               </label>
             </div>
-            <small>One panel's size. A three panel piece of 28 x 48 in panels is width 28, height 48, panels 3.</small>
+            <small>Size of one panel. Three 28 × 48 in panels: width 28, height 48, panels 3.</small>
           </fieldset>
 
           <label className="pe-blurb">
@@ -335,7 +335,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
             <label className="pe-check">
               <input type="checkbox" checked={draft.previewable} disabled={!draft.image}
                 onChange={(event) => set('previewable', event.target.checked)} />
-              <span><b>Offer &quot;See it on your wall&quot;</b><small>Only if the picture is the artwork itself, cropped clean. A photo of the piece in the shop would be hung on the customer&apos;s wall.</small></span>
+              <span><b>Offer &quot;See it on your wall&quot;</b><small>Only when the photo is the artwork itself, cropped clean.</small></span>
             </label>
           </div>
 

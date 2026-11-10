@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useContext, useEffect, useState } from 'react';
+import { deviceOrders } from '@/lib/device-orders';
 import { stableContext } from '@/lib/stable-context';
 
 /**
@@ -61,6 +62,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch('/api/account');
       if (response.ok) {
         const data = await response.json() as { customer: Customer };
+        const tokens = deviceOrders().flatMap(o => o.claimToken ? [o.claimToken] : []);
+        if(tokens.length) await fetch('/api/account/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tokens})});
         setCustomer(data.customer);
       } else {
         setCustomer(null);

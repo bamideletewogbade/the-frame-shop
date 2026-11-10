@@ -1,3 +1,4 @@
+import { guestClaim } from '@/lib/guest-claims';
 import { body, fail, json, text, withMaybeCustomer } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import { createOrder, findOrder, OutOfStock } from '@/lib/repo';
@@ -103,6 +104,7 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
 
   return json({
     order: saved ?? order,
+    claimToken: customer ? undefined : await guestClaim(order.id),
     /** Written here so the shop's own reference is in the first message. */
     whatsapp: `Hello! I have placed order ${order.reference} on the website.\n\n`
       + items.map((item) => `${item.qty} x ${item.name}, ${item.sizeLabel}, ${item.finish}`).join('\n')

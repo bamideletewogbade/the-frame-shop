@@ -24,6 +24,13 @@ const STAGE_LABEL: Record<Enquiry['stage'], string> = {
 const CHANNEL_LABEL: Record<Enquiry['channel'], string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', website: 'Website' };
 type Filter = 'open' | 'all' | Enquiry['stage'];
 
+/** "12 Sept, 6:14 am" rather than the database's 2026-09-12T06:14:41. */
+function when(stamp: string) {
+  const date = new Date(stamp);
+  if (!stamp || Number.isNaN(date.getTime())) return stamp;
+  return date.toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' });
+}
+
 export default function AdminEnquiries() {
   const [store, setStore] = useState<Store | null>(null);
   const [error, setError] = useState('');
@@ -151,7 +158,7 @@ export default function AdminEnquiries() {
                 <span className={`chan chan-${enquiry.channel}`}>{CHANNEL_LABEL[enquiry.channel] ?? enquiry.channel}</span>
               </strong>
               <small>{enquiry.message}</small>
-              <small className="muted">{enquiry.phone ? `${enquiry.phone} · ` : ''}{enquiry.createdAt}</small>
+              <small className="muted">{enquiry.phone ? `${enquiry.phone} · ` : ''}{when(enquiry.createdAt)}</small>
               {enquiry.transcript ? (
                 <details className="enq-transcript">
                   <summary>Read the conversation</summary>

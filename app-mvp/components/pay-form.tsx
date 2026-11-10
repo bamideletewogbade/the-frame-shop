@@ -44,7 +44,7 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
   }
 
   return (
-    <div className="pay-form">
+    <form className="pay-form" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
       {depositMinor ? (
         <div className="cf-choices is-two" role="radiogroup" aria-label="How much to pay">
           <button type="button" role="radio" aria-checked={choice === 'deposit'} aria-pressed={choice === 'deposit'} onClick={() => setChoice('deposit')}>
@@ -58,17 +58,17 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
 
       {!known ? (
         <label className="pay-email">Email for your receipt
-          <input className="acc-input" type="email" inputMode="email" autoComplete="email" value={email} placeholder="you@example.com"
+          <input className="acc-input" type="email" required inputMode="email" autoComplete="email" value={email} placeholder="you@example.com"
             onChange={(event) => setEmail(event.target.value)} />
         </label>
       ) : null}
 
       {error ? <p className="cf-err" role="alert">{error}</p> : null}
 
-      <button type="button" className="btn btn-solid pay-go" onClick={pay} disabled={busy || !email.trim()}>
+      <button type="submit" className="btn btn-solid pay-go" disabled={busy || !email.trim()}>
         <Lock size={16} /> {busy ? 'Opening secure payment…' : `Pay ${money(amount)}`}
       </button>
       <p className="muted pay-note">Card, bank transfer or USSD, on Paystack's secure page. Your card details never reach this site.</p>
-    </div>
+    </form>
   );
 }

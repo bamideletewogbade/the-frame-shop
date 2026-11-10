@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader, MessageCircle, Minus, Plus, Upload, X } from '@/lib/icons';
+import { SavedAddressPicker } from '@/components/saved-address-picker';
 import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
@@ -26,7 +27,6 @@ const FINISH_LOOK: Record<string, { border: string; inner?: string }> = {
  */
 async function shrink(file: File): Promise<{ blob: Blob; width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
-  const original = { width: bitmap.width, height: bitmap.height };
   const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -37,7 +37,8 @@ async function shrink(file: File): Promise<{ blob: Blob; width: number; height: 
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('encode'))), 'image/jpeg', 0.88));
-  return { blob, ...original };
+  bitmap.close();
+  return { blob, width: canvas.width, height: canvas.height };
 }
 
 type Placed = { id: string; reference: string; whatsapp: string };
@@ -100,7 +101,7 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
   const [photoId, setPhotoId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
-  /** The ORIGINAL photo's pixels, before shrinking, which is what decides print quality. */
+  /** The uploaded image dimensions used for the print-quality estimate. */
   const [photoPx, setPhotoPx] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<'wall' | 'close'>('wall');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -148,7 +149,7 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
 
   async function choosePhoto(file: File | undefined) {
     if (!file) return;
-    setPhotoError(''); setPhotoId(''); setUploading(true);
+    setPhotoError(''); setPhotoId(''); setPhotoPx(null); setUploading(true);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(URL.createObjectURL(file));
     try {
@@ -178,13 +179,13 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
       const response = await fetch('/api/custom', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ width, height, finishId, print, qty, photoId: photoId || undefined, area, phone, note, name, website: trap }),
+        body: JSON.stringify({ width, height, finishId, print, qty, photoId: print ? photoId || undefined : undefined, area, phone, note, name, website: trap }),
       });
-      const body = await response.json() as { error?: string; order?: { id: string; reference: string }; whatsapp?: string };
+      const body = await response.json() as { error?: string; claimToken?: string; order?: { id: string; reference: string }; whatsapp?: string };
       if (!response.ok || !body.order) { setError(body.error || 'The order did not go through. Try again, or order on WhatsApp.'); return; }
       setPlaced({ id: body.order.id, reference: body.order.reference, whatsapp: body.whatsapp ?? '' });
       rememberOrder({
-        id: body.order.id, reference: body.order.reference, placedAt: new Date().toISOString(),
+        claimToken: body.claimToken, id: body.order.id, reference: body.order.reference, placedAt: new Date().toISOString(),
         email: email.trim() || customer?.email, totalMinor: price.ok ? price.totalMinor : undefined,
       });
       if (!customer) {
@@ -293,7 +294,7 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
                     {uploading ? <><Loader size={14} className="spin" /> Uploading…</> : photoId ? <><Check size={14} /> Photo added</> : 'Not uploaded'}
                     {photoError ? <small className="cf-err">{photoError}</small> : null}
                   </span>
-                  <button type="button" className="cf-x" onClick={clearPhoto} aria-label="Remove photo"><X size={16} /></button>
+                  <button type="button" className="cf-x" onClick={clearPhoto} disabled={uploading} aria-label="Remove photo"><X size={16} /></button>
                 </div>
               ) : (
                 <label htmlFor="cf-photo" className="btn btn-line cf-upload-btn"><Upload size={16} /> Upload your photo</label>
@@ -385,7 +386,7 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
         </div>
 
         {ordering ? (
-          <div className="cf-checkout">
+          <form className="cf-checkout" onSubmit={(event) => { event.preventDefault(); void place(); }}>
             {!ready ? null : (
               <>
                 {customer ? (
@@ -398,14 +399,15 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
                     </label>
                   </>
                 )}
-                <label>Deliver to which area?
+                <SavedAddressPicker onChoose={(a) => { setArea(a.area); setPhone(a.phone); setNote(`Deliver to ${a.recipient}: ${a.address}`); }} />
+              <label>Deliver to which area?
                   <input className="acc-input" value={area} placeholder="Lekki Phase 1, Lagos" onChange={(event) => setArea(event.target.value)} />
                 </label>
                 <label>Phone
                   <input className="acc-input" value={phone} inputMode="tel" placeholder="08031234567" onChange={(event) => setPhone(event.target.value)} />
                 </label>
                 {!customer ? (
-                  <label>Email for your receipt <span className="muted">(optional)</span>
+                  <label>Email for your payment receipt <span className="muted">(optional)</span>
                     <input className="acc-input" type="email" inputMode="email" autoComplete="email" value={email} placeholder="you@example.com" onChange={(event) => setEmail(event.target.value)} />
                   </label>
                 ) : null}
@@ -414,14 +416,14 @@ export function CustomFrame({ pricing }: { pricing: CustomPricing }) {
                 </label>
                 <input className="co-trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(event) => setTrap(event.target.value)} name="website" />
                 {error ? <p className="cf-err" role="alert">{error}</p> : null}
-                <button type="button" className="btn btn-solid" onClick={place}
+                <button type="submit" className="btn btn-solid"
                   disabled={busy || uploading || !price.ok || !area.trim() || !phone.trim() || (!customer && !name.trim())}>
                   {busy ? 'Placing your order…' : uploading ? 'Waiting for the photo…' : `Place order and pay · ${price.ok ? money(price.totalMinor) : ''}`}
                 </button>
                 <small className="muted">Next you choose a down payment or the full amount. The shop checks the photo and confirms delivery before anything is made.</small>
               </>
             )}
-          </div>
+          </form>
         ) : null}
 
         <p className="cf-hint">

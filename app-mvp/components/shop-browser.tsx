@@ -43,6 +43,12 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
 
   const results = useMemo(() => applyFilters(products, filters), [products, filters]);
   const count = activeCount(filters);
+  // An aisle with nothing listed yet (decor, until Ope adds pieces) shows only
+  // the message: a column of filters that all read 0 is noise.
+  const bare = useMemo(
+    () => applyFilters(products, { ...filters, q: '', cats: [], price: [], size: [], finish: [], ready: false }).length === 0,
+    [products, filters],
+  );
 
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
   function toggle(key: ListKey, value: string) {
@@ -145,17 +151,19 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
         <a href="/custom">Custom framing</a>
       </nav>
 
-      <div className="sb-layout">
-        <aside className="sb-side" aria-label="Filters">
-          <div className="sb-side-head">
-            <h2>Filters</h2>
-            {count ? <button type="button" className="sb-link" onClick={clearAll}>Clear all</button> : null}
-          </div>
-          {panel}
-        </aside>
+      <div className={bare ? 'sb-layout is-bare' : 'sb-layout'}>
+        {bare ? null : (
+          <aside className="sb-side" aria-label="Filters">
+            <div className="sb-side-head">
+              <h2>Filters</h2>
+              {count ? <button type="button" className="sb-link" onClick={clearAll}>Clear all</button> : null}
+            </div>
+            {panel}
+          </aside>
+        )}
 
         <div className="sb-main">
-          <div className="sb-bar">
+          <div className="sb-bar" hidden={bare}>
             <label className="sb-search">
               <Search size={16} aria-hidden="true" />
               <input type="search" value={filters.q} placeholder="Search in the shop" aria-label="Search in the shop"
@@ -173,7 +181,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
             </label>
           </div>
 
-          <div className="sb-status">
+          <div className="sb-status" hidden={bare}>
             <p aria-live="polite">{results.length} piece{results.length === 1 ? '' : 's'}{filters.q ? ` for “${filters.q}”` : ''}</p>
             {chips.length ? (
               <div className="sb-chips">

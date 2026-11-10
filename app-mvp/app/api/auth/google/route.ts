@@ -55,6 +55,7 @@ export async function GET(request: Request) {
     });
   }
 
+  if (url.searchParams.get('error')) return landing(url, 'Google sign in was cancelled. You can try again or use email and password.');
   const code = url.searchParams.get('code');
 
   /* ---- leg one: send them to Google ---------------------------------- */
@@ -75,7 +76,7 @@ export async function GET(request: Request) {
     // already signed in, which on a shared phone is somebody else's.
     authorize.searchParams.set('prompt', 'select_account');
 
-    const cookie = stateCookie(`${state}|${next && next.startsWith('/') ? next : '/account'}`, 600);
+    const cookie = stateCookie(`${state}|${next && /^\/[^/\\]/.test(next) && !/[;|\r\n]/.test(next) ? next : '/account'}`, 600);
     return new Response(null, { status: 302, headers: { location: authorize.toString(), 'set-cookie': cookie } });
   }
 

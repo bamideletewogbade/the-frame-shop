@@ -1042,3 +1042,82 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
 .od-pay { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* Enquiries: filters and "Log a message" on one line; on a phone the reply
+   button and stage sit under the message instead of squeezing it to one word
+   a line. */
+.enq-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
+.enq-actions { display: grid; gap: 8px; min-width: 190px; }
+.enq-actions .ad-btn { justify-content: center; text-align: center; }
+@media (max-width: 900px) {
+  .row-enq { grid-template-columns: minmax(0, 1fr); }
+  .enq-actions { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); min-width: 0; }
+}
+
+/* Orders list: total and both states on the closed row, and a search box. */
+.ord-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
+.ord-state .money { font-weight: 600; margin-right: 4px; }
+.ord-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ord-tools .ad-input { width: 260px; max-width: 100%; }
+@media (max-width: 900px) {
+  .ord-state { justify-content: flex-start; }
+  .ord-tools { width: 100%; }
+  .ord-tools .ad-input { width: 100%; flex-basis: 100%; }
+}
+
+
+/* ===========================================================================
+   Financials (2026-11). One headline figure, three supporting numbers, then
+   a grid of charts that each answer one question. Spacious on purpose.
+   =========================================================================== */
+.fn-months { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
+.fn-months button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: .875rem; color: var(--warm); cursor: pointer; }
+.fn-months button[aria-pressed="true"] { background: var(--charcoal); color: var(--plaster); font-weight: 600; }
+
+.fn-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; margin-bottom: 18px; }
+.fn-profit {
+  display: grid; align-content: center; gap: 6px; padding: 22px 24px; border-radius: 12px;
+  background: var(--ink); color: var(--bone);
+}
+.fn-profit span { font-size: .8125rem; letter-spacing: .04em; color: #B3AA9C; }
+.fn-profit strong { font-family: var(--body); font-weight: 600; font-size: clamp(2.2rem, 4.5vw, 3.1rem); letter-spacing: -.02em; line-height: 1.05; color: #fff; }
+.fn-profit small { color: #B3AA9C; font-size: .8125rem; line-height: 1.5; }
+.fn-profit.is-loss strong { color: #F0B4A8; }
+.fn-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fn-figs > div { display: grid; align-content: center; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.fn-figs span { display: inline-flex; align-items: center; gap: 7px; font-size: .8125rem; color: var(--warm); }
+.fn-figs span i { width: 10px; height: 10px; border-radius: 3px; }
+.fn-figs strong { font-size: 1.35rem; font-weight: 600; letter-spacing: -.01em; }
+.fn-figs small { color: var(--faint); font-size: .75rem; }
+.fn-figs .is-warn { border-color: #E9C9A0; background: #FCF6EC; }
+
+.fn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.fn-grid .ad-panel { margin-bottom: 0; }
+.fn-chart.is-wide { grid-column: 1 / -1; }
+.fn-chart-body { padding: 14px 18px 16px; display: grid; gap: 12px; }
+.fn-note { margin: 0; color: var(--warm); font-size: .8125rem; line-height: 1.5; }
+.fn-note a { color: var(--brass); text-decoration: underline; }
+.ch-tick.is-strong { fill: var(--charcoal); font-weight: 600; }
+
+.fn-debts { list-style: none; margin: 0; padding: 0; display: grid; }
+.fn-debts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.fn-debts span { display: grid; gap: 2px; min-width: 0; }
+.fn-debts b { font-weight: 600; font-size: .9375rem; }
+.fn-debts small { color: var(--faint); font-size: .8125rem; }
+.fn-debts strong { font-variant-numeric: tabular-nums; font-weight: 600; }
+.fn-debts .is-late small { color: #A2352B; }
+
+.fn-activity .row strong { display: block; font-weight: 600; }
+.fn-foot { margin: 6px 0 24px; color: var(--faint); font-size: .8125rem; line-height: 1.6; max-width: 70ch; }
+
+@media (max-width: 900px) {
+  .fn-hero { grid-template-columns: minmax(0, 1fr); }
+  .fn-grid { grid-template-columns: minmax(0, 1fr); }
+  .fn-months { display: flex; width: 100%; }
+  .fn-months button { flex: 1; padding: 0 8px; }
+}
+@media (max-width: 520px) {
+  .fn-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fn-figs > div:last-child { grid-column: 1 / -1; }
+  .fn-profit { padding: 18px; }
+  .fn-chart-body { padding: 12px 14px 14px; }
+}

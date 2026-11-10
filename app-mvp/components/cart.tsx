@@ -200,9 +200,25 @@ export function BuyBar({ slug }: { slug: string }) {
   const { add } = useCart();
   const { productBySlug } = useCatalogue();
   const product = productBySlug(slug);
+  // Steps aside while the page's own buy button is on screen, so a phone never
+  // shows two "Add to cart" buttons at once.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const main = document.querySelector('.product .buy button');
+    if (!main) return;
+    const check = () => {
+      const box = main.getBoundingClientRect();
+      // 80px at the bottom is where this bar itself sits.
+      setAway(box.top >= 0 && box.bottom <= window.innerHeight - 80);
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
+  }, [slug]);
   if (!product) return null;
   return (
-    <div className="buybar">
+    <div className={away ? 'buybar is-away' : 'buybar'} aria-hidden={away || undefined}>
       <span>
         <strong>{money(product.priceMinor)}</strong>
         <small>{product.sizeLabel}</small>
@@ -298,6 +314,7 @@ function CartDrawer() {
                   <span>{row.qty}</span>
                   <button type="button" onClick={() => setQty(row.slug, row.qty + 1)} aria-label={`More ${row.product.name}`}
                     disabled={typeof row.product.stock === 'number' && row.qty >= row.product.stock}><Plus size={13} /></button>
+                  <button type="button" className="qty-remove" onClick={() => setQty(row.slug, 0)} aria-label={`Remove ${row.product.name}`}>Remove</button>
                 </div>
                 {soldOut(row.product)
                   ? <small className="stock-note is-out">Sold out. Remove it to order the rest.</small>

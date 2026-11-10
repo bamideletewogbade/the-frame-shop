@@ -149,7 +149,7 @@ export function SiteFooter() {
             <h4>Shop</h4>
             <a href="/shop?aisle=frames">Frames</a>
             <a href="/shop?aisle=decor">Decor</a>
-            <a href="/custom">Custom frame</a>
+            <a href="/custom">Custom framing</a>
             <a href="/shop">Everything</a>
           </div>
           <div>

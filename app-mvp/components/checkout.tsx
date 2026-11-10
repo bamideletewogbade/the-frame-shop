@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Lock, MessageCircle, UserRound } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
+import { SavedAddressPicker } from '@/components/saved-address-picker';
 import { useAccount } from '@/components/account';
 import { useCart } from '@/components/cart';
 import { useCatalogue } from '@/components/catalogue';
@@ -25,7 +26,7 @@ const GUEST = 'tfs-guest';
  */
 export function Checkout() {
   const { customer, ready, ask } = useAccount();
-  const { lines, clear, loaded } = useCart();
+  const { lines, clear, loaded, setOpen: openCart } = useCart();
   const { productBySlug } = useCatalogue();
 
   const [mode, setMode] = useState<'choose' | 'guest'>('choose');
@@ -72,10 +73,10 @@ export function Checkout() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ items: rows.map((row) => ({ slug: row.slug, qty: row.qty })), name, phone, area, note, website: trap }),
       });
-      const data = await response.json() as { error?: string; order?: { id: string; reference: string } };
+      const data = await response.json() as { error?: string; claimToken?: string; order?: { id: string; reference: string } };
       if (!response.ok || !data.order) { setError(data.error || 'The order did not go through. Please try again.'); setBusy(false); return; }
 
-      rememberOrder({ id: data.order.id, reference: data.order.reference, placedAt: new Date().toISOString(), email: email.trim() || customer?.email, totalMinor: total });
+      rememberOrder({ claimToken: data.claimToken, id: data.order.id, reference: data.order.reference, placedAt: new Date().toISOString(), email: email.trim() || customer?.email, totalMinor: total });
       if (!customer) {
         try { localStorage.setItem(GUEST, JSON.stringify({ name, phone, email, area })); } catch {}
       }
@@ -123,11 +124,14 @@ export function Checkout() {
         ))}
       </ul>
       <div className="ck-lines">
-        <div><span>Subtotal</span><span>{money(total)}</span></div>
         <div><span>Delivery</span><span className="muted">Confirmed for your area</span></div>
-        <div className="ck-total"><span>Total now</span><b>{money(total)}</b></div>
+        <div className="ck-total"><span>Total before delivery</span><b>{money(total)}</b></div>
       </div>
-      <a className="ck-edit" href="/shop">Edit or add more pieces</a>
+      {/* Opens the cart, where quantities change; /shop could only add. */}
+      <div className="ck-edits">
+        <button type="button" className="ck-edit" onClick={() => openCart(true)}>Change quantities</button>
+        <a className="ck-edit" href="/shop">Add more pieces</a>
+      </div>
     </div>
   );
 
@@ -191,7 +195,7 @@ export function Checkout() {
                 <small>The shop confirms delivery on this number, usually on WhatsApp.</small>
               </label>
               {!signedIn ? (
-                <label>Email <span className="co-opt">(optional, for your receipt)</span>
+                <label><span>Email <span className="co-opt">(optional, for your payment receipt)</span></span>
                   <input className="acc-input" type="email" value={email} inputMode="email" autoComplete="email" placeholder="you@example.com" onChange={(event) => setEmail(event.target.value)} />
                 </label>
               ) : null}
@@ -199,11 +203,12 @@ export function Checkout() {
 
             <fieldset>
               <legend>Delivery</legend>
+              <SavedAddressPicker onChoose={(a) => { setArea(a.area); setPhone(a.phone); setNote(`Deliver to ${a.recipient}: ${a.address}`); }} />
               <label>Area or town
                 <input className="acc-input" required value={area} autoComplete="address-level2" placeholder="Lekki Phase 1, Lagos" onChange={(event) => setArea(event.target.value)} />
                 <small>Lagos in 2 to 4 days. Elsewhere in Nigeria is quoted before anything is sent.</small>
               </label>
-              <label>Anything we should know? <span className="co-opt">(optional)</span>
+              <label><span>Anything we should know? <span className="co-opt">(optional)</span></span>
                 <input className="acc-input" value={note} placeholder="Gate code, best time to deliver, a gift…" onChange={(event) => setNote(event.target.value)} />
               </label>
             </fieldset>
@@ -211,7 +216,7 @@ export function Checkout() {
             <input className="co-trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(event) => setTrap(event.target.value)} name="website" />
 
             {error ? <p className="acc-error" role="alert">{error}</p> : null}
-            {short ? <p className="acc-error" role="alert">Something in your cart has sold out or has fewer left. <a href="/shop">Adjust your cart</a> to continue.</p> : null}
+            {short ? <p className="acc-error" role="alert">Something in your cart has sold out or has fewer left. <button type="button" className="co-link" onClick={() => openCart(true)}>Adjust your cart</button> to continue.</p> : null}
 
             <button type="submit" className="btn btn-solid ck-go"
               disabled={busy || short || !phone.trim() || !area.trim() || (!signedIn && !name.trim())}>

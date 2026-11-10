@@ -555,7 +555,9 @@ h1, .display { font-weight: 300; }
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--paper) 96%, transparent);
     backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+    transition: transform .22s var(--ease), visibility .22s;
   }
+  .buybar.is-away { transform: translateY(105%); visibility: hidden; }
   .buybar span { display: grid; }
   .buybar strong { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
   .buybar small { color: var(--faint); font-size: .75rem; }
@@ -1893,6 +1895,7 @@ h1, .display { font-weight: 300; }
 /* ---- the account page ---- */
 
 .acc-page { max-width: 780px; }
+.acc-page > h1 { margin-bottom: 22px; }
 .acc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 34px; }
 .acc-quiet { color: var(--warm); font-size: .9375rem; }
 .acc-foot { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); font-size: .8125rem; }
@@ -2184,6 +2187,8 @@ h1, .display { font-weight: 300; }
 .stock-note { display: block; margin-top: 4px; font-size: .75rem; color: var(--brass); }
 .stock-note.is-out { color: #A2352B; }
 .qty button:disabled { opacity: .35; cursor: not-allowed; }
+.qty .qty-remove, .qty .qty-remove:hover { width: auto; height: 30px; margin-left: 4px; padding: 0 4px; border: 0; background: none; color: var(--faint); font: inherit; font-size: .8125rem; text-decoration: underline; }
+.qty .qty-remove:hover { color: var(--charcoal); }
 
 /* ---------- paying for an order (2026-11) ---------- */
 .pay-page { max-width: 640px; padding-top: 32px; display: grid; gap: 18px; }
@@ -2210,6 +2215,17 @@ h1, .display { font-weight: 300; }
 .pay-note { font-size: .8125rem; }
 .pay-off { display: grid; gap: 12px; justify-items: start; }
 .pay-off p { margin: 0; color: var(--warm); }
+.pay-off .spec { width: 100%; margin: 4px 0; }
+.copy-text { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.copy-text > span { font-variant-numeric: tabular-nums; font-weight: 500; }
+.copy-text button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: var(--paper); color: var(--charcoal);
+  font: inherit; font-size: .8125rem; cursor: pointer;
+}
+.copy-text button:hover { border-color: var(--charcoal); }
+.pay-next { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .9375rem; }
+.pay-next a { min-height: 44px; display: inline-flex; align-items: center; color: var(--brass); text-decoration: underline; }
 
 .acc-pay { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; }
 .acc-pay small { color: var(--warm); }
@@ -2408,6 +2424,8 @@ h1, .display { font-weight: 300; }
 .shop-band-lede { margin: 6px auto 0; max-width: 52ch; color: var(--warm); font-size: .9375rem; }
 .sb .aisle-tabs { margin: 0 0 18px; }
 .sb-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; }
+.sb-layout.is-bare { grid-template-columns: minmax(0, 1fr); }
+.sb-layout [hidden] { display: none !important; }
 .sb-side { position: sticky; top: 88px; max-height: calc(100vh - 110px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
 .sb-side-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
 .sb-side-head h2 { margin: 0; font-size: 1.15rem; }
@@ -2746,7 +2764,8 @@ h1, .display { font-weight: 300; }
 .ck-lines .muted { color: var(--faint); }
 .ck-total { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
 .ck-total b { font-family: var(--display); font-weight: 400; font-size: 1.4rem; }
-.ck-edit { display: inline-block; margin-top: 12px; color: var(--brass); font-size: .8125rem; text-decoration: underline; }
+.ck-edits { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
+.ck-edit { display: inline-block; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--brass); font-size: .8125rem; text-decoration: underline; }
 
 .ck-toggle { display: none; }
 
@@ -2781,3 +2800,8 @@ h1, .display { font-weight: 300; }
    WhatsApp's green, darkened enough for white text to read clearly. */
 .conc-open.wa-float { background: #128C4A; border-color: #128C4A; color: #fff; text-decoration: none; }
 .conc-open.wa-float:hover { background: #0E7A40; }
+
+.account-settings { margin-top: 40px; max-width: 720px; }
+.account-settings form { display: grid; gap: 16px; margin: 20px 0 32px; }
+.account-settings label { display: grid; gap: 6px; }
+.account-settings article { padding: 16px 0; border-bottom: 1px solid #ddd; }

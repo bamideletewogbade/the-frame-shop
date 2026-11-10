@@ -20,7 +20,7 @@ const EVERYDAY = [
   { href: '/admin/orders', label: 'Orders', short: 'Orders', icon: Package, built: true },
   { href: '/admin/enquiries', label: 'Enquiries', short: 'Enquiries', icon: MessageSquare, built: true },
   { href: '/admin/products', label: 'Products & stock', short: 'Products', icon: Boxes, built: true },
-  { href: '/admin/money', label: 'Money', short: 'Money', icon: Wallet, built: true },
+  { href: '/admin/financials', label: 'Financials', short: 'Financials', icon: Wallet, built: true },
 ];
 
 /**

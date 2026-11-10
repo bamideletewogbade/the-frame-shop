@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Package } from '@/lib/icons';
 import { useAccount } from '@/components/account';
+import { CustomerSettings } from '@/components/customer-settings';
 import { PayNow } from '@/components/pay-now';
 import { deviceOrders, type DeviceOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
@@ -37,6 +38,8 @@ export default function AccountPage() {
   const { customer, ready, signOut, ask } = useAccount();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [notice, setNotice] = useState('');
+  const [orderError, setOrderError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [device, setDevice] = useState<DeviceOrder[]>([]);
   useEffect(() => { setDevice(deviceOrders()); }, []);
 
@@ -52,11 +55,17 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (!customer) { setOrders(null); return; }
-    fetch('/api/account/orders')
-      .then((response) => response.json() as Promise<{ orders: Order[] }>)
+    const controller = new AbortController();
+    setOrders(null); setOrderError('');
+    fetch('/api/account/orders', { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Your orders could not be loaded. Please try again.');
+        return response.json() as Promise<{ orders: Order[] }>;
+      })
       .then((data) => setOrders(data.orders ?? []))
-      .catch(() => setOrders([]));
-  }, [customer]);
+      .catch((error) => { if (!controller.signal.aborted) setOrderError(error instanceof Error ? error.message : 'Could not load your orders.'); });
+    return () => controller.abort();
+  }, [customer, retry]);
 
   if (!ready) {
     return <main className="shell section"><p className="acc-quiet">One moment...</p></main>;
@@ -89,7 +98,7 @@ export default function AccountPage() {
         )}
 
         <div className="acc-signup">
-          <p><b>Want your orders on every device?</b> An account keeps your history and details in one place. It is optional.</p>
+          <p><b>Want your orders on every device?</b> Orders placed while signed in appear across your devices. Recent guest orders placed on this device link when you sign in. For older orders, contact the shop. An account is optional.</p>
           <div className="hero-actions">
             <button type="button" className="btn btn-solid" onClick={() => ask('/account')}>Sign in or create an account</button>
             <a className="btn btn-line" href="/shop">Back to the shop <ArrowRight size={16} /></a>
@@ -119,12 +128,14 @@ export default function AccountPage() {
       <section className="acc-orders">
         <h2><Package size={17} /> Your orders</h2>
 
-        {orders === null ? (
+        {orderError ? (
+          <div role="alert"><p className="acc-error">{orderError}</p><button type="button" className="btn btn-line" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
+        ) : orders === null ? (
           <p className="acc-quiet">Loading your orders...</p>
         ) : orders.length === 0 ? (
           <div className="acc-empty">
             <p>You have not ordered anything yet.</p>
-            <a className="btn btn-brass" href="/#shop">See the frames <ArrowRight size={16} /></a>
+            <a className="btn btn-brass" href="/shop">See the frames <ArrowRight size={16} /></a>
           </div>
         ) : orders.map((order) => (
           <article className="acc-order" key={order.reference}>
@@ -145,7 +156,7 @@ export default function AccountPage() {
             {order.items.map((item) => (
               <div className="acc-line" key={item.slug}>
                 <span>
-                  <a href={`/shop/${item.slug}`}>{item.name}</a>
+                  {item.slug && item.slug !== 'custom-frame' ? <a href={`/shop/${item.slug}`}>{item.name}</a> : <span>{item.name}</span>}
                   <small>{item.sizeLabel} · {item.finish}</small>
                 </span>
                 <span className="acc-qty">&times;{item.qty}</span>
@@ -167,6 +178,7 @@ export default function AccountPage() {
         ))}
       </section>
 
+      <CustomerSettings />
       <p className="acc-quiet acc-foot">
         Delivery is quoted per order once the shop knows the area, so a total here is the pieces
         before delivery unless the shop has added it.

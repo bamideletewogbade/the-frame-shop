@@ -21,6 +21,8 @@ export default function AdminOrders() {
   const [filter, setFilter] = useState<'live' | 'all'>('live');
   const [openId, setOpenId] = useState<string | null>(null);
   const [failed, setFailed] = useState('');
+  const [query, setQuery] = useState('');
+  const [copied, setCopied] = useState('');
 
   useEffect(() => {
     fetchStore().then((result) => {
@@ -65,9 +67,14 @@ export default function AdminOrders() {
       });
   }
 
-  const rows = filter === 'live'
-    ? store.orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled')
-    : store.orders;
+  // Searching looks through every order, finished ones included: a customer
+  // who rings about last month's frame is not "active", and still needs finding.
+  const wanted = query.trim().toLowerCase();
+  const rows = wanted
+    ? store.orders.filter((o) => `${o.reference} ${o.customerName} ${o.phone} ${o.area}`.toLowerCase().includes(wanted))
+    : filter === 'live'
+      ? store.orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled')
+      : store.orders;
 
   return (
     <AdminShell current="/admin/orders" title="Orders" lead="Every order from the shop, WhatsApp, Instagram or the counter.">
@@ -83,11 +90,19 @@ export default function AdminOrders() {
       <div className="ad-panel">
         <header>
           <h2>{rows.length} order{rows.length === 1 ? '' : 's'}</h2>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className={filter === 'live' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => setFilter('live')}>In flight</button>
-            <button type="button" className={filter === 'all' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => setFilter('all')}>Everything</button>
+          <div className="ord-tools">
+            <input className="ad-input" type="search" value={query} placeholder="Find by name, phone or reference"
+              aria-label="Find an order by name, phone or reference" onChange={(e) => setQuery(e.target.value)} />
+            <button type="button" aria-pressed={!wanted && filter === 'live'} className={!wanted && filter === 'live' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('live'); }}>Active</button>
+            <button type="button" aria-pressed={!wanted && filter === 'all'} className={!wanted && filter === 'all' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('all'); }}>All</button>
           </div>
         </header>
+
+        {rows.length === 0 ? (
+          <div className="row"><span className="muted">
+            {wanted ? `No order matches “${query.trim()}”.` : filter === 'live' ? 'No active orders. Finished and cancelled ones are under All.' : 'No orders yet.'}
+          </span></div>
+        ) : null}
 
         {rows.map((order) => {
           const isOpen = openId === order.id;
@@ -100,8 +115,13 @@ export default function AdminOrders() {
                   <small>{order.phone} · {order.area} · {order.channel.replace('_', ' ')}</small>
                 </div>
                 <div className="muted">{order.items.map((i) => `${i.name} x${i.qty}`).join(', ')}</div>
-                <span className={`pill pill-${order.status}`}>{label(order.status)}</span>
-                <button type="button" className="ad-btn" onClick={() => setOpenId(isOpen ? null : order.id)}>
+                {/* The two questions asked of every order: where is it, and has it been paid for. */}
+                <div className="ord-state">
+                  <span className="money">{money(orderTotal(order))}</span>
+                  <span className={`pill pill-${order.status}`}>{label(order.status)}</span>
+                  {order.status !== 'cancelled' ? <span className={`pill pill-${order.payment}`}>{PAYMENT_LABEL[order.payment] ?? order.payment}</span> : null}
+                </div>
+                <button type="button" className="ad-btn" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : order.id)}>
                   {isOpen ? 'Close' : 'Open'}
                 </button>
               </div>
@@ -193,8 +213,11 @@ export default function AdminOrders() {
                         </a>
                       ) : null}
                       <button type="button" className="ad-btn" onClick={() => {
-                        void navigator.clipboard?.writeText(`${window.location.origin}/pay/${order.id}`);
-                      }}>Copy payment link</button>
+                        void navigator.clipboard?.writeText(`${window.location.origin}/pay/${order.id}`).then(() => {
+                          setCopied(order.id);
+                          window.setTimeout(() => setCopied((current) => current === order.id ? '' : current), 2000);
+                        }).catch(() => {});
+                      }}>{copied === order.id ? 'Link copied' : 'Copy payment link'}</button>
                     </div>
                   ) : null}
                 </div>

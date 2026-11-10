@@ -36,6 +36,13 @@ export async function proxy(request: NextRequest) {
 
   if (OPEN.has(pathname)) return NextResponse.next();
 
+  // Money was renamed Financials (2026-11); old links still arrive.
+  if (pathname === '/admin/money') {
+    const next = request.nextUrl.clone();
+    next.pathname = '/admin/financials';
+    return NextResponse.redirect(next);
+  }
+
   // Screens taken off the menu for now (2026-11). An old bookmark lands on
   // Today rather than on a screen that is no longer looked after.
   if (RETIRED.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
