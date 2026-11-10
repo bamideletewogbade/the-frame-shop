@@ -1,6 +1,6 @@
 # The Frame Shop: local build
 
-Vinext / React application, with Neon Postgres and a Cloudflare Workers deployment target. Existing catalogue entries and operational records must be checked with Ope before being treated as real products, prices or trading history.
+Next.js / React application, with Neon Postgres and a Vercel deployment target. Existing catalogue entries and operational records must be checked with Ope before being treated as real products, prices or trading history.
 
 ## Run and verify
 
@@ -9,7 +9,7 @@ Vinext / React application, with Neon Postgres and a Cloudflare Workers deployme
 - For a new database, `npm run db:setup` applies the schema and may seed demo records. It is not a production migration command.
 - For the wall-design upgrade on an existing database, use `node --env-file=.env scripts/migrate-wall-design.mjs`. This is additive and does not seed or reset records.
 - Run `npm run dev -- --port 3000`, reusing an existing server if already running.
-- Validate with `npx tsc --noEmit` and `npm run build`.
+- Validate with `npm run typecheck` and `npm run build`.
 - `node --env-file=.env scripts/check-wall-design.mjs` runs local API/database regression checks and cleans up its own labelled fixtures. Use only against the intended test database. It does not send messages, run AI models or move money.
 
 ## Current implementation
@@ -30,7 +30,21 @@ See [wall-design workflow](../docs/WALL-DESIGN-WORKFLOW.md) for the latest chang
 
 ## Deployment boundaries
 
-`npm run deploy` builds and deploys to Cloudflare. This must be a deliberate deployment action. Secrets are pushed by `scripts/push-secrets.mjs` from `.env.production`; that script requires a production admin passcode different from the local passcode. Use `npm run secrets:list` to inspect names without printing values.
+Vercel settings for this repository:
+
+- Root Directory: `app-mvp` (set this in the Vercel project settings).
+- Framework Preset: **Next.js**.
+- Build Command: `npm run build`; Install Command: `npm ci`.
+- Output Directory: leave the override disabled (Next.js default).
+- Node.js: 22.x.
+- Set `DATABASE_URL` and a strong production `ADMIN_PASSCODE` in Vercel Environment Variables. Use `.env.example` for optional integration variables; never commit secret values.
+- Set `PUBLIC_BASE_URL` and `OPENROUTER_SITE_URL` to the deployed origin. Update OAuth callback and payment/WhatsApp webhook URLs when changing domains.
+- Redeploy after saving settings or changing environment variables. A push to the connected production branch deploys through Vercel; disable any old Cloudflare automatic build integration before pushing this migration.
+
+Local production check: `npm run build`, then `node scripts/check-vercel.mjs` for isolated smoke checks, or `npm start` to browse manually. Builds do not apply migrations or seed the database. The preview compositor reads traced public assets directly, including on deployments with preview protection. WhatsApp processing uses Next.js `after()` with a 60-second function limit.
+
+Image uploads pass through server functions. Vercel's request-size limit applies before the application's larger image limits; large originals may need resizing or a future direct-upload flow. Existing in-memory AI budgets and rate limits remain per-instance, not global quotas.
+
 
 Admin access still uses a shared passcode. Private room photos are held separately from public catalogue images. Staff authentication or the specific quote token is needed to retrieve them; quote tokens are carried in the page fragment and POST body. Anyone the client forwards that link to can see the proposal: it is a private bearer link, not a personal account permission.
 

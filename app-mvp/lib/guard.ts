@@ -7,12 +7,9 @@
  * use it, and every call spends real money. Without a ceiling the worst case is
  * open ended, and the recurring fee quoted to the client assumes it is not.
  *
- * BOTH LIVE IN MEMORY, WHICH ON WORKERS MEANS PER ISOLATE. Cloudflare runs many
- * isolates and recycles them freely, so a determined attacker spread across
- * enough connections gets more than the numbers below suggest. Treat these as a
- * blast radius limiter, not an exact quota. Making them exact needs Durable
- * Objects or KV, which is the right move on the day this is hosted and a
- * pointless dependency before then.
+ * Limits live in memory per server instance. Serverless instances scale and
+ * recycle independently, so these are best-effort limits, not global quotas.
+ * A shared persistent store is required for an exact cross-instance budget.
  */
 
 export type Verdict =
@@ -23,16 +20,9 @@ type Window = { hits: number[]; };
 
 const buckets = new Map<string, Map<string, Window>>();
 
-/**
- * Cloudflare sets CF-Connecting-IP itself and it cannot be spoofed by the
- * client. X-Forwarded-For can be, so it is only a development convenience.
- * With neither, everyone shares one bucket, which fails towards limiting too
- * much rather than too little.
- */
+/** Vercel supplies x-forwarded-for; do not trust caller-supplied Cloudflare headers. */
 export function clientAddress(request: Request) {
-  return request.headers.get('cf-connecting-ip')
-    || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || 'unknown';
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 }
 
 function windowFor(bucket: string, address: string) {

@@ -8,6 +8,9 @@ import { WhatsAppFloat } from '@/components/whatsapp-float';
 import { AI_ENABLED } from '@/lib/features';
 import { ScrollMotion } from '@/components/scroll-motion';
 
+// Catalogue changes must be visible without a redeployment.
+export const dynamic = 'force-dynamic';
+
 /**
  * Account OUTSIDE cart, deliberately. The cart drawer needs to know who is
  * signed in so it can send them to checkout or ask them to sign in first;

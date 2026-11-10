@@ -1,20 +1,4 @@
-/**
- * Every icon the site uses, imported from its own file rather than through
- * lucide's barrel.
- *
- * WHY THIS FILE EXISTS. vite.config.ts excludes lucide-react from dependency
- * optimisation, for a good reason explained there. The side effect is that in
- * development Vite serves the barrel unbundled, so `import { Camera } from
- * 'lucide-react'` pulls in a module request for every icon in the library,
- * several thousand of them. The browser gave up with ERR_INSUFFICIENT_RESOURCES,
- * the first render of a page took 38 seconds, and the tab stopped painting.
- *
- * The production build was never affected, because it bundles. But the demo
- * runs on the dev server, so it mattered anyway.
- *
- * Importing from here costs one request per icon actually used. Adding an icon
- * means adding a line here, which is a small price for a dev server that works.
- */
+/** Central icon exports, imported individually to keep bundles focused. */
 
 export { default as ArrowLeft } from 'lucide-react/dist/esm/icons/arrow-left.mjs';
 export { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right.mjs';

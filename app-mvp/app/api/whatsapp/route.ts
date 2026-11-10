@@ -1,6 +1,9 @@
+import { after } from 'next/server';
 import { AI_ENABLED } from '@/lib/features';
 import { handleMessage } from '@/lib/agent';
 import { fetchMedia, parseInbound, sendImage, sendText, signatureValid, verifyChallenge, whatsappConfigured } from '@/lib/whatsapp';
+
+export const maxDuration = 60;
 
 /**
  * Meta's webhook.
@@ -45,8 +48,8 @@ export async function POST(request: Request) {
   const inbound = parseInbound(payload);
 
   // Meta gets its 200 immediately. Everything below runs after the response is
-  // already on its way, which is what waitUntil is for on Workers.
-  const work = (async () => {
+  // already on its way, using Next.js background processing.
+  after(async () => {
     for (const message of inbound) {
       try {
         // Meta does not put the photograph in the webhook, only an id, and the
@@ -66,17 +69,14 @@ export async function POST(request: Request) {
         if (reply && whatsappConfigured()) {
           await sendText(message.from, reply.text);
           // The picture follows the words. Meta fetches the link itself, so a
-          // megabyte never passes through this Worker.
+          // megabyte never passes through this function.
           if (reply.image) await sendImage(message.from, reply.image.url, reply.image.caption);
         }
       } catch (error) {
         console.error('[whatsapp handle]', error instanceof Error ? error.message : error);
       }
     }
-  })();
-
-  const context = (globalThis as { __cfCtx?: { waitUntil?: (promise: Promise<unknown>) => void } }).__cfCtx;
-  if (context?.waitUntil) context.waitUntil(work); else await work;
+  });
 
   return new Response('OK', { status: 200 });
 }

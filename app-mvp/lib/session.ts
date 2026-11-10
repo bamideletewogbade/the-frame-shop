@@ -11,8 +11,7 @@
  * strict and Secure in production, and the passcode is compared in constant
  * time. Before this existed, /admin answered 200 to anyone who typed the URL.
  *
- * WebCrypto only, because this runs on Cloudflare Workers where node:crypto is
- * not the thing to reach for.
+ * Uses standard WebCrypto, available in the Node.js server runtime.
  */
 
 export const COOKIE = 'tfs_admin';

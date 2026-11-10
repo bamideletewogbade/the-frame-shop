@@ -14,62 +14,32 @@
  * the same size as the picture the website draws, because both are asking the
  * same functions.
  *
- * The renderer is `next/og`, which vinext ships: satori turns the layout into
- * SVG and resvg rasterises it, both as WebAssembly, both fine on Workers.
+ * The renderer is Next.js `next/og`: satori lays out the image and resvg
+ * rasterises it on the server.
  */
 
 import { ImageResponse } from 'next/og';
-import { env } from 'cloudflare:workers';
+import { readFile } from 'node:fs/promises';
+import { resolve, sep, extname } from 'node:path';
 import { artworkUrl } from '@/data/catalogue';
 import { liveProducts, loadImage } from '@/lib/products';
 import { rooms } from '@/data/rooms';
 import { blockSize, foreshorten, vanishingPoint } from '@/lib/stage';
 
-/**
- * Reads a static file as a data URL.
- *
- * THROUGH THE ASSETS BINDING WHERE THERE IS ONE, and that is the whole reason
- * the production preview was a frame floating on a blank field while dev looked
- * perfect. A deployed Worker cannot fetch its own origin: the request routes
- * straight back into the same Worker. Satori's image fetches returned nothing,
- * silently, and it rendered what it had, which was the frame and no photograph.
- *
- * `env.ASSETS.fetch` reads the file from the asset store without leaving the
- * isolate. The URL passed to it is a formality; only the path is used.
- *
- * AND OVER HTTP WHERE THERE IS NOT. The dev server has no asset store, so
- * binding-only meant every preview came back 500 with "room photograph
- * unavailable" on the machine where this is actually worked on. In dev the
- * origin is a separate process and fetching it is ordinary.
- */
-async function assetDataUrl(path: string, origin: string): Promise<string | null> {
+/** Read bundled public assets directly, including on protected Vercel previews. */
+async function assetDataUrl(path: string, _origin: string): Promise<string | null> {
   try {
-    const binding = (env as { ASSETS?: { fetch: (request: Request) => Promise<Response> } }).ASSETS;
-
-    let response: Response | null = null;
-    if (binding) {
-      const served = await binding.fetch(new Request(`https://assets.local${path}`));
-      if (served.ok) response = served;
-      else console.warn('[composite asset] binding returned', served.status, 'for', path);
-    }
-
-    // The binding is present in dev and answers 404, because the asset store is
-    // only populated by a build. Falling back on the status rather than on the
-    // binding's absence is what makes this work in both places.
-    if (!response) response = await fetch(`${origin}${path}`);
-    if (!response.ok) return null;
-
-    const bytes = new Uint8Array(await response.arrayBuffer());
-
-    // Chunked: spreading a few hundred thousand bytes into fromCharCode
-    // overflows the call stack.
-    let binary = '';
-    for (let index = 0; index < bytes.length; index += 8192) {
-      binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
-    }
-
-    const type = response.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
-    return `data:${type};base64,${btoa(binary)}`;
+    const root = resolve(process.cwd(), 'public');
+    const file = resolve(root, `.${decodeURIComponent(path)}`);
+    if (!path.startsWith('/') || !file.startsWith(root + sep)) return null;
+    const types: Record<string, string> = {
+      '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+      '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+    };
+    const type = types[extname(file).toLowerCase()];
+    if (!type) return null;
+    const bytes = await readFile(file);
+    return `data:${type};base64,${bytes.toString('base64')}`;
   } catch (error) {
     console.error('[composite asset]', path, error instanceof Error ? error.message : error);
     return null;
@@ -94,7 +64,7 @@ const SOURCE_ASPECT = 768 / 1376;
 const HEIGHT = Math.round(WIDTH * SOURCE_ASPECT);
 
 export type CompositeRequest = {
-  /** Absolute, because the renderer fetches the room photograph over HTTP. */
+  /** Request origin retained for callers; bundled assets are read locally. */
   origin: string;
   roomId: string;
   slug: string;
@@ -109,10 +79,8 @@ export async function compositeAvailable(roomId: string, slug: string) {
 /**
  * A product picture as a data URL, from wherever it lives.
  *
- * Uploaded pictures are read straight from the database rather than fetched
- * from /api/images, for the same reason the room photographs go through the
- * assets binding: a deployed Worker fetching its own origin gets its own
- * request back, and the picture silently never arrives.
+ * Uploaded pictures are read directly from the database so preview rendering
+ * does not depend on an HTTP request back into the deployment.
  */
 async function productImageDataUrl(image: string, origin: string) {
   const uploaded = image.match(/^\/api\/images\/([a-z0-9-]+)$/);

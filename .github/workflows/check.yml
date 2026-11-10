@@ -1,13 +1,7 @@
 ﻿name: Check
 
-# THIS PIPELINE DOES NOT DEPLOY. Cloudflare Workers Builds is connected to this
-# repository and deploys main on push, so a deploy step here would be a second
-# uploader racing the first: both fire on the same commit, the slower one wins,
-# and which one that is varies run to run. One deployer, and it is Cloudflare.
-#
-# What is left is the part that was always the point: a gate. Typecheck and
-# build run on every push and every pull request, so a broken tree is visible
-# before it ships rather than after.
+# Checks only. Deployment is handled by the connected Vercel project.
+
 on:
   push:
     branches: [main]
@@ -45,7 +39,7 @@ jobs:
       - run: npm ci
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Build
         run: npm run build
