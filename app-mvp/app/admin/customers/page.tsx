@@ -25,10 +25,21 @@ export default function AdminCustomers() {
   // Matched on the normalised number, not the raw string. An order taken over
   // the counter may have 08031234567 on it and the same person's WhatsApp
   // enquiry 2348031234567, and comparing the text showed them nothing bought.
-  const people = store.customers.map((customer) => {
-    const key = phoneKey(customer.phone);
-    const theirs = key ? store.orders.filter((order) => phoneKey(order.phone) === key) : [];
-    return { ...customer, count: theirs.length, spent: theirs.reduce((sum, order) => sum + orderTotal(order), 0) };
+  //
+  // ONE ROW PER PERSON. A website account is kept apart from the record a
+  // phone order made until Ope links them (see the accounts list below), so
+  // the same number can sit on two records. Listed separately, each showed
+  // every order and the person's spend was counted twice.
+  const byKey = new Map<string, typeof store.customers>();
+  for (const customer of store.customers) {
+    const key = phoneKey(customer.phone) || `id:${customer.id}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), customer]);
+  }
+  const people = [...byKey.entries()].map(([key, records]) => {
+    // The fullest record speaks for the person: the one with an area, then the first.
+    const lead = records.find((record) => record.area) ?? records[0];
+    const theirs = key.startsWith('id:') ? [] : store.orders.filter((order) => phoneKey(order.phone) === key);
+    return { ...lead, records: records.length, count: theirs.length, spent: theirs.reduce((sum, order) => sum + orderTotal(order), 0) };
   }).sort((a, b) => b.spent - a.spent);
 
   return (
@@ -39,7 +50,7 @@ export default function AdminCustomers() {
           <div className="row row-cust" key={person.id}>
             <div>
               <strong>{person.name}</strong>
-              <small>{person.phone} · {person.area}</small>
+              <small>{[person.phone, person.area].filter(Boolean).join(' · ')}{person.records > 1 ? ' · also has a website account' : ''}</small>
             </div>
             <div className="muted">{person.count} order{person.count === 1 ? '' : 's'}</div>
             <span className="money">{money(person.spent)}</span>

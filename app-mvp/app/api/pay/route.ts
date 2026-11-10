@@ -31,6 +31,14 @@ export async function POST(request: Request) {
     const result = await startPayment({ orderId, choice, email: text(input.email, 120), origin: new URL(request.url).origin });
     return result.ok ? json({ url: result.url }) : fail(result.error);
   } catch (error) {
+    // Paystack's refusals are the customer's to fix (a mistyped email) or the
+    // shop's (a bad key); either way they are not "the database". Said plainly.
+    const message = error instanceof Error ? error.message : '';
+    if (message.startsWith('Paystack:')) {
+      console.error('[pay]', message);
+      if (/email/i.test(message)) return fail('Paystack did not accept that email address. Check it and try again.');
+      return fail('Paystack could not start the payment just now. Try again, or pay by bank transfer below.', 502);
+    }
     return caught('pay', error);
   }
 }
