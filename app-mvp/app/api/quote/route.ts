@@ -58,6 +58,7 @@ function forCustomer(quote: Quote, business: Business) {
     validUntil: quote.validUntil,
     note: quote.note,
     status: quote.status,
+    orderId: accepted ? quote.orderId : null,
     orderReference: quote.orderReference,
     totals: quoteTotals(quote),
   };

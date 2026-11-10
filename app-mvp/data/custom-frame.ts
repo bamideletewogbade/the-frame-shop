@@ -19,9 +19,15 @@
 export type CustomFinish = {
   id: string;
   name: string;
+  /** Approximate colour used in the customer preview. */
+  color?: string;
   /** Kobo per square inch of the finished frame, for the frame and glazing. */
   rateMinor: number;
 };
+
+const FINISH_COLORS: Record<string, string> = { black: '#1C1A17', white: '#F4F1EA', walnut: '#5A3B25', gold: '#B38B45', ornate: '#A67C2E' };
+export const finishColor = (finish: Pick<CustomFinish, 'id' | 'color'>) =>
+  finish.color && /^#[0-9a-f]{6}$/i.test(finish.color) ? finish.color : FINISH_COLORS[finish.id] ?? '#1C1A17';
 
 export type CustomPricing = {
   /** Off: the page still shows, but sends people to WhatsApp instead of pricing. */

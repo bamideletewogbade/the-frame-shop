@@ -19,9 +19,15 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // A guest typed their email at checkout; it was kept on this device so they
-  // are not asked twice.
-  useEffect(() => { if (!known) { const saved = deviceEmail(orderId); if (saved) setEmail(saved); } }, [known, orderId]);
+  useEffect(() => {
+    if (known) return;
+    const saved = deviceEmail(orderId);
+    if (saved) { setEmail(saved); return; }
+    try {
+      const guest = JSON.parse(localStorage.getItem('tfs-guest') || '{}') as Record<string, string>;
+      if (guest.email) setEmail(guest.email);
+    } catch {}
+  }, [known, orderId]);
 
   const amount = choice === 'deposit' && depositMinor ? depositMinor : dueMinor;
 
@@ -32,7 +38,7 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
       const response = await fetch('/api/pay', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orderId, choice, email }),
+        body: JSON.stringify({ orderId, choice, email: email.trim() }),
       });
       const body = await response.json() as { url?: string; error?: string };
       if (!response.ok || !body.url) { setError(body.error || 'Payment could not be started. Try again.'); setBusy(false); return; }
@@ -48,16 +54,16 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
       {depositMinor ? (
         <div className="cf-choices is-two" role="radiogroup" aria-label="How much to pay">
           <button type="button" role="radio" aria-checked={choice === 'deposit'} aria-pressed={choice === 'deposit'} onClick={() => setChoice('deposit')}>
-            <b>Down payment · {money(depositMinor)}</b><small>{depositPct}% now, the rest before delivery</small>
+            <b>Pay {depositPct}% deposit · {money(depositMinor)}</b><small>Balance before delivery</small>
           </button>
           <button type="button" role="radio" aria-checked={choice === 'full'} aria-pressed={choice === 'full'} onClick={() => setChoice('full')}>
-            <b>Pay in full · {money(dueMinor)}</b><small>Nothing more to pay for the pieces</small>
+            <b>Pay in full · {money(dueMinor)}</b><small>Complete payment now</small>
           </button>
         </div>
       ) : null}
 
       {!known ? (
-        <label className="pay-email">Email for your receipt
+        <label className="pay-email">Email for Paystack receipt
           <input className="acc-input" type="email" required inputMode="email" autoComplete="email" value={email} placeholder="you@example.com"
             onChange={(event) => setEmail(event.target.value)} />
         </label>
@@ -66,9 +72,9 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
       {error ? <p className="cf-err" role="alert">{error}</p> : null}
 
       <button type="submit" className="btn btn-solid pay-go" disabled={busy || !email.trim()}>
-        <Lock size={16} /> {busy ? 'Opening secure payment…' : `Pay ${money(amount)}`}
+        <Lock size={16} /> {busy ? 'Opening Paystack…' : `Pay ${money(amount)} with Paystack`}
       </button>
-      <p className="muted pay-note">Card, bank transfer or USSD, on Paystack's secure page. Your card details never reach this site.</p>
+      <p className="muted pay-note">Secure payment via Paystack (Card, Bank Transfer, or USSD).</p>
     </form>
   );
 }

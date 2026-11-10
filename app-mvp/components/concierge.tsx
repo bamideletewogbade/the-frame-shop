@@ -195,9 +195,7 @@ export function Concierge() {
         {turns.length === 0 ? (
           <>
             <div className="conc-msg bot">
-              Hello. Tell me about the wall, or what you are looking for, and I will point you at
-              something that fits. If you are not sure of the size, send a photograph of the wall
-              with a door or a sofa in the shot and I will work it out.
+              Hello! Ask about sizes, prices, or delivery — or upload a photo of your wall and I’ll suggest what fits.
             </div>
             <div className="conc-openers">
               {OPENERS.map((opener) => (
@@ -234,9 +232,6 @@ export function Concierge() {
                     <span className="conc-price">{item.price}</span>
                     <div className="conc-card-actions">
                       <a href={`/shop/${item.slug}`}>View</a>
-                      {/* The chat can only describe a size. This is where the
-                          customer goes to actually see it, and it carries the
-                          piece across so they land on the right one. */}
                       <a href={`/try?piece=${item.slug}`}>On your wall</a>
                       <button type="button" onClick={() => add(item.slug)}>Add to cart</button>
                     </div>
@@ -273,8 +268,6 @@ export function Concierge() {
       </div>
 
       <form className="conc-compose" onSubmit={(event) => { event.preventDefault(); ask(text); }}>
-        {/* capture="environment" opens the rear camera straight away on a
-            phone, which is where she says most of these photographs come from. */}
         <input
           ref={fileRef}
           type="file"
@@ -300,12 +293,11 @@ export function Concierge() {
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Ask, or send a photo of the wall"
+          placeholder="Ask, or send a photo of your wall…"
           aria-label="Your question"
         />
         <button type="submit" disabled={busy || !text.trim()} aria-label="Send"><Send size={16} /></button>
       </form>
-      <p className="conc-foot">Sizes from a photograph are an estimate. Leave your number and the shop will come back to you. A person confirms stock and delivery before you pay.</p>
     </aside>
   );
 }

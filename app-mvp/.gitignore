@@ -6,3 +6,5 @@ dist
 !.env.example
 
 .wall-design-check.json
+
+test-results/

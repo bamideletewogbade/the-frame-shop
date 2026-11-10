@@ -7,7 +7,7 @@ import { money } from '@/data/catalogue';
 import { CAPABILITIES, type Assistant, type Business, type Settings, type Zone } from '@/data/settings';
 import { fetchSettings, saveSettings, type PaystackStatus } from '@/lib/admin-client';
 import { AI_ENABLED } from '@/lib/features';
-import { priceCustom, type CustomPricing } from '@/data/custom-frame';
+import { finishColor, priceCustom, type CustomPricing } from '@/data/custom-frame';
 import type { AiUsage, Feature } from '@/lib/ai-log';
 
 /**
@@ -24,7 +24,7 @@ import type { AiUsage, Feature } from '@/lib/ai-log';
 
 type Section = 'business' | 'zones' | 'assistant' | 'custom' | 'payments';
 
-type CustomDraft = { enabled: boolean; finishes: Array<{ id: string; name: string; rate: string }>; print: string; minimum: string; leadDays: string };
+type CustomDraft = { enabled: boolean; finishes: Array<{ id: string; name: string; color: string; rate: string }>; print: string; minimum: string; leadDays: string };
 
 // Labels are repeated here rather than imported from lib/ai-log, which is
 // server code; only its types may cross into the browser.
@@ -61,7 +61,7 @@ export default function AdminSettings() {
     setDeposit(String(next.payments.depositPct));
     setCustom({
       enabled: next.custom.enabled,
-      finishes: next.custom.finishes.map((finish) => ({ id: finish.id, name: finish.name, rate: naira(finish.rateMinor) })),
+      finishes: next.custom.finishes.map((finish) => ({ id: finish.id, name: finish.name, color: finishColor(finish), rate: naira(finish.rateMinor) })),
       print: naira(next.custom.printRateMinor),
       minimum: naira(next.custom.minimumMinor),
       leadDays: String(next.custom.leadDays),
@@ -108,7 +108,7 @@ export default function AdminSettings() {
     return {
       ...settings!.custom,
       enabled: customDraft.enabled,
-      finishes: customDraft.finishes.map((finish) => ({ id: finish.id, name: finish.name.trim(), rateMinor: kobo(finish.rate) })),
+      finishes: customDraft.finishes.map((finish) => ({ id: finish.id, name: finish.name.trim(), color: finish.color, rateMinor: kobo(finish.rate) })),
       printRateMinor: kobo(customDraft.print),
       minimumMinor: kobo(customDraft.minimum),
       leadDays: Math.max(1, Math.round(Number(customDraft.leadDays) || settings!.custom.leadDays)),
@@ -224,6 +224,7 @@ export default function AdminSettings() {
         {custom.finishes.map((finish) => (
           <div className="row st-finish" key={finish.id}>
             <label>Finish<input className="ad-input" value={finish.name} placeholder="Slim black" onChange={(e) => setFinish(finish.id, { name: e.target.value })} /></label>
+            <label>Preview colour<input type="color" aria-label={`${finish.name || 'Frame'} preview colour`} value={finish.color} onChange={(e) => setFinish(finish.id, { color: e.target.value })} /></label>
             <label>₦ per square inch<input className="ad-input" value={finish.rate} inputMode="decimal" placeholder="32" onChange={(e) => setFinish(finish.id, { rate: e.target.value })} /></label>
             <button type="button" className="ad-btn" aria-label={`Remove ${finish.name || 'this finish'}`}
               onClick={() => setCustom({ ...custom, finishes: custom.finishes.filter((entry) => entry.id !== finish.id) })}><Trash2 size={14} /></button>
@@ -236,7 +237,7 @@ export default function AdminSettings() {
         </div>
         {example ? <p className="row muted st-note">Example: {example}</p> : null}
         <div className="row st-foot">
-          <button type="button" className="ad-btn" onClick={() => setCustom({ ...custom, finishes: [...custom.finishes, { id: `f${Date.now().toString(36)}`, name: '', rate: '' }] })}>
+          <button type="button" className="ad-btn" onClick={() => setCustom({ ...custom, finishes: [...custom.finishes, { id: `f${Date.now().toString(36)}`, name: '', color: '#1C1A17', rate: '' }] })}>
             <Plus size={14} style={{ verticalAlign: -2 }} /> Add a finish
           </button>
           <button type="button" className="ad-btn ad-btn-primary" onClick={() => save('custom')} disabled={Boolean(saving)}>

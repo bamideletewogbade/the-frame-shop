@@ -28,17 +28,33 @@ function body(input: unknown) {
 const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : undefined;
 
-/** Resolves what the client asked for against the real catalogue. */
+/** Resolves what the client asked for against the real catalogue (plus custom frame lines). */
 function resolveItems(raw: unknown, products: Product[]): OrderItem[] {
   if (!Array.isArray(raw)) return [];
   const items: OrderItem[] = [];
 
   for (const entry of raw.slice(0, 40)) {
     const line = body(entry);
-    const product = products.find((candidate) => candidate.slug === String(line.productSlug ?? ''));
+    const slug = String(line.productSlug ?? '');
+    const qty = Math.min(99, Math.max(1, Math.round(Number(line.qty ?? 1)) || 1));
+
+    if (slug === 'custom-frame' || slug === 'custom') {
+      const unitMinor = Math.max(0, Math.round(Number(line.unitMinor ?? 0)) || 0);
+      if (unitMinor <= 0) continue;
+      items.push({
+        productSlug: 'custom-frame',
+        name: text(line.name, 80) || 'Custom frame',
+        sizeLabel: text(line.sizeLabel, 40) || 'Custom size',
+        finish: text(line.finish, 40) || 'Matte Black',
+        qty,
+        unitMinor,
+      });
+      continue;
+    }
+
+    const product = products.find((candidate) => candidate.slug === slug);
     if (!product) continue;
 
-    const qty = Math.min(99, Math.max(1, Math.round(Number(line.qty ?? 1)) || 1));
     items.push({
       productSlug: product.slug,
       name: product.name,
@@ -63,13 +79,9 @@ export async function POST(request: Request) {
   // is still preparing, or for a piece it has taken off the website.
   const items = resolveItems(draft.items, await allProducts());
   if (!items.length) {
-    return Response.json({ error: 'An order needs at least one piece from the catalogue.' }, { status: 400 });
+    return Response.json({ error: 'Add at least one piece or custom frame to the order.' }, { status: 400 });
   }
 
-  // Defaults to whatsapp because that is where most of this shop's orders come
-  // from, but it is no longer hardcoded: an order typed in at the counter that
-  // claims to have arrived on WhatsApp makes the channel column worthless, and
-  // that column is how she will later work out which channel is worth her time.
   const channel = text(draft.channel, 16) ?? 'whatsapp';
   if (!CHANNELS.has(channel)) {
     return Response.json({ error: `Unknown channel: ${channel}` }, { status: 400 });
@@ -121,9 +133,6 @@ export async function PATCH(request: Request) {
     return Response.json({ error: `Unknown payment state: ${payment}` }, { status: 400 });
   }
 
-  // The date input can be cleared, which sends an empty string. An order with
-  // no promised date is how a job goes quiet for three weeks, so that is a
-  // refusal rather than a null.
   const dueDate = text(patch.dueDate, 10);
   if (dueDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
     return Response.json({ error: 'A promised date is needed, as YYYY-MM-DD.' }, { status: 400 });
@@ -132,13 +141,14 @@ export async function PATCH(request: Request) {
   const paidRaw = patch.paidMinor;
   const paidMinor = paidRaw === undefined ? undefined : Math.max(0, Math.round(Number(paidRaw) || 0));
 
+  const deliveryRaw = patch.deliveryMinor;
+  const deliveryMinor = deliveryRaw === undefined ? undefined : Math.max(0, Math.round(Number(deliveryRaw) || 0));
+
   const fulfilment = text(patch.fulfilment, 16);
   if (fulfilment && fulfilment !== 'delivery' && fulfilment !== 'collection') {
     return Response.json({ error: `Unknown fulfilment: ${fulfilment}` }, { status: 400 });
   }
 
-  // Unlike the promised date, the delivery day CAN be cleared: "not planned
-  // yet" is a true state for something still in the workshop.
   const deliveryOn = text(patch.deliveryOn, 10);
   if (deliveryOn && !/^\d{4}-\d{2}-\d{2}$/.test(deliveryOn)) {
     return Response.json({ error: 'The delivery day should be YYYY-MM-DD.' }, { status: 400 });
@@ -149,6 +159,7 @@ export async function PATCH(request: Request) {
       status: status as OrderStatus | undefined,
       payment: payment as PaymentStatus | undefined,
       paidMinor,
+      deliveryMinor,
       dueDate,
       note: text(patch.note, 500),
       area: text(patch.area, 120),

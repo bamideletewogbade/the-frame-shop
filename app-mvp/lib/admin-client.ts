@@ -57,7 +57,7 @@ export async function fetchStore(): Promise<LoadResult> {
 }
 
 export type OrderPatch = Partial<Pick<Order,
-  'status' | 'payment' | 'paidMinor' | 'dueDate' | 'note' | 'area'
+  'status' | 'payment' | 'paidMinor' | 'deliveryMinor' | 'dueDate' | 'note' | 'area'
   | 'fulfilment' | 'address' | 'install' | 'deliveryOn' | 'driver'>>;
 
 export async function patchOrder(id: string, patch: OrderPatch): Promise<Order> {
@@ -68,16 +68,19 @@ export async function patchOrder(id: string, patch: OrderPatch): Promise<Order> 
   return data.order as Order;
 }
 
+export type NewOrderItemInput =
+  | Pick<OrderItem, 'productSlug' | 'qty'>
+  | { productSlug: 'custom-frame'; name: string; sizeLabel: string; finish: string; qty: number; unitMinor: number };
+
 /**
- * `items` carries slugs and quantities only. The prices, names, sizes and
- * finishes are read from the catalogue on the server, so nothing here decides
- * what anything costs.
+ * Catalogue lines carry slugs and quantities only; custom frame lines carry
+ * the shop's dimensions, finish, and unit price.
  */
 export async function createOrder(draft: {
   customerName: string;
   phone: string;
   area: string;
-  items: Array<Pick<OrderItem, 'productSlug' | 'qty'>>;
+  items: NewOrderItemInput[];
   channel?: Order['channel'];
   note?: string;
   deliveryMinor?: number;

@@ -178,6 +178,7 @@ export type Job = {
   customerName: string;
   orderStatus: OrderStatus;
   dueDate: string;
+  productSlug?: string;
   name: string;
   sizeLabel: string;
   finish: string;
@@ -185,7 +186,35 @@ export type Job = {
   stage: JobStage;
   assignee: string;
   note: string;
+  orderNote?: string;
 };
+
+const PHOTO_LINE_RE = /^Customer photo:\s*(\/api\/admin\/wall-images\?id=[0-9a-f-]{36})\s*$/im;
+
+/** Separates an embedded customer photo URL from the human-readable order note. */
+export function extractOrderPhoto(note: string): { photoUrl: string | null; displayNote: string } {
+  if (!note) return { photoUrl: null, displayNote: '' };
+  const match = note.match(PHOTO_LINE_RE);
+  if (!match) return { photoUrl: null, displayNote: note };
+  const displayNote = note
+    .split('\n')
+    .filter((line) => !PHOTO_LINE_RE.test(line.trim()))
+    .join('\n')
+    .trim();
+  return { photoUrl: match[1], displayNote };
+}
+
+/** Re-attaches the customer photo URL line when saving an edited note. */
+export function mergeOrderPhoto(editedNote: string, existingNote: string): string {
+  const { photoUrl } = extractOrderPhoto(existingNote);
+  const cleaned = editedNote
+    .split('\n')
+    .filter((line) => !PHOTO_LINE_RE.test(line.trim()))
+    .join('\n')
+    .trim();
+  if (!photoUrl) return cleaned;
+  return [cleaned, `Customer photo: ${photoUrl}`].filter(Boolean).join('\n');
+}
 
 /** A line on an in-flight order that has no job card, so the shop can send it to the workshop. */
 export type Unscheduled = { itemId: number; orderId: string; orderReference: string; customerName: string; name: string; sizeLabel: string; qty: number };

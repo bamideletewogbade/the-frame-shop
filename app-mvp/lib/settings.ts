@@ -118,6 +118,7 @@ function cleanCustom(raw: unknown): CustomPricing {
       return {
         id: text(finish.id, 30).replace(/[^a-z0-9-]/gi, '').toLowerCase() || `f${index + 1}`,
         name: text(finish.name, 40),
+        color: /^#[0-9a-f]{6}$/i.test(text(finish.color, 7)) ? text(finish.color, 7) : undefined,
         rateMinor: int(finish.rateMinor, 1, 10_000_000, 0),
       };
     }).filter((finish) => finish.name && finish.rateMinor > 0)

@@ -36,7 +36,7 @@ export async function ensureJobs(): Promise<void> {
     join orders o on o.id = i.order_id
     left join products p on p.slug = i.product_slug
     where o.status in ('confirmed', 'in_production')
-      and (p.made_to_order or i.product_slug = 'custom')
+      and (p.made_to_order or i.product_slug in ('custom', 'custom-frame'))
     on conflict (item_id) do nothing
   `;
 }
@@ -52,7 +52,8 @@ export async function loadProduction(): Promise<{ jobs: Job[]; unscheduled: Unsc
     sql`
       select o.approved_design, j.id, j.order_id, o.reference, o.customer_name, o.status as order_status,
              to_char(o.due_date, 'YYYY-MM-DD') as due_date,
-             i.name, i.size_label, i.finish, i.qty, j.stage, j.assignee, j.note
+             i.product_slug, i.name, i.size_label, i.finish, i.qty, j.stage, j.assignee, j.note,
+             o.note as order_note
       from production_jobs j
       join orders o on o.id = j.order_id
       join order_items i on i.id = j.item_id
@@ -79,6 +80,7 @@ export async function loadProduction(): Promise<{ jobs: Job[]; unscheduled: Unsc
       customerName: str(row.customer_name),
       orderStatus: str(row.order_status) as OrderStatus,
       dueDate: str(row.due_date),
+      productSlug: str(row.product_slug),
       name: str(row.name),
       sizeLabel: str(row.size_label),
       finish: str(row.finish),
@@ -86,6 +88,7 @@ export async function loadProduction(): Promise<{ jobs: Job[]; unscheduled: Unsc
       stage: str(row.stage, 'waiting') as JobStage,
       assignee: str(row.assignee),
       note: str(row.note),
+      orderNote: str(row.order_note),
     })),
     unscheduled: looseRows.map((row) => ({
       itemId: num(row.id),

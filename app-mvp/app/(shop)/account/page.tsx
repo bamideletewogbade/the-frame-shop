@@ -98,10 +98,10 @@ export default function AccountPage() {
         )}
 
         <div className="acc-signup">
-          <p><b>Want your orders on every device?</b> Orders placed while signed in appear across your devices. Recent guest orders placed on this device link when you sign in. For older orders, contact the shop. An account is optional.</p>
+          <p><b>Sign in to access your orders across devices</b> and save your delivery addresses.</p>
           <div className="hero-actions">
-            <button type="button" className="btn btn-solid" onClick={() => ask('/account')}>Sign in or create an account</button>
-            <a className="btn btn-line" href="/shop">Back to the shop <ArrowRight size={16} /></a>
+            <button type="button" className="btn btn-solid" onClick={() => ask('/account')}>Sign in or create account</button>
+            <a className="btn btn-line" href="/shop">Browse frames <ArrowRight size={16} /></a>
           </div>
         </div>
       </main>
@@ -117,7 +117,6 @@ export default function AccountPage() {
           <p className="acc-quiet">
             {customer.email}
             {customer.phone ? ` · ${customer.phone}` : ''}
-            {customer.hasGoogle ? ' · signed in with Google' : ''}
           </p>
         </div>
         <button type="button" className="btn btn-line" onClick={signOut}>Sign out</button>
@@ -135,14 +134,14 @@ export default function AccountPage() {
         ) : orders.length === 0 ? (
           <div className="acc-empty">
             <p>You have not ordered anything yet.</p>
-            <a className="btn btn-brass" href="/shop">See the frames <ArrowRight size={16} /></a>
+            <a className="btn btn-brass" href="/shop">Browse frames <ArrowRight size={16} /></a>
           </div>
         ) : orders.map((order) => (
           <article className="acc-order" key={order.reference}>
             <header>
               <div>
                 <strong>{order.reference}</strong>
-                <small>Placed {order.createdAt} · deliver to {order.area || 'to be confirmed'}</small>
+                <small>Placed {order.createdAt} · {order.area || 'Delivery to be confirmed'}</small>
               </div>
               <div className="acc-tags">
                 <span className={`acc-tag s-${order.status}`}>{STATUS[order.status] ?? order.status}</span>
@@ -153,8 +152,8 @@ export default function AccountPage() {
               </div>
             </header>
 
-            {order.items.map((item) => (
-              <div className="acc-line" key={item.slug}>
+            {order.items.map((item, index) => (
+              <div className="acc-line" key={`${item.slug}-${index}`}>
                 <span>
                   {item.slug && item.slug !== 'custom-frame' ? <a href={`/shop/${item.slug}`}>{item.name}</a> : <span>{item.name}</span>}
                   <small>{item.sizeLabel} · {item.finish}</small>
@@ -165,13 +164,13 @@ export default function AccountPage() {
             ))}
 
             <footer>
-              <span>{order.dueDate ? `Promised for ${order.dueDate}` : 'Date confirmed once the down payment is in'}</span>
+              <span>{order.dueDate ? `Ready by ${order.dueDate}` : 'Date confirmed upon payment'}</span>
               <strong className="price">{money(order.totalMinor)}</strong>
             </footer>
             {order.payment !== 'paid' && order.status !== 'cancelled' && order.id ? (
               <div className="acc-pay">
-                {order.paidMinor > 0 ? <small>{money(order.totalMinor - order.paidMinor)} left to pay</small> : <span />}
-                <PayNow orderId={order.id} label={order.paidMinor > 0 ? 'Pay the balance' : 'Pay now'} />
+                {order.paidMinor > 0 ? <small>{money(order.totalMinor - order.paidMinor)} balance remaining</small> : <span />}
+                <PayNow orderId={order.id} label={order.paidMinor > 0 ? 'Pay balance' : 'Pay now'} />
               </div>
             ) : null}
           </article>
@@ -179,10 +178,6 @@ export default function AccountPage() {
       </section>
 
       <CustomerSettings />
-      <p className="acc-quiet acc-foot">
-        Delivery is quoted per order once the shop knows the area, so a total here is the pieces
-        before delivery unless the shop has added it.
-      </p>
     </main>
   );
 }

@@ -207,8 +207,8 @@ export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; i
           <div className="try-shot">
             <img src={shot} alt={`${piece.name} photographed on your wall`} />
             <div className="try-shot-bar">
-              <span>Photographed. Light and shadow are the model&rsquo;s work, the size is the measured one.</span>
-              <button type="button" onClick={() => setShot(null)}>Back to the measured view</button>
+              <span>Photographic preview at measured scale</span>
+              <button type="button" onClick={() => setShot(null)}>Back to interactive view</button>
             </div>
           </div>
         ) : null}
@@ -217,22 +217,21 @@ export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; i
           <Ruler size={14} />
           <span>
             {scene.placement.uncertain
-              ? 'Scale is a rough guess, there was nothing of known size in the shot.'
-              : <>Scale from the <strong>{scene.placement.reference}</strong>. This wall is about <strong>{wall.width} in</strong> across.</>}
+              ? 'Estimated scale (include a sofa or door in your photo for exact sizing).'
+              : <>Scaled against the <strong>{scene.placement.reference}</strong> · Wall width ~<strong>{wall.width} in</strong></>}
           </span>
         </p>
 
         {live && !live.fits ? (
           <p className="try-toobig">
-            At <strong>{live.width} x {live.height} in</strong> this is bigger than the clear wall here.
-            It will still hang, but it will read as crowded. Try a smaller piece, or a set.
+            At <strong>{live.width} × {live.height} in</strong>, this exceeds the clear wall area. Try a smaller size.
           </p>
         ) : null}
       </div>
 
       <div className="try-panel">
         <section>
-          <h3>The room</h3>
+          <h3>Room</h3>
           <div className="try-rooms">
             {rooms.map((room) => (
               <button
@@ -260,16 +259,13 @@ export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; i
             }}
           />
           <button type="button" className="try-own" onClick={() => fileRef.current?.click()} disabled={measuring}>
-            {measuring ? <><Loader size={15} className="spin" /> Measuring your wall...</> : <><Camera size={15} /> Use a photo of my own wall</>}
+            {measuring ? <><Loader size={15} className="spin" /> Measuring your wall…</> : <><Camera size={15} /> Upload a photo of my wall</>}
           </button>
           {error ? <p className="try-err">{error}</p> : null}
-          <p className="try-note">
-            These are example rooms. A photograph of your own wall gives a truer answer.
-          </p>
         </section>
 
         <section>
-          <h3>The piece</h3>
+          <h3>Piece</h3>
           <div className="try-pieces">
             {pieces.map((item) => (
               <button
@@ -290,8 +286,7 @@ export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; i
           {bespoke ? (
             <>
               <p className="try-bespoke">
-                You have resized this to <strong>{live?.width} x {live?.height} in</strong>, which is not a
-                stock size. She makes pieces to order, so this becomes a quote rather than a basket.
+                Resized to <strong>{live?.width} × {live?.height} in</strong> (custom size). We make custom sizes to order.
               </p>
               <a
                 className="btn btn-solid"
@@ -299,21 +294,21 @@ export function TryIt({ pieces, initialSlug, wallImageId }: { pieces: Piece[]; i
                 target="_blank"
                 rel="noreferrer"
               >
-                Ask for this size
+                Request quote for this size
               </a>
             </>
           ) : (
             <button type="button" className="btn btn-solid" onClick={() => add(piece.slug)}>
-              <ShoppingBag size={16} /> Add the {piece.name} to the cart
+              <ShoppingBag size={16} /> Add to cart
             </button>
           )}
           <button type="button" className="btn btn-line" onClick={photograph} disabled={rendering}>
             {rendering
-              ? <><Loader size={16} className="spin" /> Photographing...</>
-              : <><Sparkles size={16} /> Photograph it on this wall</>}
+              ? <><Loader size={16} className="spin" /> Rendering preview…</>
+              : <><Sparkles size={16} /> Realistic lighting preview</>}
           </button>
           <button type="button" className="btn btn-line" onClick={download}>
-            <Download size={16} /> Save this picture
+            <Download size={16} /> Save image
           </button>
         </section>
       </div>

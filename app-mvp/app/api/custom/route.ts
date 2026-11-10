@@ -6,20 +6,8 @@ import { db } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
 import { isCustomerNumber } from '@/lib/phone';
 import { money } from '@/data/catalogue';
+import { matchZone } from '@/data/settings';
 import { customLabel, priceCustom } from '@/data/custom-frame';
-
-/**
- * Custom frames.
- *
- *   GET    the rates, so the page can price live as the customer types
- *   POST   place a custom frame order (signed in, like checkout)
- *
- * THE PRICE IS COMPUTED HERE, from the stored rates, with the same function the
- * page uses. Whatever the browser displayed, the order carries this number.
- *
- * Like checkout, an order is not a charge. Ope confirms it, checks the photo is
- * good enough to print, and sends payment details; nothing is made before that.
- */
 
 export async function GET() {
   try {
@@ -35,7 +23,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   if (!verdict.ok) return tooMany({ ...verdict, message: 'That is a lot of orders at once. Give it a minute.' });
 
   const input = await body(request);
-  const { custom } = await getSettings();
+  const { custom, zones } = await getSettings();
   if (!custom.enabled) return fail('Custom framing is taken on WhatsApp at the moment.');
 
   const choice = {
@@ -45,24 +33,26 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     print: input.print !== false,
     qty: Number(input.qty) || 1,
   };
+  const mount = input.mount === 'none' ? 'none' : 'mat';
+  const handover = input.handover === 'pickup' ? 'pickup' : 'dropoff';
   const price = priceCustom(custom, choice);
   if (!price.ok) return fail(price.error);
 
-  // Guests order too, the same as the cart: a name and a phone number is all
-  // the shop needs to confirm the photo and deliver.
   if (text(input.website, 200)) return fail('That order could not be placed. Please try again.');
   const name = customer?.name || text(input.name, 80);
-  if (!name) return fail('What name should we put on the order?');
+  if (!name) return fail('Please enter your name.');
 
   const phone = text(input.phone, 24) || customer?.phone || '';
-  if (!phone) return fail('We need a phone number to confirm the order.');
+  if (!phone) return fail('Please enter a phone number so we can confirm your order.');
   if (!isCustomerNumber(phone)) return fail('That phone number does not look right.');
-  const area = text(input.area, 120);
-  if (!area) return fail('Which area should we deliver to?');
 
-  // The photo is optional at this point: plenty of people would rather send it
-  // on WhatsApp. When it was uploaded, check it exists before pointing at it.
-  const photoId = choice.print ? text(input.photoId, 60) : ''; 
+  const fulfilment = input.fulfilment === 'collection' ? 'collection' : 'delivery';
+  const rawArea = text(input.area, 120);
+  if (fulfilment === 'delivery' && !rawArea) return fail('Please enter your area for delivery.');
+  const area = fulfilment === 'collection' ? (rawArea || 'Studio pickup') : rawArea!;
+  const address = fulfilment === 'collection' ? '' : (text(input.address, 300) ?? '');
+
+  const photoId = text(input.photoId, 60);
   let photo = '';
   if (photoId) {
     const rows = await db()`select id from wall_images where id = ${photoId}` as Array<{ id: string }>;
@@ -72,41 +62,55 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const sizeLabel = customLabel(choice);
   const due = new Date(Date.now() + (custom.leadDays + 2) * 86_400_000).toISOString().slice(0, 10);
+  const lineName = `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
+  const userNote = text(input.note, 400);
+
   const note = [
-    'CUSTOM FRAME.',
-    !choice.print ? 'Customer has physical artwork: arrange drop-off or pickup and confirm measurements.' : photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : 'No photo uploaded yet: ask for it on WhatsApp.',
-    text(input.note, 400),
+    `Mount: ${mount === 'mat' ? 'White mat board' : 'Edge to edge (no mat)'}.`,
+    choice.print
+      ? (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.')
+      : (handover === 'pickup' ? 'Customer has artwork — requested pickup from their address.' : 'Customer has artwork — will drop off at Palmgrove studio.'),
+    userNote ? `Note: ${userNote}` : '',
+    photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : '',
   ].filter(Boolean).join('\n');
+
+  const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
+  const deliveryMinor = matchedZone ? matchedZone.feeMinor : 0;
 
   try {
     const order = await createOrder({
       customerName: name,
       phone,
       area,
+      fulfilment,
+      address,
       channel: 'shop',
       items: [{
         productSlug: 'custom-frame',
-        name: 'Custom frame',
+        name: lineName,
         sizeLabel,
         finish: price.finish.name,
         qty,
         unitMinor: price.unitMinor,
       }],
-      deliveryMinor: 0,
+      deliveryMinor,
       dueDate: due,
       note,
     });
     if (customer) await db()`update orders set customer_id = ${customer.id} where id = ${order.id}`;
     const saved = await findOrder(order.id);
+    const total = price.unitMinor * qty + deliveryMinor;
 
     return json({
       order: saved ?? order,
-    claimToken: customer ? undefined : await guestClaim(order.id),
+      claimToken: customer ? undefined : await guestClaim(order.id),
       whatsapp: `Hello! I have ordered a custom frame on the website, order ${order.reference}.\n\n`
-        + `${qty} x ${sizeLabel}, ${price.finish.name}\n`
-        + `Price before delivery: ${money(price.unitMinor * qty)}\n`
-        + (!choice.print ? 'I have physical artwork. Please confirm drop-off or pickup.\n' : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
-        + `Deliver to: ${area}\nName: ${name}`,
+        + `${qty} x ${lineName} — ${sizeLabel}, ${price.finish.name}\n`
+        + `Total: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}\n`
+        + (!choice.print
+          ? (handover === 'pickup' ? 'I have the artwork and requested pickup.\n' : 'I will drop off the artwork at the studio.\n')
+          : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
+        + `${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,
     }, { status: 201 });
   } catch (error) {
     return caught('custom POST', error);

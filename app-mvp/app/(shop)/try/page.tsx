@@ -39,15 +39,12 @@ export default async function TryPage({ searchParams }: { searchParams: Promise<
   return (
     <main className="shell try-page">
       <header className="try-head">
-        <p className="eyebrow">Before you buy</p>
+        <p className="eyebrow">Wall preview</p>
         <h1>See it on your wall</h1>
-        <p>
-          Pick a room or photograph your own. Explore pieces and arrangements in your space. Scale is estimated from the photo;
-          confirm measurements with the shop before ordering a custom size.
-        </p>
+        <p>Pick a sample room or upload a photo of your own wall to preview scale and placement.</p>
       </header>
 
-      {pieces.length ? <TryIt pieces={pieces} initialSlug={piece} wallImageId={wall} /> : <p>No catalogue pieces have preview images yet. The shop can still prepare a mockup for your quote.</p>}
+      {pieces.length ? <TryIt pieces={pieces} initialSlug={piece} wallImageId={wall} /> : <p>No catalogue pieces have preview images yet.</p>}
     </main>
   );
 }

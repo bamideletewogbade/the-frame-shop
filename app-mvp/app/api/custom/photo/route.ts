@@ -8,8 +8,9 @@ import { guard, tooMany } from '@/lib/guard';
  * picture, so it is never served publicly. Only the back office can open it,
  * through /api/admin/wall-images, behind the passcode.
  *
- * The browser shrinks it first (to 2400px, JPEG), so 2 MB is plenty for a
- * print up to about 24 inches and keeps the database small.
+ * The browser keeps small originals and prepares a bounded copy for larger
+ * uploads. Staff must review the source before printing; pixel count alone
+ * does not establish print quality.
  */
 
 const MAX = 2 * 1024 * 1024;

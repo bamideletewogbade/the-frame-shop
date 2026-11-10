@@ -121,29 +121,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               target="_blank"
               rel="noreferrer"
             >
-              {soldOut(product) ? 'Ask when it is back' : 'Ask about this piece'}
+              {soldOut(product) ? 'Ask when it is back' : 'Ask on WhatsApp'}
             </a>
           </div>
-
-          {/* Same rule as the button above: only offer the preview where it can
-              actually show this piece. The WhatsApp half of the sentence works
-              for everything, so a piece without clean artwork keeps the reassurance
-              and loses only the link that would have disappointed. */}
-          <p className="reassure">
-            Not sure about the size?{' '}
-            {product.previewable ? (
-              <>
-                <a href={`/try?piece=${product.slug}`}>Put it on your own wall</a> and see how big{' '}
-                {product.sizeLabel} really is, or send a photograph on WhatsApp and a person will
-                tell you what fits before you pay for anything.
-              </>
-            ) : (
-              <>
-                Send a photograph of your wall on WhatsApp and a person will tell you whether{' '}
-                {product.sizeLabel} is right for it, before you pay for anything.
-              </>
-            )}
-          </p>
         </div>
       </div>
 

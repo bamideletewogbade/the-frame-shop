@@ -121,8 +121,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // The most of a piece anyone can put in the cart: its stock when it is
   // counted, otherwise the usual 99. The server checks again at checkout.
   const most = useCallback((slug: string) => {
-    const stock = productBySlug(slug)?.stock;
-    return typeof stock === 'number' ? Math.max(0, stock) : 99;
+    const product = productBySlug(slug);
+    if (!product || product.madeToOrder) return 99;
+    return typeof product.stock === 'number' ? Math.max(0, product.stock) : 99;
   }, [productBySlug]);
 
   const api = useMemo<CartApi>(() => ({
@@ -166,7 +167,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 export function CartButton({ compact = false }: { compact?: boolean }) {
   const { count, setOpen } = useCart();
   if (compact) {
-    // Icon with a count badge, the shape every shop header has taught people.
     return (
       <button type="button" className="sh-icon sh-cart" onClick={() => setOpen(true)}
         aria-label={count ? `Cart, ${count} item${count === 1 ? '' : 's'}` : 'Cart'}>
@@ -200,15 +200,12 @@ export function BuyBar({ slug }: { slug: string }) {
   const { add } = useCart();
   const { productBySlug } = useCatalogue();
   const product = productBySlug(slug);
-  // Steps aside while the page's own buy button is on screen, so a phone never
-  // shows two "Add to cart" buttons at once.
   const [away, setAway] = useState(false);
   useEffect(() => {
     const main = document.querySelector('.product .buy button');
     if (!main) return;
     const check = () => {
       const box = main.getBoundingClientRect();
-      // 80px at the bottom is where this bar itself sits.
       setAway(box.top >= 0 && box.bottom <= window.innerHeight - 80);
     };
     check();
@@ -236,36 +233,30 @@ export function BuyBar({ slug }: { slug: string }) {
 
 export type Row = { slug: string; qty: number; product: Product };
 
-/**
- * The bottom of the cart: the total and one button. The cart is for looking at
- * what you chose; the details are asked for on the checkout page, after the
- * customer has said whether they are a guest or signed in.
- */
 function CartFoot({ rows, total, fallbackMessage }: { rows: Row[]; total: number; fallbackMessage: string }) {
   const { setOpen } = useCart();
-  // Anything the shop no longer has enough of. Checked again on the server.
-  const short = rows.some((row) => soldOut(row.product) || (typeof row.product.stock === 'number' && row.qty > row.product.stock));
+  const short = rows.some((row) => soldOut(row.product) || (!row.product.madeToOrder && typeof row.product.stock === 'number' && row.qty > row.product.stock));
 
   return (
     <div className="drawer-foot">
       <div className="drawer-total"><span>Subtotal</span><b>{money(total)}</b></div>
-      <p className="drawer-note">Delivery is confirmed for your area at checkout.</p>
-      {short ? <p className="acc-error" role="alert">Something in your cart has sold out or has fewer left. Adjust it above to continue.</p> : null}
+      <p className="drawer-note">Delivery or studio pickup is selected at checkout.</p>
+      {short ? <p className="acc-error" role="alert">An item in your cart has fewer left in stock. Adjust quantity above to continue.</p> : null}
       {short ? (
-        <button type="button" className="btn btn-solid" disabled>Checkout</button>
+        <button type="button" className="btn btn-solid" disabled>Continue to checkout</button>
       ) : (
-        <a className="btn btn-solid" href="/checkout" onClick={() => setOpen(false)}>Checkout <ArrowRight size={16} /></a>
+        <a className="btn btn-solid" href="/checkout" onClick={() => setOpen(false)}>Continue to checkout <ArrowRight size={16} /></a>
       )}
-      <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>Keep shopping</button>
       <p className="co-aside">
-        Would rather talk to someone?{' '}
+        Prefer WhatsApp?{' '}
         <a href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(fallbackMessage)}`} target="_blank" rel="noreferrer">
-          Ask on WhatsApp
+          Order on WhatsApp
         </a>
       </p>
     </div>
   );
 }
+
 function CartDrawer() {
   const { lines, setQty, setOpen } = useCart();
   const { productBySlug } = useCatalogue();
@@ -282,7 +273,6 @@ function CartDrawer() {
     return () => document.removeEventListener('keydown', onKey);
   }, [setOpen]);
 
-  // The handoff that makes the pitch: the message arrives already complete.
   const message = rows.length
     ? `Hello! I would like to order:\n\n${rows
         .map((row) => `• ${row.product.name}, ${row.product.sizeLabel}, ${row.product.finish} x${row.qty} — ${money(row.product.priceMinor * row.qty)}`)
@@ -301,30 +291,33 @@ function CartDrawer() {
           {rows.length === 0 ? (
             <div className="cart-empty">
               <p>Your cart is empty.</p>
-              <a className="btn btn-line" href="/shop" onClick={() => setOpen(false)}>Browse the shop</a>
+              <a className="btn btn-line" href="/shop" onClick={() => setOpen(false)}>Browse frames</a>
             </div>
-          ) : rows.map((row) => (
-            <div className="drawer-line" key={row.slug}>
-              <Artwork src={row.product.image} alt={row.product.name} shape={row.product.dims.shape} />
-              <div>
-                <strong>{row.product.name}</strong>
-                <small>{row.product.sizeLabel} · {row.product.finish}</small>
-                <div className="qty">
-                  <button type="button" onClick={() => setQty(row.slug, row.qty - 1)} aria-label={`Fewer ${row.product.name}`}><Minus size={13} /></button>
-                  <span>{row.qty}</span>
-                  <button type="button" onClick={() => setQty(row.slug, row.qty + 1)} aria-label={`More ${row.product.name}`}
-                    disabled={typeof row.product.stock === 'number' && row.qty >= row.product.stock}><Plus size={13} /></button>
-                  <button type="button" className="qty-remove" onClick={() => setQty(row.slug, 0)} aria-label={`Remove ${row.product.name}`}>Remove</button>
+          ) : rows.map((row) => {
+            const maxStock = !row.product.madeToOrder && typeof row.product.stock === 'number' ? row.product.stock : null;
+            return (
+              <div className="drawer-line" key={row.slug}>
+                <Artwork src={row.product.image} alt={row.product.name} shape={row.product.dims.shape} />
+                <div>
+                  <strong>{row.product.name}</strong>
+                  <small>{row.product.sizeLabel} · {row.product.finish}</small>
+                  <div className="qty">
+                    <button type="button" onClick={() => setQty(row.slug, row.qty - 1)} aria-label={`Fewer ${row.product.name}`}><Minus size={13} /></button>
+                    <span>{row.qty}</span>
+                    <button type="button" onClick={() => setQty(row.slug, row.qty + 1)} aria-label={`More ${row.product.name}`}
+                      disabled={maxStock !== null && row.qty >= maxStock}><Plus size={13} /></button>
+                    <button type="button" className="qty-remove" onClick={() => setQty(row.slug, 0)} aria-label={`Remove ${row.product.name}`}>Remove</button>
+                  </div>
+                  {soldOut(row.product)
+                    ? <small className="stock-note is-out">Sold out. Remove to continue.</small>
+                    : maxStock !== null && row.qty > maxStock
+                      ? <small className="stock-note is-out">Only {maxStock} left.</small>
+                      : fewLeft(row.product) ? <small className="stock-note">Only {row.product.stock} left</small> : null}
                 </div>
-                {soldOut(row.product)
-                  ? <small className="stock-note is-out">Sold out. Remove it to order the rest.</small>
-                  : typeof row.product.stock === 'number' && row.qty > row.product.stock
-                    ? <small className="stock-note is-out">Only {row.product.stock} left.</small>
-                    : fewLeft(row.product) ? <small className="stock-note">Only {row.product.stock} left</small> : null}
+                <span className="price">{money(row.product.priceMinor * row.qty)}</span>
               </div>
-              <span className="price">{money(row.product.priceMinor * row.qty)}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {rows.length > 0 ? <CartFoot rows={rows} total={total} fallbackMessage={message} /> : null}
       </aside>

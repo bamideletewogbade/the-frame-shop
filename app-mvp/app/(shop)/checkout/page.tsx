@@ -1,17 +1,20 @@
 import { Checkout } from '@/components/checkout';
+import { getSettings } from '@/lib/settings';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Checkout | The Frame Shop',
   robots: { index: false, follow: false },
 };
 
-/** Checkout. The cart lives in the browser, so the page is all client side. */
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  const { business, zones } = await getSettings();
   return (
     <main className="ck-page">
       <div className="shell">
         <h1>Checkout</h1>
-        <Checkout />
+        <Checkout zones={zones} shopAddress={business.address} whatsapp={business.whatsapp} />
       </div>
     </main>
   );

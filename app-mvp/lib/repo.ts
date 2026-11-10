@@ -150,6 +150,7 @@ export async function updateOrder(id: string, patch: {
   status?: OrderStatus;
   payment?: PaymentStatus;
   paidMinor?: number;
+  deliveryMinor?: number;
   dueDate?: string;
   note?: string;
   area?: string;
@@ -181,21 +182,22 @@ export async function updateOrder(id: string, patch: {
   // back out of delivered clears it.
   const rows = await sql`
     update orders set
-      status       = coalesce(${status}, status),
-      payment      = coalesce(${patch.payment ?? null}, payment),
-      paid_minor   = coalesce(${patch.paidMinor ?? null}::bigint, paid_minor),
-      due_date     = coalesce(${patch.dueDate ?? null}::date, due_date),
-      note         = coalesce(${patch.note ?? null}, note),
-      area         = coalesce(${patch.area ?? null}, area),
-      fulfilment   = coalesce(${patch.fulfilment ?? null}, fulfilment),
-      address      = coalesce(${patch.address ?? null}, address),
-      install      = coalesce(${patch.install ?? null}::boolean, install),
-      driver       = coalesce(${patch.driver ?? null}, driver),
-      delivery_on  = case when ${patch.deliveryOn ?? null}::text is null then delivery_on
-                          else nullif(${patch.deliveryOn ?? null}::text, '')::date end,
-      delivered_at = case when ${status}::text = 'delivered' then coalesce(delivered_at, now())
-                          when ${status}::text is not null then null
-                          else delivered_at end
+      status         = coalesce(${status}, status),
+      payment        = coalesce(${patch.payment ?? null}, payment),
+      paid_minor     = coalesce(${patch.paidMinor ?? null}::bigint, paid_minor),
+      delivery_minor = coalesce(${patch.deliveryMinor ?? null}::bigint, delivery_minor),
+      due_date       = coalesce(${patch.dueDate ?? null}::date, due_date),
+      note           = coalesce(${patch.note ?? null}, note),
+      area           = coalesce(${patch.area ?? null}, area),
+      fulfilment     = coalesce(${patch.fulfilment ?? null}, fulfilment),
+      address        = coalesce(${patch.address ?? null}, address),
+      install        = coalesce(${patch.install ?? null}::boolean, install),
+      driver         = coalesce(${patch.driver ?? null}, driver),
+      delivery_on    = case when ${patch.deliveryOn ?? null}::text is null then delivery_on
+                            else nullif(${patch.deliveryOn ?? null}::text, '')::date end,
+      delivered_at   = case when ${status}::text = 'delivered' then coalesce(delivered_at, now())
+                            when ${status}::text is not null then null
+                            else delivered_at end
     where id = ${id}
     returning id
   ` as Row[];
@@ -247,6 +249,8 @@ export async function createOrder(draft: {
   note?: string;
   deliveryMinor?: number;
   dueDate?: string;
+  fulfilment?: Order['fulfilment'];
+  address?: string;
   install?: boolean;
   /**
    * 'strict' refuses an order the stock cannot cover (the website and the
@@ -264,15 +268,16 @@ export async function createOrder(draft: {
   const reference = await nextReference();
   const dueDate = draft.dueDate || new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const customerId = await upsertCustomer({ name: draft.customerName, phone: draft.phone, area: draft.area });
+  const fulfilment = draft.fulfilment === 'collection' ? 'collection' : 'delivery';
 
   try {
     await sql`
       insert into orders (id, reference, customer_id, customer_name, phone, area, channel,
-                          delivery_minor, status, payment, paid_minor, note, due_date, install)
+                          delivery_minor, status, payment, paid_minor, note, due_date, fulfilment, address, install)
       values (${id}, ${reference}, ${customerId}, ${draft.customerName || 'Unnamed customer'},
               ${draft.phone || ''}, ${draft.area || ''}, ${draft.channel},
               ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
-              ${draft.install ?? false})
+              ${fulfilment}, ${draft.address ?? ''}, ${draft.install ?? false})
     `;
   } catch (error) {
     // No order, so the pieces go back on the shelf.
