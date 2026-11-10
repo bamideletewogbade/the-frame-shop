@@ -6,7 +6,7 @@ import { AdminAccounts } from '@/components/admin-accounts';
 import { money } from '@/data/catalogue';
 import { orderTotal, type Store } from '@/data/admin-store';
 import { fetchStore } from '@/lib/admin-client';
-import { phoneKey } from '@/lib/phone';
+import { phoneKey, waNumber } from '@/lib/phone';
 
 export default function AdminCustomers() {
   const [store, setStore] = useState<Store | null>(null);
@@ -43,6 +43,16 @@ export default function AdminCustomers() {
             </div>
             <div className="muted">{person.count} order{person.count === 1 ? '' : 's'}</div>
             <span className="money">{money(person.spent)}</span>
+            {/* "How to reach them" used to be a number to retype. */}
+            {person.phone ? (
+              <div className="cust-reach">
+                <a className="ad-btn" href={`tel:${person.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${person.name}`}>Call</a>
+                {waNumber(person.phone) ? (
+                  <a className="ad-btn" target="_blank" rel="noreferrer" aria-label={`Message ${person.name} on WhatsApp`}
+                    href={`https://wa.me/${waNumber(person.phone)}?text=${encodeURIComponent(`Hello ${person.name}, this is The Frame Shop. `)}`}>WhatsApp</a>
+                ) : null}
+              </div>
+            ) : <span />}
           </div>
         ))}
       </div>

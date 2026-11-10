@@ -301,6 +301,9 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  /* A label that wraps to two lines on a phone must not push its box below
+     its neighbour's. */
+  align-items: end;
 }
 
 .no-grid label,
@@ -580,11 +583,35 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   .ad-burger { display: inline-grid; place-items: center; }
   /* She runs this from a phone, so every control clears the 44px touch minimum. */
   .ad-btn, .ad-select, .ad-input, .ad-area, .ad-panel > header .ad-btn { min-height: 46px; }
-  .ad-select, .ad-input { font-size: 1rem; }
+  /* 16px, or an iPhone zooms the whole page in when the field is tapped. */
+  .ad-select, .ad-input, .ad-area { font-size: 1rem; }
   .ad-top { padding: 16px 18px; }
   .ad-body { padding: 18px 18px 72px; }
   .row-orders, .row-prod, .row-cust { grid-template-columns: minmax(0, 1fr) auto; }
   .row-orders > *:nth-child(2), .row-prod > *:nth-child(3) { grid-column: 1 / -1; }
+
+  /* Products: full-width search, and row buttons a thumb can hit. */
+  .pr-search { max-width: none; flex-basis: 100%; }
+  .pr-actions .ad-btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+  /* Deliveries: the address gets the whole line; date and driver share one. */
+  .dl-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl-fields > :first-child { grid-column: 1 / -1; }
+  /* An open order: the three actions line up as equal buttons. */
+  .od-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .od-pay .ad-btn { justify-content: center; text-align: center; }
+  /* "Show as a table" under each chart was a 19px strip. */
+  .ad-main details > summary { padding-block: 11px; }
+}
+
+/* Customers: call or message straight from the row. */
+.cust-reach { display: flex; flex-wrap: wrap; gap: 8px; }
+.row-cust { grid-template-columns: minmax(0, 1.2fr) minmax(0, .6fr) auto auto; }
+@media (max-width: 900px) {
+  .row-cust { grid-template-columns: minmax(0, 1fr) auto; }
+  .row-cust .muted { grid-column: 1; grid-row: 2; }
+  .row-cust .money { grid-column: 2; grid-row: 1; }
+  .cust-reach { grid-column: 1 / -1; }
+  .cust-reach .ad-btn { flex: 1 1 0; justify-content: center; }
 }
 
 /* Sign in. Centred, plain, and on the dark ground so it reads as the staff
@@ -909,7 +936,8 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .pj-job > div:first-child, .pj-job > button { grid-column: 1 / -1; }
   .pj-job > .pill { grid-column: 1 / -1; justify-self: start; }
   .dl-row { grid-template-columns: minmax(0, 1fr); }
-  .dl-actions { grid-auto-flow: column; justify-content: start; }
+  .dl-actions { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .dl-actions .ad-btn { justify-content: center; text-align: center; white-space: nowrap; padding-inline: 10px; }
 }
 
 /* ---- settings, margin ------------------------------------------------- */

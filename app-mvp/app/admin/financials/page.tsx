@@ -393,7 +393,7 @@ export default function AdminFinancials() {
 
       <div className="fn-grid">
         <section className="ad-panel fn-chart is-wide">
-          <header><h2>Money in and out</h2><small>Last six months · hover a month to see what you kept</small></header>
+          <header><h2>Money in and out</h2><small>Last six months · tap a month to see what you kept</small></header>
           <div className="fn-chart-body"><MonthlyInOut months={data.months} highlight={RANGES[range].from} /></div>
         </section>
 

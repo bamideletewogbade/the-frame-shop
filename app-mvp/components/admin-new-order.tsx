@@ -194,7 +194,7 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
         </label>
         <label className="no-wide">
           Note
-          <input className="ad-input" value={note} placeholder="Anything the workshop or the driver needs to know"
+          <input className="ad-input" value={note} placeholder="For the workshop or driver"
             onChange={(event) => setNote(event.target.value)} />
         </label>
       </div>
