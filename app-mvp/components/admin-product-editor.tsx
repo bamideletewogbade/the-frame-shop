@@ -404,7 +404,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
             <label className="pe-check">
               <input type="checkbox" checked={draft.previewable} disabled={!draft.image}
                 onChange={(event) => set('previewable', event.target.checked)} />
-              <span><b>Offer &quot;See it on your wall&quot;</b><small>Only when the photo is the artwork itself, cropped clean.</small></span>
+              <span><b>Offer space preview</b><small>Use clean artwork or a transparent decor cutout. Available, priced pieces appear in the framing studio’s Your space picker.</small></span>
             </label>
           </div>
 

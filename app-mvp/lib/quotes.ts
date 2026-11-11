@@ -172,7 +172,7 @@ export async function saveQuote(draft: QuoteDraft, id?: string): Promise<Quote |
  const head = id ? sql`
   update quotes set enquiry_id = ${draft.enquiryId}, customer_name = ${draft.customerName},
    phone = ${draft.phone}, area = ${draft.area}, channel = ${draft.channel}, title = ${draft.title},
-   rooms = ${draft.rooms}, delivery_minor = ${draft.deliveryMinor}, deposit_pct = ${draft.depositPct},
+   rooms = ${draft.rooms}, delivery_minor = ${draft.deliveryMinor}, deposit_pct = ${100},
    lead_days = ${draft.leadDays}, valid_until = ${draft.validUntil}::date, note = ${draft.note},
    design = ${JSON.stringify(design)}::jsonb, revision = revision + 1,
    mutation_id = ${mutation}, status = 'draft', sent_at = null, updated_at = now()
@@ -182,7 +182,7 @@ export async function saveQuote(draft: QuoteDraft, id?: string): Promise<Quote |
    rooms, delivery_minor, deposit_pct, lead_days, valid_until, note, design, mutation_id)
   values (${quoteId}, ${await nextReference()}, ${newToken()}, ${draft.enquiryId}, ${draft.customerName},
    ${draft.phone}, ${draft.area}, ${draft.channel}, ${draft.title}, ${draft.rooms}, ${draft.deliveryMinor},
-   ${draft.depositPct}, ${draft.leadDays}, ${draft.validUntil}::date, ${draft.note},
+   ${100}, ${draft.leadDays}, ${draft.validUntil}::date, ${draft.note},
    ${JSON.stringify(design)}::jsonb, ${mutation}) returning id
  `;
  const results = await sql.transaction([
@@ -274,8 +274,8 @@ export async function acceptQuote(id: string, by: 'customer' | 'shop', revision?
     status, payment, paid_minor, note, due_date, install, approved_design)
    select ${orderId}, 'TFS-' || nextval('order_reference_seq'), (select id from customer),
     customer_name, phone, area, channel, delivery_minor, 'new', 'unpaid', 0,
-    'From quote ' || reference || '. Accepted by ' || ${by} || '. Deposit ' || deposit_pct || '% before work starts.',
-    case when deposit_pct = 0 then (now() at time zone 'Africa/Lagos')::date + lead_days else null end,
+    'From quote ' || reference || '. Accepted by ' || ${by} || '. Full payment before production.',
+    null::date,
     ${items.some((item) => item.productSlug === 'service' && /instal|hang|mount/i.test(item.name))},
     ${JSON.stringify(snapshot)}::jsonb from eligible returning id, reference
   ), lines as (

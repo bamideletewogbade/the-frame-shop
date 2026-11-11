@@ -32,6 +32,9 @@ export const finishColor = (finish: Pick<CustomFinish, 'id' | 'color'>) =>
 export type CustomPricing = {
   /** Off: the page still shows, but sends people to WhatsApp instead of pricing. */
   enabled: boolean;
+  studioTitle?: string;
+  studioIntro?: string;
+  allowSpacePreview?: boolean;
   finishes: CustomFinish[];
   /** Kobo per square inch, added when the shop prints the customer's photo. */
   printRateMinor: number;
@@ -50,6 +53,9 @@ export type CustomPricing = {
  */
 export const DEFAULT_CUSTOM: CustomPricing = {
   enabled: true,
+  studioTitle: "The framing studio",
+  studioIntro: "Make it yours. Bring your artwork, choose a size and finish, and watch your frame take shape.",
+  allowSpacePreview: true,
   finishes: [
     { id: 'black', name: 'Slim black', rateMinor: 3_200 },
     { id: 'white', name: 'Slim white', rateMinor: 3_200 },

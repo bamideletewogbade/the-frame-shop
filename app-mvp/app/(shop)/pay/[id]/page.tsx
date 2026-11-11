@@ -1,5 +1,4 @@
 import { Check, MessageCircle } from '@/lib/icons';
-import { CopyText } from '@/components/copy-text';
 import { PayForm } from '@/components/pay-form';
 import { money } from '@/data/catalogue';
 import { confirmPayment, payState } from '@/lib/online-payments';
@@ -105,19 +104,8 @@ export default async function PayPage({ params, searchParams }: {
         <p className="muted">Your order is paid in full. <a href="/account">View your orders</a>.</p>
       ) : state.blocked ? (
         <div className="pay-off">
-          <p>
-            {order.status === 'cancelled' ? state.blocked
-              : business.accountNumber ? `Pay by bank transfer using ${order.reference} as the reference, then send your receipt on WhatsApp.`
-                : `We’ll confirm delivery to ${order.area || 'your area'} and share payment details on WhatsApp (${order.phone || 'your number'}).`}
-          </p>
-          {order.status !== 'cancelled' && business.accountNumber ? (
-            <dl className="spec">
-              <div><dt>Bank</dt><dd>{business.bankName}</dd></div>
-              <div><dt>Account name</dt><dd>{business.accountName}</dd></div>
-              <div><dt>Account number</dt><dd><CopyText value={business.accountNumber} label="account number" /></dd></div>
-              <div><dt>Reference</dt><dd><CopyText value={order.reference} label="reference" /></dd></div>
-            </dl>
-          ) : null}
+          <p>{state.blocked}</p>
+          {order.status !== 'cancelled' ? <p>Please contact the studio for help restoring your Paystack checkout.</p> : null}
           <a className="btn btn-solid" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I have placed order ${order.reference} and would like to complete payment.`)}`} target="_blank" rel="noreferrer">
             <MessageCircle size={16} /> Confirm on WhatsApp
           </a>
@@ -127,22 +115,9 @@ export default async function PayPage({ params, searchParams }: {
           <PayForm
             orderId={order.id}
             dueMinor={state.dueMinor}
-            depositMinor={state.depositMinor}
-            depositPct={state.depositPct}
             email={state.email}
           />
           <div className="pay-alt">
-            {business.accountNumber ? (
-              <details>
-                <summary>Prefer direct bank transfer?</summary>
-                <dl className="spec">
-                  <div><dt>Bank</dt><dd>{business.bankName}</dd></div>
-                  <div><dt>Account name</dt><dd>{business.accountName}</dd></div>
-                  <div><dt>Account number</dt><dd><CopyText value={business.accountNumber} label="account number" /></dd></div>
-                  <div><dt>Reference</dt><dd><CopyText value={order.reference} label="reference" /></dd></div>
-                </dl>
-              </details>
-            ) : null}
             <a className="co-link" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I have a question about paying for order ${order.reference}.`)}`} target="_blank" rel="noreferrer">
               <MessageCircle size={14} /> Need help? Message us on WhatsApp
             </a>

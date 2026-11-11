@@ -20,10 +20,6 @@ export type Business = {
   whatsapp: string;
   address: string;
   hours: string;
-  /** Where a customer sends a deposit. Shown on a quote once it is accepted. */
-  bankName: string;
-  accountName: string;
-  accountNumber: string;
   /** Naira to one US dollar, for showing what the AI cost. The AI is billed in dollars. */
   nairaPerDollar: number;
 };
@@ -61,20 +57,7 @@ export type Assistant = {
   instructions: string;
 };
 
-/**
- * Online payment rules. The gateway keys are secrets in the environment, not
- * settings; this is only what she decides.
- */
-export type Payments = {
-  /**
-   * The down payment a customer may pay instead of the full amount, as a
-   * percentage of the order. 0 or 100 means pay in full only. An order made
-   * from a quote uses the quote's own deposit instead.
-   */
-  depositPct: number;
-};
-
-export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing; payments: Payments };
+export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing };
 
 export const DEFAULT_SETTINGS: Settings = {
   business: {
@@ -82,9 +65,6 @@ export const DEFAULT_SETTINGS: Settings = {
     whatsapp: '2348168572880',
     address: '60 Shipeolu Street, Palmgrove, Lagos',
     hours: '',
-    bankName: '',
-    accountName: '',
-    accountNumber: '',
     nairaPerDollar: 1550,
   },
   zones: [],
@@ -94,7 +74,6 @@ export const DEFAULT_SETTINGS: Settings = {
     instructions: '',
   },
   custom: DEFAULT_CUSTOM,
-  payments: { depositPct: 50 },
 };
 
 /** Which tools the assistant has, given what the shop allowed. */

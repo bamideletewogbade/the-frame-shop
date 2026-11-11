@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, X } from '@/lib/icons';
+import { MessageCircle, Plus, X } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { type Enquiry, type Store } from '@/data/admin-store';
 import { fetchStore, patchEnquiry } from '@/lib/admin-client';
@@ -171,7 +171,7 @@ export default function AdminEnquiries() {
                 <a className="ad-btn ad-btn-primary" target="_blank" rel="noreferrer"
                   onClick={() => { if (enquiry.stage === 'new') setStage(enquiry.id, 'answered'); }}
                   href={`https://wa.me/${waNumber(enquiry.phone)}?text=${encodeURIComponent(`Hello ${enquiry.name}, thank you for reaching out to The Frame Shop. `)}`}>
-                  Reply on WhatsApp
+                  <MessageCircle size={15} aria-hidden="true" />Reply on WhatsApp
                 </a>
               ) : null}
               <select className="ad-select" value={enquiry.stage} aria-label={`Where ${enquiry.name} has got to`}

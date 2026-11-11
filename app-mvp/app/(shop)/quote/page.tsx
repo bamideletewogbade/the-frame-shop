@@ -11,7 +11,7 @@ import type { QuoteStatus } from '@/data/admin-store';
 type CustomerQuote = {
   revision: number;
   design: WallDesign | null;
-  shop: { name: string; whatsapp: string; pay: { bankName: string; accountName: string; accountNumber: string } | null };
+  shop: { name: string; whatsapp: string };
   reference: string;
   customerName: string;
   area: string;
@@ -104,12 +104,9 @@ export default function QuotePage() {
   const totals = quoteTotals({ ...quote, items });
   const designReady = !quote.design || Boolean(option?.imageId && option.specification && quote.design.measurementsConfirmed && !quote.design.changeRequest && reviewed);
   const accepted = quote.status === 'accepted';
-  const firstPayment = quote.depositPct > 0 ? totals.deposit : totals.total;
   const closed = quote.status === 'declined' || quote.status === 'expired';
   const askText = accepted
-    ? shop.pay
-      ? `Hello, I have paid for order ${quote.orderReference || quote.reference}. Here is my receipt.`
-      : `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I pay the deposit?`
+    ? `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I complete payment through Paystack?`
     : `Hello, I have a question about quote ${quote.reference}.`;
 
   return (
@@ -143,11 +140,7 @@ export default function QuotePage() {
           <div className="qp-line qp-sub"><div>Delivery{quote.area ? ` to ${quote.area}` : ''}</div><span /><b>{money(quote.deliveryMinor)}</b></div>
         ) : null}
         <div className="qp-line qp-total"><div>Total</div><span /><b>{money(totals.total)}</b></div>
-        {quote.depositPct > 0 && quote.depositPct < 100 ? (
-          <p className="qp-deposit">
-            <strong>{money(totals.deposit)}</strong> deposit ({quote.depositPct}%) to start, and {money(totals.balance)} on delivery.
-          </p>
-        ) : null}
+        <p>Full payment through Paystack is required before production.</p>
         <p className="acc-quiet qp-when">Lead time: ~{quote.leadDays} days from confirmation.</p>
       </section>
 
@@ -165,22 +158,9 @@ export default function QuotePage() {
         <div className="qp-done" role="status">
           <h2>Order {quote.orderReference || 'created'}</h2>
           {quote.orderId ? (
-            <p>Pay your deposit or full balance online with Paystack, or via bank transfer below.</p>
+            <p>Pay in full securely through Paystack to start your order.</p>
           ) : null}
-          {shop.pay ? (
-            <>
-              <p>Bank transfer ({money(firstPayment)}):</p>
-              <dl className="qp-bank">
-                <div><dt>Bank</dt><dd>{shop.pay.bankName}</dd></div>
-                <div><dt>Account name</dt><dd>{shop.pay.accountName}</dd></div>
-                <div><dt>Account number</dt><dd>{shop.pay.accountNumber}</dd></div>
-                <div><dt>Reference</dt><dd>{quote.orderReference || quote.reference}</dd></div>
-              </dl>
-              <p>Send your receipt on WhatsApp once transferred.</p>
-            </>
-          ) : !quote.orderId ? (
-            <p>The shop will message you on WhatsApp with payment details.</p>
-          ) : null}
+          {!quote.orderId ? <p>Contact the studio for your Paystack payment link.</p> : null}
         </div>
       ) : null}
 
@@ -196,7 +176,7 @@ export default function QuotePage() {
           </a>
         ) : null}
         <a className="btn btn-line" href={`https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(askText)}`}>
-          {accepted ? (shop.pay ? 'Send my receipt' : 'Message on WhatsApp') : 'Ask a question'}
+          {accepted ? 'Message on WhatsApp' : 'Ask a question'}
         </a>
       </div>
     </main>

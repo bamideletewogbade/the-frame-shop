@@ -459,13 +459,13 @@ export async function recordPayment(input: {
         end
       where id = ${input.orderId}
     `,
-    // Date and payment are committed together, after the required deposit is met.
+    // Date and payment are committed together, after the order is paid in full.
     sql`
     update orders o set due_date = ${when}::date + q.lead_days
     from quotes q where q.order_id = o.id and o.id = ${input.orderId} and o.due_date is null
-      and q.deposit_pct > 0 and o.paid_minor >= round((
+      and o.paid_minor >= (
         (select coalesce(sum(unit_minor * qty), 0) from order_items where order_id = o.id)
-        + o.delivery_minor)::numeric * q.deposit_pct / 10000) * 100
+        + o.delivery_minor)
     `,
   ]);
   return findOrder(input.orderId);

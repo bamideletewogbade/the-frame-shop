@@ -5,16 +5,10 @@ import { Lock } from '@/lib/icons';
 import { deviceEmail } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
 
-/**
- * Choose a down payment or the full amount, then on to Paystack.
- *
- * The amounts shown are the server's; the button sends only the choice, and
- * the server works the amount out again from the order as it is now.
- */
-export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: known }: {
-  orderId: string; dueMinor: number; depositMinor: number | null; depositPct: number; email: string;
+/** Pay the full outstanding balance through Paystack. The server recalculates it. */
+export function PayForm({ orderId, dueMinor, email: known }: {
+  orderId: string; dueMinor: number; email: string;
 }) {
-  const [choice, setChoice] = useState<'deposit' | 'full'>(depositMinor ? 'deposit' : 'full');
   const [email, setEmail] = useState(known);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,7 +23,7 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
     } catch {}
   }, [known, orderId]);
 
-  const amount = choice === 'deposit' && depositMinor ? depositMinor : dueMinor;
+  const amount = dueMinor;
 
   async function pay() {
     if (busy) return;
@@ -38,7 +32,7 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
       const response = await fetch('/api/pay', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orderId, choice, email: email.trim() }),
+        body: JSON.stringify({ orderId, email: email.trim() }),
       });
       const body = await response.json() as { url?: string; error?: string };
       if (!response.ok || !body.url) { setError(body.error || 'Payment could not be started. Try again.'); setBusy(false); return; }
@@ -51,17 +45,6 @@ export function PayForm({ orderId, dueMinor, depositMinor, depositPct, email: kn
 
   return (
     <form className="pay-form" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
-      {depositMinor ? (
-        <div className="cf-choices is-two" role="radiogroup" aria-label="How much to pay">
-          <button type="button" role="radio" aria-checked={choice === 'deposit'} aria-pressed={choice === 'deposit'} onClick={() => setChoice('deposit')}>
-            <b>Pay {depositPct}% deposit · {money(depositMinor)}</b><small>Balance before delivery</small>
-          </button>
-          <button type="button" role="radio" aria-checked={choice === 'full'} aria-pressed={choice === 'full'} onClick={() => setChoice('full')}>
-            <b>Pay in full · {money(dueMinor)}</b><small>Complete payment now</small>
-          </button>
-        </div>
-      ) : null}
-
       {!known ? (
         <label className="pay-email">Email for Paystack receipt
           <input className="acc-input" type="email" required inputMode="email" autoComplete="email" value={email} placeholder="you@example.com"

@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, MessageCircle, Minus, Plus, Upload, X } from '@/lib/icons';
+import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
 import { CustomFramePreview } from '@/components/custom-frame-preview';
 import { SavedAddressPicker } from '@/components/saved-address-picker';
 import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
-import { money } from '@/data/catalogue';
+import { money, type Product } from '@/data/catalogue';
 import { matchZone, type Zone } from '@/data/settings';
 import { CUSTOM_SIZES, finishColor, customLabel, priceCustom, type CustomPricing } from '@/data/custom-frame';
 
@@ -41,11 +42,13 @@ type Placed = { id: string; reference: string; whatsapp: string };
 
 export function CustomFrame({
   pricing,
+  pieces = [],
   zones = [],
   shopAddress = '60 Shipeolu Street, Palmgrove, Lagos',
   whatsapp = WHATSAPP,
 }: {
   pricing: CustomPricing;
+  pieces?: Product[];
   zones?: Zone[];
   shopAddress?: string;
   whatsapp?: string;
@@ -199,6 +202,13 @@ export function CustomFrame({
   }
 
   const summary = `${qty} × custom frame (${mount === 'mat' ? 'with mat' : 'edge to edge'}), ${customLabel({ width, height, print })}, ${finishName}`;
+  const confirmLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent([
+    'Hello! I would like to confirm a custom frame order.',
+    summary,
+    price.ok ? `Frame total: ${money(price.totalMinor)} (delivery to be confirmed).` : 'Please confirm the price for this size.',
+    print ? 'I can send my original photo here for you to check before printing.' : `I have the artwork and would like to ${handover === 'pickup' ? 'arrange artwork pickup' : 'drop it off at the studio'}.`,
+    'Please confirm the details, final price and turnaround before we proceed.',
+  ].join('\n'))}`;
   const askLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like a custom frame: ${summary}.`)}`;
 
   if (!pricing.enabled) {
@@ -215,7 +225,7 @@ export function CustomFrame({
       <div className="cf-done" role="status">
         <span className="cf-done-tick"><Check size={22} /></span>
         <h2>Order {placed.reference} saved</h2>
-        <p>Continue to Paystack to pay your deposit or full amount.</p>
+        <p>Continue to Paystack to pay in full.</p>
         <PayNow orderId={placed.id} label="Pay with Paystack" />
         <a className="btn btn-line" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(placed.whatsapp)}`} target="_blank" rel="noreferrer">
           <MessageCircle size={16} /> {photoId ? 'Message on WhatsApp' : 'Send your photo on WhatsApp'}
@@ -228,6 +238,8 @@ export function CustomFrame({
   return (
     <div className="cf">
       <CustomFramePreview
+        pieces={pieces}
+        allowSpacePreview={CUSTOM_SPACE_PREVIEW_ENABLED && pricing.allowSpacePreview !== false}
         width={width}
         height={height}
         photoUrl={photoUrl}
@@ -364,13 +376,18 @@ export function CustomFrame({
               setOrdering(true);
               window.setTimeout(() => document.querySelector('.cf-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
             }}>
-              Continue to checkout
+              <span className="cf-cta-long">Continue to checkout</span><span className="cf-cta-short">Checkout</span>
             </button>
           ) : (
             <button type="button" className="btn btn-line" onClick={() => setOrdering(false)}>
               Hide checkout
             </button>
           )}
+        </div>
+
+        <div className="cf-whatsapp-order">
+          <a className="btn btn-line" href={confirmLink} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Confirm on WhatsApp</a>
+          <p>Prefer to speak with us first? Send your frame details and confirm your order with the studio.</p>
         </div>
 
         {ordering ? (
@@ -446,7 +463,7 @@ export function CustomFrame({
                   disabled={busy || uploading || Boolean(photoUrl && !photoId) || !price.ok || (fulfilment === 'delivery' && !area.trim()) || (!print && handover === 'pickup' && fulfilment === 'delivery' && !address.trim()) || !phone.trim() || (!customer && (!name.trim() || !email.trim()))}>
                   {busy ? 'Placing order…' : uploading ? 'Uploading photo…' : `Continue to payment · ${money(grandTotal)}`}
                 </button>
-                <small className="muted">Pay securely via Paystack (deposit or full amount) on the next screen.</small>
+                <small className="muted">Pay in full securely via Paystack on the next screen.</small>
               </>
             )}
           </form>

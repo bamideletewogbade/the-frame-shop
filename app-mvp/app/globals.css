@@ -2135,7 +2135,17 @@ h1, .display { font-weight: 300; }
 .cf-total strong { font-family: var(--display); font-weight: 400; font-size: 1.75rem; color: #fff; }
 .cf-total small { color: #B3AA9C; font-size: .8125rem; }
 .cf-total .cf-err { color: #F0B4A8; }
-.cf-total .btn-solid { background: var(--brass-lit); color: var(--ink); white-space: nowrap; }
+.cf-total .btn-solid { background: var(--brass-lit); color: var(--ink); white-space: nowrap; flex: none; }
+.cf-total > div { min-width: 0; }
+.cf-cta-short { display: none; }
+/* A phone has room for the price or a long button label, not both, so the
+   button says "Checkout" there and the price keeps its line. */
+@media (max-width: 480px) {
+  .cf-cta-long { display: none; }
+  .cf-cta-short { display: inline; }
+  .cf-total { padding: 14px; gap: 12px; }
+}
+.back-link { display: inline-flex; align-items: center; gap: 6px; }
 
 .cf-checkout { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 .cf-checkout label { display: grid; gap: 6px; font-size: .875rem; color: var(--charcoal); }
@@ -2172,7 +2182,7 @@ h1, .display { font-weight: 300; }
 /* The chat button sits above the custom builder's price bar on a phone, so
    the one button that places the order is never under it. */
 @media (max-width: 860px) {
-  body:has(.cf-total) .conc-open { bottom: 120px !important; }
+  body:has(.cf-total:not(.is-ordering)) .conc-open { bottom: 134px !important; }
 }
 
 /* ---------- stock (2026-11) ---------- */
@@ -2993,3 +3003,32 @@ h1, .display { font-weight: 300; }
   .reviews-grid { grid-template-columns: 1fr; gap: 32px; }
   .review-story img { max-height: 520px; }
 }
+/* The studio uses one bounded canvas for mouse, touch and keyboard controls. */
+.cf-interactive { padding:0; min-height:0; margin-top:18px; display:block; }
+.cf-interactive.is-space { background:#eae4d9; }
+.cf-space-photo { display:block; width:100%; height:100%; }
+.cf-interactive .cf-movable { position:absolute; max-height:none; min-width:0; overflow:visible; transition:border-color .2s; touch-action:none; cursor:grab; padding:4%; }
+.cf-movable:active { cursor:grabbing; }
+.cf-movable img { pointer-events:none; }
+.cf-movable.is-store-piece { border:0; background:transparent; box-shadow:none; }
+.cf-resize-handle { position:absolute; right:-10px; bottom:-10px; width:26px; height:26px; border:3px solid white; background:#3b493b; border-radius:50%; cursor:nwse-resize; box-shadow:0 1px 5px #0005; touch-action:none; }
+.cf-preview-help { font-size:.8rem; color:var(--warm); line-height:1.6; margin:14px 0; }
+.cf-preview-tools { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; }
+.cf-preview-tools button { border:1px solid #d2c9bc; border-radius:8px; padding:9px 12px; background:transparent; cursor:pointer; }
+.cf-space-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:16px; padding:60px 24px; margin-top:18px; background:#eae4d9; border-radius:12px; }
+.cf-space-empty p { max-width:320px; line-height:1.6; }
+.cf-space-empty small,.cf-selected-product small { color:var(--warm); font-size:.75rem; }
+.cf-store-picker { border-top:1px solid #d2c9bc; margin-top:24px; padding-top:20px; }
+.cf-store-picker h3 { margin-bottom:16px; }
+.cf-store-picker label { display:grid; gap:8px; font-size:.85rem; margin-bottom:16px; }
+.cf-store-picker select { max-width:100%; padding:12px; border:1px solid #d2c9bc; border-radius:8px; background:white; color:#26221e; }
+.cf-store-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:330px; overflow:auto; margin:14px 0; }
+.cf-store-grid button { text-align:left; border:1px solid #d2c9bc; padding:10px; border-radius:8px; background:#fffefa; cursor:pointer; }
+.cf-store-grid button[aria-pressed=true] { border:2px solid #3b493b; padding:9px; }
+.cf-store-grid img { width:100%; height:100px; object-fit:contain; margin-bottom:8px; }
+.cf-store-grid span,.cf-store-grid small { display:block; font-size:.8rem; line-height:1.5; }
+.cf-selected-product { display:flex; flex-direction:column; align-items:flex-start; gap:10px; padding:16px; background:#eae4d9; border-radius:8px; }
+
+.cf-whatsapp-order { display:grid; gap:10px; }
+.cf-whatsapp-order .btn { width:100%; justify-content:center; }
+.cf-whatsapp-order p { margin:0; color:var(--warm); font-size:.85rem; line-height:1.6; }

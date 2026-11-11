@@ -99,7 +99,7 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
 
   if (!open) {
     return (
-      <button type="button" className="ad-btn ad-btn-primary" onClick={() => setOpen(true)}>
+      <button type="button" className="ad-btn ad-btn-primary ord-new" onClick={() => setOpen(true)}>
         <Plus size={14} style={{ verticalAlign: -2 }} /> New order
       </button>
     );

@@ -1,0 +1,134 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { ExternalLink, Plus, Trash2 } from '@/lib/icons';
+import { AdminShell } from '@/components/admin-shell';
+import { money } from '@/data/catalogue';
+import type { Settings } from '@/data/settings';
+import { fetchSettings, saveSettings } from '@/lib/admin-client';
+import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
+import { finishColor, priceCustom, type CustomPricing } from '@/data/custom-frame';
+
+type CustomDraft = { studioTitle: string; studioIntro: string; allowSpacePreview: boolean; enabled: boolean; finishes: Array<{ id: string; name: string; color: string; rate: string }>; print: string; minimum: string; leadDays: string };
+
+const naira = (minor: number) => String(minor / 100);
+const kobo = (typed: string) => Math.max(0, Math.round(Number(typed) * 100) || 0);
+
+export default function FramingStudio() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [custom, setCustom] = useState<CustomDraft | null>(null);
+  const [saving, setSaving] = useState('');
+  const [saved, setSaved] = useState('');
+  const [error, setError] = useState('');
+  function adopt(next: Settings) {
+    setSettings(next);
+    setCustom({
+      studioTitle: next.custom.studioTitle ?? "The framing studio",
+      studioIntro: next.custom.studioIntro ?? "",
+      allowSpacePreview: next.custom.allowSpacePreview !== false,
+      enabled: next.custom.enabled,
+      finishes: next.custom.finishes.map((finish) => ({ id: finish.id, name: finish.name, color: finishColor(finish), rate: naira(finish.rateMinor) })),
+      print: naira(next.custom.printRateMinor),
+      minimum: naira(next.custom.minimumMinor),
+      leadDays: String(next.custom.leadDays),
+    });
+  }
+  useEffect(() => {
+    fetchSettings(false).then(({ settings }) => adopt(settings)).catch((e: Error) => setError(e.message));
+  }, []);
+  async function save(_section: string) {
+    if (saving) return;
+    setSaving('custom'); setSaved(''); setError('');
+    try {
+      const value = customPricing();
+      if (!value.finishes.length || value.finishes.some((f) => !f.name || f.rateMinor <= 0)) throw new Error('Add at least one named finish with a price greater than zero.');
+      if ([custom!.print, custom!.minimum, custom!.leadDays, ...custom!.finishes.map((f) => f.rate)].some((v) => !v.trim() || !Number.isFinite(Number(v)) || Number(v) < 0)) throw new Error('Enter valid prices and a production time.');
+      if (Number(custom!.leadDays) < 1 || Number(custom!.leadDays) > 90) throw new Error('Production time must be between 1 and 90 working days.');
+      adopt(await saveSettings('custom', value)); setSaved('custom');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save studio settings.'); }
+    finally { setSaving(''); }
+  }
+  if (!settings || !custom) return <AdminShell current="/admin/framing-studio" title="Framing studio">{error ? <p role="alert">{error}</p> : 'Loading…'}</AdminShell>;
+  const customDraft = custom;
+  function customPricing(): CustomPricing {
+    return {
+      ...settings!.custom,
+      studioTitle: customDraft.studioTitle,
+      studioIntro: customDraft.studioIntro,
+      allowSpacePreview: customDraft.allowSpacePreview,
+      enabled: customDraft.enabled,
+      finishes: customDraft.finishes.map((finish) => ({ id: finish.id, name: finish.name.trim(), color: finish.color, rateMinor: kobo(finish.rate) })),
+      printRateMinor: kobo(customDraft.print),
+      minimumMinor: kobo(customDraft.minimum),
+      leadDays: Math.max(1, Math.round(Number(customDraft.leadDays) || settings!.custom.leadDays)),
+    };
+  }
+  const setFinish = (id: string, patch: Partial<CustomDraft['finishes'][number]>) =>
+    setCustom((current) => current && ({ ...current, finishes: current.finishes.map((finish) => finish.id === id ? { ...finish, ...patch } : finish) }));
+  // A worked example, so a rate per square inch turns into a number she recognises.
+  const example = (() => {
+    const pricing = customPricing();
+    const first = pricing.finishes.find((finish) => finish.name && finish.rateMinor > 0);
+    if (!first) return null;
+    const result = priceCustom({ ...pricing, finishes: [first] }, { width: 24, height: 36, finishId: first.id, print: true, qty: 1 });
+    return result.ok ? `24 x 36 in, printed, in ${first.name}: ${money(result.unitMinor)}` : null;
+  })();
+
+  return <AdminShell current="/admin/framing-studio" title="Framing studio" lead="Set up custom framing: page content, finishes, prices and production time.">
+    <p><a className="st-preview-link" href="/custom" target="_blank" rel="noreferrer">Preview the customer studio <ExternalLink size={14} aria-hidden="true" /></a></p>
+    {error ? <p className="ad-fail" role="alert">{error}</p> : null}
+      <div className="ad-panel">
+        <header>
+          <h2>Studio setup</h2>
+          <small>{custom.enabled ? 'Priced instantly on the website' : 'Off: customers are sent to WhatsApp'}</small>
+        </header>
+        <div className="row st-caps">
+          <label className={custom.enabled ? 'st-cap is-on' : 'st-cap'}>
+            <input type="checkbox" checked={custom.enabled} onChange={(e) => setCustom({ ...custom, enabled: e.target.checked })} />
+            <span><b>Price custom frames on the website</b><small>Size × finish rate, plus printing. Rounded up to the nearest ₦500.</small></span>
+          </label>
+        </div>
+        <div className="row no-grid">
+          <label>Studio heading<input className="ad-input" maxLength={80} value={custom.studioTitle} onChange={(e) => setCustom({ ...custom, studioTitle: e.target.value })} /></label>
+          <label className="no-wide">Studio introduction<textarea className="ad-input" maxLength={300} value={custom.studioIntro} onChange={(e) => setCustom({ ...custom, studioIntro: e.target.value })} /></label>
+          {CUSTOM_SPACE_PREVIEW_ENABLED ? <><label><input type="checkbox" checked={custom.allowSpacePreview} onChange={(e) => setCustom({ ...custom, allowSpacePreview: e.target.checked })} /> Allow customers to preview pieces in their own space</label>
+          <p className="muted">Choose which store pieces appear using “Offer space preview” in the product editor. Use clean artwork or transparent decor cutouts. Only available, priced products appear.</p>
+          <a href="/admin/products">Manage store pieces</a></> : null}
+        </div>
+      </div>
+      <div className="ad-panel">
+        <header><h2>Frame finishes</h2><small>Choose names, preview colours and framing rates</small></header>
+        {custom.finishes.map((finish) => (
+          <div className="row st-finish" key={finish.id}>
+            <label>Finish<input className="ad-input" value={finish.name} placeholder="Slim black" onChange={(e) => setFinish(finish.id, { name: e.target.value })} /></label>
+            <label>Colour<input type="color" aria-label={`${finish.name || 'Frame'} preview colour`} value={finish.color} onChange={(e) => setFinish(finish.id, { color: e.target.value })} /></label>
+            <label>₦ per square inch<input className="ad-input" value={finish.rate} inputMode="decimal" placeholder="32" onChange={(e) => setFinish(finish.id, { rate: e.target.value })} /></label>
+            <button type="button" className="ad-btn" aria-label={`Remove ${finish.name || 'this finish'}`}
+              onClick={() => setCustom({ ...custom, finishes: custom.finishes.filter((entry) => entry.id !== finish.id) })}><Trash2 size={14} /></button>
+          </div>
+        ))}
+        <div className="row">
+          <button type="button" className="ad-btn" onClick={() => setCustom({ ...custom, finishes: [...custom.finishes, { id: `f${Date.now().toString(36)}`, name: '', color: '#1C1A17', rate: '' }] })}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> Add a finish
+          </button>
+        </div>
+      </div>
+      <div className="ad-panel">
+        <header><h2>Pricing &amp; production</h2><small>Printing costs, minimum order value and workshop time</small></header>
+        <div className="row no-grid">
+          <label>Printing, ₦ per square inch<input className="ad-input" value={custom.print} inputMode="decimal" onChange={(e) => setCustom({ ...custom, print: e.target.value })} /></label>
+          <label>Smallest job, ₦<input className="ad-input" value={custom.minimum} inputMode="numeric" onChange={(e) => setCustom({ ...custom, minimum: e.target.value })} /></label>
+          <label>Working days to make<input className="ad-input" value={custom.leadDays} inputMode="numeric" onChange={(e) => setCustom({ ...custom, leadDays: e.target.value })} /></label>
+        </div>
+        {example ? <p className="row muted st-note">Example: {example}</p> : null}
+        <div className="row st-foot">
+
+          <button type="button" className="ad-btn ad-btn-primary" onClick={() => save('custom')} disabled={Boolean(saving)}>
+            {saving === 'custom' ? 'Saving...' : 'Save studio settings'}
+          </button>
+        </div>
+        {saved === 'custom' ? <p className="row muted" role="status">Saved. The studio uses these settings now.</p> : null}
+      </div>
+
+  </AdminShell>;
+}

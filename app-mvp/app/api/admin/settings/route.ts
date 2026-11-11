@@ -14,7 +14,7 @@ import { paystackConfigured, paystackMode } from '@/lib/paystack';
  * part of the screen. Whatever arrives is checked in lib/settings.ts.
  */
 
-const KEYS = new Set(['business', 'zones', 'assistant', 'custom', 'payments']);
+const KEYS = new Set(['business', 'zones', 'assistant', 'custom']);
 const noStore = { 'cache-control': 'no-store' };
 
 function failed(where: string, error: unknown) {
@@ -40,7 +40,7 @@ export async function PUT(request: Request) {
   const key = String(input.key ?? '');
   if (!KEYS.has(key)) return Response.json({ error: `Unknown setting: ${key}` }, { status: 400 });
   try {
-    const settings = await saveSetting(key as 'business' | 'zones' | 'assistant' | 'custom' | 'payments', input.value);
+    const settings = await saveSetting(key as 'business' | 'zones' | 'assistant' | 'custom', input.value);
     return Response.json({ settings }, { headers: noStore });
   } catch (error) { return failed('PUT', error); }
 }

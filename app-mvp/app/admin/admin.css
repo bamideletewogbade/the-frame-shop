@@ -651,7 +651,7 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
 .ad-login form > a:hover { color: var(--brass-lit); }
 
 .ad-signout {
-  padding: 10px; color: #6E675E; background: none; border: 0;
+  padding: 10px; color: #A39A8B; background: none; border: 0;
   text-align: left; cursor: pointer; font: inherit; font-size: .8125rem;
 }
 .ad-signout:hover { color: var(--bone); }
@@ -877,9 +877,7 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .ov-workday-item { padding: 12px 14px; }
   .ov-workday-item + .ov-workday-item { border-left: 0; border-top: 1px solid var(--line); }
   .ov-workday-item strong { font-size: 1.5rem; }
-  .ov-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .ov-actions .ad-btn { font-size: .8125rem; padding: 8px; }
-  .ov-toolbar { align-items: stretch; }
+  .ov-actions .ad-btn { font-size: .8125rem; padding: 8px 14px; }
 }
 
 /* Respond to the space left beside navigation, not just the browser width. */
@@ -1104,9 +1102,25 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .enq-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
 .enq-actions { display: grid; gap: 8px; min-width: 190px; }
 .enq-actions .ad-btn { justify-content: center; text-align: center; }
+.enq-actions .ad-btn-primary { white-space: nowrap; }
 @media (max-width: 900px) {
   .row-enq { grid-template-columns: minmax(0, 1fr); }
   .enq-actions { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); min-width: 0; }
+}
+/* On a phone the reply takes its own full-width row so it never wraps to two lines. */
+@media (max-width: 480px) {
+  .enq-actions { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Every row of a list shares the same column widths, so prices, states and
+   buttons line up down the page whatever is in each row. */
+.ord-new { margin-bottom: 16px; }
+.st-preview-link { display: inline-flex; align-items: center; gap: 6px; }
+@media (min-width: 901px) {
+  .row-orders { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 260px 72px; }
+  .row-orders > .muted { text-align: left; }
+  .row-pr { grid-template-columns: 56px minmax(0, 1fr) 104px 52px 96px 228px; }
+  .row-cust { grid-template-columns: minmax(0, 1.2fr) minmax(0, .6fr) 130px 190px; }
 }
 
 /* Orders list: total and both states on the closed row, and a search box. */

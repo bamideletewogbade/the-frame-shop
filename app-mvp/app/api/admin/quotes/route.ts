@@ -122,7 +122,7 @@ async function readDraft(request: Request): Promise<{ draft: QuoteDraft; id: str
       rooms: whole(body.rooms, 1, 999, 1),
       items,
       deliveryMinor: whole(body.deliveryMinor, 0, 100_000_000_00, 0),
-      depositPct: whole(body.depositPct, 0, 100, 50),
+      depositPct: 100,
       leadDays: whole(body.leadDays, 0, 365, 7),
       validUntil,
       note: text(body.note, 1000),

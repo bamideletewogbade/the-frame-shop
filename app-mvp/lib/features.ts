@@ -23,3 +23,6 @@ export const AI_ENABLED = false;
 /** The answer every AI endpoint gives while AI is off. */
 export const aiOff = () =>
   Response.json({ error: 'This feature is switched off.' }, { status: 404, headers: { 'cache-control': 'no-store' } });
+
+/** Paused until the business confirms the customer space-preview workflow. */
+export const CUSTOM_SPACE_PREVIEW_ENABLED = false;

@@ -35,7 +35,7 @@ function whatsappText(quote: Quote) {
   const totals = quoteTotals(quote);
   return `Hello ${quote.customerName}, here is your quote from The Frame Shop`
     + `${quote.title ? ` for ${quote.title}` : ''}: ${money(totals.total)}`
-    + `${quote.depositPct > 0 ? `, with a ${quote.depositPct}% deposit of ${money(totals.deposit)} to start` : ''}.`
+    + '. Full payment through Paystack is required before production.'
     + `\n\nYou can see everything on it and accept it here:\n${linkFor(quote)}`
     + `\n\nThe price holds until ${new Date(`${quote.validUntil}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.`;
 }
@@ -100,7 +100,7 @@ export default function AdminQuotes() {
     try {
       const result = await quoteAction(quote.id, action, quote.revision, selected[quote.id]);
       replace(result.quote);
-      if (result.orderReference) setNotice(`${quote.reference} is now order ${result.orderReference}. Record the deposit on the Money screen when it lands, then confirm the order.`);
+      if (result.orderReference) setNotice(`${quote.reference} is now order ${result.orderReference}. Send the Paystack payment link. Full payment is required before production.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'That did not save.');
     }
@@ -217,13 +217,11 @@ export default function AdminQuotes() {
                       <div className="muted"><span>Delivery{quote.area ? ` to ${quote.area}` : ''}</span><span className="money">{money(quote.deliveryMinor)}</span></div>
                     ) : null}
                     <div className="qt-total"><strong>Total</strong><span className="money">{money(totals.total)}</span></div>
-                    {quote.depositPct > 0 ? (
-                      <div className="muted"><span>Deposit {quote.depositPct}%, then {money(totals.balance)} on delivery</span><span className="money">{money(totals.deposit)}</span></div>
-                    ) : null}
+                    <p className="muted">Full payment required before production.</p>
                   </div>
 
                   <p className="muted" style={{ margin: 0, fontSize: '.875rem' }}>
-                    {quote.phone || 'No number'} · good until {quote.validUntil} · ready {quote.leadDays} days after {quote.depositPct > 0 ? 'confirmed deposit' : 'acceptance'}
+                    {quote.phone || 'No number'} · good until {quote.validUntil} · ready {quote.leadDays} days after full payment
                     {quote.sentAt ? ` · sent ${quote.sentAt}` : ''}
                     {quote.note ? <><br />Note: {quote.note}</> : null}
                   </p>

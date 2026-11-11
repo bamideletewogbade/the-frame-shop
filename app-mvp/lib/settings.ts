@@ -18,7 +18,7 @@
 
 import { db } from '@/lib/db';
 import {
-  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Payments, type Settings, type Zone,
+  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Settings, type Zone,
 } from '@/data/settings';
 import type { CustomPricing } from '@/data/custom-frame';
 
@@ -40,7 +40,6 @@ export async function getSettings(): Promise<Settings> {
       zones: cleanZones(stored.zones ?? []),
       assistant: cleanAssistant(stored.assistant ?? {}),
       custom: cleanCustom(stored.custom ?? DEFAULT_SETTINGS.custom),
-      payments: cleanPayments(stored.payments ?? DEFAULT_SETTINGS.payments),
     };
     cache = { at: Date.now(), value };
     return value;
@@ -54,7 +53,6 @@ export async function saveSetting(key: Key, raw: unknown): Promise<Settings> {
   const value = key === 'business' ? cleanBusiness(raw)
     : key === 'zones' ? cleanZones(raw)
     : key === 'custom' ? cleanCustom(raw)
-    : key === 'payments' ? cleanPayments(raw)
     : cleanAssistant(raw);
   await db()`
     insert into shop_settings (key, value, updated_at) values (${key}, ${JSON.stringify(value)}::jsonb, now())
@@ -82,9 +80,6 @@ function cleanBusiness(raw: unknown): Business {
     whatsapp: whatsapp.length >= 10 ? whatsapp : base.whatsapp,
     address: text(input.address, 200, base.address),
     hours: text(input.hours, 120),
-    bankName: text(input.bankName, 60),
-    accountName: text(input.accountName, 80),
-    accountNumber: text(input.accountNumber, 20).replace(/[^\d]/g, ''),
     nairaPerDollar: Number.isFinite(rate) && rate >= 1 && rate <= 100_000 ? Math.round(rate) : base.nairaPerDollar,
   };
 }
@@ -126,6 +121,9 @@ function cleanCustom(raw: unknown): CustomPricing {
   const minInches = int(input.minInches, 1, 100, base.minInches);
   return {
     enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
+    studioTitle: text(input.studioTitle, 80, base.studioTitle) || base.studioTitle,
+    studioIntro: text(input.studioIntro, 300, base.studioIntro) || base.studioIntro,
+    allowSpacePreview: typeof input.allowSpacePreview === 'boolean' ? input.allowSpacePreview : true,
     finishes: finishes.length ? finishes : base.finishes,
     printRateMinor: int(input.printRateMinor, 0, 10_000_000, base.printRateMinor),
     minimumMinor: int(input.minimumMinor, 0, 10_000_000_00, base.minimumMinor),
@@ -133,11 +131,6 @@ function cleanCustom(raw: unknown): CustomPricing {
     minInches,
     maxInches: Math.max(minInches, int(input.maxInches, 1, 200, base.maxInches)),
   };
-}
-
-function cleanPayments(raw: unknown): Payments {
-  const pct = Math.round(Number(record(raw).depositPct));
-  return { depositPct: Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : DEFAULT_SETTINGS.payments.depositPct };
 }
 
 function cleanAssistant(raw: unknown): Assistant {

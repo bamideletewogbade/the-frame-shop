@@ -24,20 +24,13 @@ import type { Business } from '@/data/settings';
  * no link back to the enquiry, nothing the shop keeps for itself.
  */
 
-/**
- * The bank details go out only once the quote is accepted. Before that there
- * is nothing to pay for, and a page that shows an account number to anyone
- * holding a link is a page that can be screenshotted into someone else's scam.
- */
 function forCustomer(quote: Quote, business: Business) {
   const accepted = quote.status === 'accepted';
   return {
     shop: {
       name: business.name,
       whatsapp: business.whatsapp,
-      pay: accepted && business.accountNumber
-        ? { bankName: business.bankName, accountName: business.accountName, accountNumber: business.accountNumber }
-        : null,
+
     },
     revision: quote.revision,
     design: quote.design ? {
@@ -53,14 +46,14 @@ function forCustomer(quote: Quote, business: Business) {
     rooms: quote.rooms,
     items: quote.items.map(({ name, sizeLabel, finish, qty, unitMinor, productSlug }) => ({ productSlug, name, sizeLabel, finish, qty, unitMinor })),
     deliveryMinor: quote.deliveryMinor,
-    depositPct: quote.depositPct,
+    depositPct: 100,
     leadDays: quote.leadDays,
     validUntil: quote.validUntil,
     note: quote.note,
     status: quote.status,
     orderId: accepted ? quote.orderId : null,
     orderReference: quote.orderReference,
-    totals: quoteTotals(quote),
+    totals: quoteTotals({ ...quote, depositPct: 100 }),
   };
 }
 

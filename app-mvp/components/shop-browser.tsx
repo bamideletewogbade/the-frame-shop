@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, MessageCircle, Search, SlidersHorizontal, X } from '@/lib/icons';
+import { ArrowRight, Search, SlidersHorizontal, X } from '@/lib/icons';
 import { InstagramCatalogue } from '@/components/instagram-catalogue';
 import { ProductCard } from '@/components/product-card';
 import { AISLES, categories, type Aisle, type Product } from '@/data/catalogue';
@@ -212,12 +212,10 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
             <div className="shop-empty">
               <p>
                 <b>{products.length && (count || filters.q) ? 'Nothing matches all of that.' : 'New pieces are on their way.'}</b>{' '}
-                {count || filters.q ? 'Try removing a filter, or ask us: the shop has more in store than online.' : 'Nothing is listed here yet, but the shop has more in store than online.'}
+                {count || filters.q ? 'Try removing a filter or browse all available pieces.' : 'New pieces will appear here with prices when they are ready to order.'}
               </p>
               {count || filters.q ? <button type="button" className="btn btn-solid" onClick={() => setFilters((current) => ({ ...current, q: '', cats: [], price: [], size: [], finish: [], ready: false, sale: false }))}>Clear filters</button> : null}
-              <a className="btn btn-line" href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(`Hello! Do you have ${filters.q || 'anything new'} at the moment?`)}`} target="_blank" rel="noreferrer">
-                <MessageCircle size={16} /> Ask on WhatsApp
-              </a>
+              <a className="btn btn-line" href="/shop">Browse all pieces</a>
             </div>
           )}
 

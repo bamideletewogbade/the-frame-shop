@@ -579,7 +579,7 @@ export async function orderStatus(context: ToolContext, reference: string): Prom
   return {
     ok: true,
     say: `${order.reference}: ${order.status.replace(/_/g, ' ')}, ${order.payment.replace(/_/g, ' ')}. `
-      + (order.dueDate ? `Promised for ${order.dueDate}.` : 'The shop will confirm the production date after the required deposit.'),
+      + (order.dueDate ? `Promised for ${order.dueDate}.` : 'The shop will confirm the production date after full payment.'),
     data: { reference: order.reference, status: order.status, payment: order.payment },
   };
 }

@@ -1,7 +1,7 @@
 import { body, caught, fail, json, text } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
 import { paystackConfigured } from '@/lib/paystack';
-import { startPayment, type PayChoice } from '@/lib/online-payments';
+import { startPayment } from '@/lib/online-payments';
 
 /**
  * Paying for an order.
@@ -25,10 +25,10 @@ export async function POST(request: Request) {
   const input = await body(request);
   const orderId = text(input.orderId, 60);
   if (!orderId) return fail('Which order?');
-  const choice: PayChoice = input.choice === 'deposit' ? 'deposit' : 'full';
+  if (input.choice !== undefined && input.choice !== 'full') return fail('Orders require full payment. Refresh the payment page to continue.');
 
   try {
-    const result = await startPayment({ orderId, choice, email: text(input.email, 120), origin: new URL(request.url).origin });
+    const result = await startPayment({ orderId, email: text(input.email, 120), origin: new URL(request.url).origin });
     return result.ok ? json({ url: result.url }) : fail(result.error);
   } catch (error) {
     // Paystack's refusals are the customer's to fix (a mistyped email) or the
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     if (message.startsWith('Paystack:')) {
       console.error('[pay]', message);
       if (/email/i.test(message)) return fail('Paystack did not accept that email address. Check it and try again.');
-      return fail('Paystack could not start the payment just now. Try again, or pay by bank transfer below.', 502);
+      return fail('Paystack could not start the payment just now. Please try again shortly or contact the studio.', 502);
     }
     return caught('pay', error);
   }

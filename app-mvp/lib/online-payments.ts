@@ -6,58 +6,38 @@
  * records the payment; the others find it already there, because the payment
  * carries Paystack's reference and that reference is unique.
  *
- * AMOUNTS ARE DECIDED HERE, never by the browser. The page asks for "deposit"
- * or "full" and this works out what that means for the order as it stands now.
+ * The server always charges the entire outstanding balance, crediting prior payments.
  */
 
 import { db } from '@/lib/db';
 import { findOrder, recordExpense, recordPayment } from '@/lib/repo';
-import { getSettings } from '@/lib/settings';
 import { initialize, paystackConfigured, verifyTransaction } from '@/lib/paystack';
 import { orderTotal, type Order } from '@/data/admin-store';
 
 type Row = Record<string, unknown>;
 
-export type PayChoice = 'deposit' | 'full';
 
 export type PayState = {
   order: Order;
   totalMinor: number;
   paidMinor: number;
   dueMinor: number;
-  /** What a down payment would be now, or null when only the full amount is offered. */
-  depositMinor: number | null;
-  depositPct: number;
   /** The signed in account's email, when the order is tied to one. Paystack needs an email. */
   email: string;
   /** Why it cannot be paid online, when it cannot. */
   blocked: string;
 };
 
-const roundUp100 = (minor: number) => Math.ceil(minor / 10_000) * 10_000; // to the next ₦100
 
 export async function payState(orderId: string): Promise<PayState | null> {
   const order = await findOrder(orderId);
   if (!order) return null;
 
   const sql = db();
-  const [quote, person] = await Promise.all([
-    sql`select deposit_pct from quotes where order_id = ${orderId} limit 1` as Promise<Row[]>,
-    sql`select c.email from orders o join customers c on c.id = o.customer_id where o.id = ${orderId}` as Promise<Row[]>,
-  ]);
-  const { payments } = await getSettings();
-
-  // A quote set its own deposit when it was agreed; that wins over the default.
-  const depositPct = quote.length ? Number(quote[0].deposit_pct) || 0 : payments.depositPct;
+  const person = await sql`select c.email from orders o join customers c on c.id = o.customer_id where o.id = ${orderId}` as Row[];
   const totalMinor = orderTotal(order);
   const paidMinor = order.paidMinor;
   const dueMinor = Math.max(0, totalMinor - paidMinor);
-
-  let depositMinor: number | null = null;
-  if (depositPct > 0 && depositPct < 100) {
-    const owedForDeposit = roundUp100((totalMinor * depositPct) / 100) - paidMinor;
-    if (owedForDeposit > 0 && owedForDeposit < dueMinor) depositMinor = owedForDeposit;
-  }
 
   const blocked = order.status === 'cancelled' ? 'This order was cancelled.'
     : dueMinor <= 0 ? ''
@@ -65,7 +45,7 @@ export async function payState(orderId: string): Promise<PayState | null> {
         : '';
 
   return {
-    order, totalMinor, paidMinor, dueMinor, depositMinor, depositPct,
+    order, totalMinor, paidMinor, dueMinor,
     email: typeof person[0]?.email === 'string' ? person[0].email : '',
     blocked,
   };
@@ -74,7 +54,7 @@ export async function payState(orderId: string): Promise<PayState | null> {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Opens a Paystack checkout for this order and returns where to send the customer. */
-export async function startPayment(input: { orderId: string; choice: PayChoice; email: string; origin: string }) {
+export async function startPayment(input: { orderId: string; email: string; origin: string }) {
   const state = await payState(input.orderId);
   if (!state) return { ok: false as const, error: 'That order could not be found.' };
   if (state.blocked) return { ok: false as const, error: state.blocked };
@@ -83,8 +63,8 @@ export async function startPayment(input: { orderId: string; choice: PayChoice; 
   const email = (input.email || state.email).trim().toLowerCase();
   if (!EMAIL.test(email)) return { ok: false as const, error: 'Enter an email address for the receipt.' };
 
-  const amountMinor = input.choice === 'deposit' && state.depositMinor ? state.depositMinor : state.dueMinor;
-  if (amountMinor < 10_000) return { ok: false as const, error: 'That amount is too small to pay by card. Pay by transfer instead.' };
+  const amountMinor = state.dueMinor;
+  if (amountMinor < 10_000) return { ok: false as const, error: 'That amount is too small to pay by card. Please contact the studio for help.' };
 
   // Readable in her Paystack dashboard, unique per attempt.
   const reference = `${state.order.reference}-${crypto.randomUUID().slice(0, 8)}`;
@@ -96,10 +76,10 @@ export async function startPayment(input: { orderId: string; choice: PayChoice; 
     metadata: {
       orderId: state.order.id,
       orderReference: state.order.reference,
-      choice: input.choice,
+      choice: 'full',
       custom_fields: [
         { display_name: 'Order', variable_name: 'order', value: state.order.reference },
-        { display_name: 'Paying', variable_name: 'paying', value: amountMinor === state.dueMinor ? 'In full' : `Down payment (${state.depositPct}%)` },
+        { display_name: 'Paying', variable_name: 'paying', value: 'Full outstanding balance' },
       ],
     },
   });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Sparkles } from '@/lib/icons';
+import { ArrowRight, RefreshCw, Sparkles } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { AI_ENABLED } from '@/lib/features';
 import { AgeBar, HBars, SERIES, Sparkline, WeeklyColumns, type WeekPoint } from '@/components/admin-charts';
@@ -164,7 +164,7 @@ export default function AdminOverview() {
       <div className="ov-toolbar">
         <div><strong>{data.month.label}</strong><span role="status">{refreshing ? 'Refreshing…' : `Updated ${updated} · Lagos time`}</span></div>
         <div className="ov-actions">
-          <button type="button" className="ad-btn" disabled={refreshing} onClick={() => setRefresh((value) => value + 1)}>Refresh</button>
+          <button type="button" className="ad-btn" disabled={refreshing} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} />Refresh</button>
         </div>
       </div>
       {failed ? <p className="ad-fail" role="alert">{failed} Showing the last loaded figures. <a href="/admin/login">Sign in</a></p> : null}

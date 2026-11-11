@@ -59,7 +59,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
   const [title, setTitle] = useState(start?.title ?? seed?.title ?? '');
   const [rooms, setRooms] = useState(start?.rooms ?? 1);
   const [delivery, setDelivery] = useState(start ? naira(start.deliveryMinor) : '');
-  const [depositPct, setDepositPct] = useState(start?.depositPct ?? 50);
+  const depositPct = 100;
   const [leadDays, setLeadDays] = useState(start?.leadDays ?? 7);
   const [validUntil, setValidUntil] = useState(start?.validUntil ?? inDays(7));
   const [note, setNote] = useState(start?.note ?? seed?.note ?? '');
@@ -270,12 +270,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
             </select>
           ) : null}
         </label>
-        <label>Deposit before work starts
-          <select className="ad-select" value={depositPct} onChange={(e) => setDepositPct(Number(e.target.value))}>
-            {[0, 30, 50, 60, 70, 100].map((pct) => <option key={pct} value={pct}>{pct === 0 ? 'None' : `${pct}%`}</option>)}
-          </select>
-        </label>
-        <label>Ready in, days after {depositPct > 0 ? 'confirmed deposit' : 'acceptance'}
+        <label>Ready in, days after full payment
           <input className="ad-input" type="number" min={0} max={365} value={leadDays}
             onChange={(e) => setLeadDays(Math.max(0, Number(e.target.value) || 0))} />
         </label>
@@ -297,7 +292,7 @@ export function QuoteEditor({ products, zones = [], editing, seed, onSaved, onCl
           <small>
             {rooms > 1 ? `${money(totals.perRoom)} a room x ${rooms}` : `${money(totals.pieces)} for the pieces`}
             {totals.total - totals.pieces > 0 ? `, plus ${money(totals.total - totals.pieces)} delivery` : ''}
-            {depositPct > 0 ? `. Deposit ${money(totals.deposit)}` : ''}
+            Full payment required before production.
           </small>
         </div>
         <button type="button" className="ad-btn ad-btn-primary" onClick={save} disabled={saving || uploading}>

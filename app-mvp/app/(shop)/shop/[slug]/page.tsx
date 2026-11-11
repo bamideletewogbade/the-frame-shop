@@ -79,7 +79,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </div>
         <div>
           <a className="back-link" href="/shop" style={{ color: 'var(--warm)', fontSize: '.875rem' }}>
-            <ArrowLeft size={14} style={{ verticalAlign: 'middle' }} /> Back to the shop
+            <ArrowLeft size={14} aria-hidden="true" />Back to the shop
           </a>
           <h1 style={{ marginTop: 14 }}>{product.name}</h1>
           <p className={off ? 'product-price is-sale' : 'product-price'}>{money(product.priceMinor)}</p>
