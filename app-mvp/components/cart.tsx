@@ -64,10 +64,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const merged = useRef<string | null>(null);
+  // Set once the saved cart has been read back. Until then the mirror below
+  // must not write, or its first run (with the empty initial state) would
+  // overwrite the saved cart with [] before it is restored.
+  const [restored, setRestored] = useState(false);
 
   // Restore after mount, not during render, so the server and the client agree
   // on the first pass and React does not report a hydration mismatch.
-  useEffect(() => { setLines(readLocal()); }, []);
+  useEffect(() => { setLines(readLocal()); setRestored(true); }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -102,9 +106,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // Only mirrors to localStorage while signed out. Writing it for a signed in
   // customer would recreate the stale second copy this change exists to remove.
   useEffect(() => {
-    if (customer) return;
+    if (customer || !restored) return;
     try { localStorage.setItem(LOCAL, JSON.stringify(lines)); } catch {}
-  }, [lines, customer]);
+  }, [lines, customer, restored]);
 
   const push = useCallback((action: string, payload: Record<string, unknown>) => {
     if (!customer) return;

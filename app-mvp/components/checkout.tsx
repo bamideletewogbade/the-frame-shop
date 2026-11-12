@@ -181,7 +181,7 @@ export function Checkout({
   return (
     <div className="ck">
       <button type="button" className="ck-toggle" aria-expanded={summaryOpen} onClick={() => setSummaryOpen((value) => !value)}>
-        <span>{summaryOpen ? 'Hide' : 'Show'} order summary · {count} piece{count === 1 ? '' : 's'}</span>
+        <span>Order summary<span className="ck-toggle-count"> · {count} piece{count === 1 ? '' : 's'}</span></span>
         <b>{money(total)}</b>
         <ChevronRight size={16} className={summaryOpen ? 'is-open' : ''} />
       </button>
@@ -210,7 +210,7 @@ export function Checkout({
                 <input className="acc-input" required value={phone} inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" onChange={(event) => setPhone(event.target.value)} />
               </label>
               {!signedIn ? (
-                <label>Email <span className="co-opt">(for receipt)</span>
+                <label><span>Email <span className="co-opt">(for receipt)</span></span>
                   <input className="acc-input" type="email" required value={email} inputMode="email" autoComplete="email" placeholder="you@example.com" onChange={(event) => setEmail(event.target.value)} />
                 </label>
               ) : null}
@@ -244,13 +244,13 @@ export function Checkout({
                   ) : null}
                 </label>
                 <label><span>Street address or landmark <span className="co-opt">(optional)</span></span>
-                  <input className="acc-input" value={address} autoComplete="street-address" placeholder="House number, street, estate, or landmark" onChange={(event) => setAddress(event.target.value)} />
+                  <input className="acc-input" value={address} autoComplete="street-address" placeholder="House number, street or landmark" onChange={(event) => setAddress(event.target.value)} />
                 </label>
               </>
             ) : null}
 
             <label><span>Order note <span className="co-opt">(optional)</span></span>
-              <input className="acc-input" value={note} placeholder="Gate code, preferred delivery time, gift note…" onChange={(event) => setNote(event.target.value)} />
+              <input className="acc-input" value={note} placeholder="Gate code, delivery time, gift note" onChange={(event) => setNote(event.target.value)} />
             </label>
           </fieldset>
 
@@ -260,7 +260,7 @@ export function Checkout({
           {short ? <p className="acc-error" role="alert">An item in your cart has fewer left in stock. <button type="button" className="co-link" onClick={() => openCart(true)}>Edit cart</button> to continue.</p> : null}
 
           <button type="submit" className="btn btn-solid ck-go" disabled={!canSubmit}>
-            <Lock size={16} /> {busy ? 'Placing order…' : `Continue to payment · ${money(total)}`}
+            <Lock size={16} /> {busy ? 'Placing order…' : <><span className="ck-go-long">Continue to payment</span><span className="ck-go-short">Pay</span> · {money(total)}</>}
           </button>
           <p className="ck-note">Pay securely by card or bank transfer on the next screen.</p>
         </form>

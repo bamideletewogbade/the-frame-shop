@@ -2867,13 +2867,31 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
     display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 14px;
     border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; color: var(--charcoal); cursor: pointer;
   }
-  .ck-toggle span { flex: 1; text-align: left; color: var(--brass); font-size: .9rem; font-weight: 500; }
+  .ck-toggle span { flex: 1; min-width: 0; text-align: left; color: var(--brass); font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ck-toggle b, .ck-toggle strong { white-space: nowrap; }
   .ck-toggle svg { transition: transform var(--quick); }
   .ck-toggle svg.is-open { transform: rotate(90deg); }
   .ck-summary-phone { padding: 16px 14px; border: 1px solid var(--line); border-radius: 10px; }
   .ck-steps { font-size: .75rem; gap: 4px; }
   .ck-steps li:not(:last-child)::after { width: 10px; }
   .ck-page { padding-top: 18px; }
+  /* Checkout has its own "Need help? WhatsApp us" link, so the floating
+     button is hidden rather than left covering fields and the pay button. */
+  body:has(.ck-page) .conc-open { display: none; }
+}
+
+/* Two side-by-side choice cards are too narrow to read on a phone; stack them. */
+@media (max-width: 480px) {
+  .cf-choices.is-two { grid-template-columns: minmax(0, 1fr); }
+  .ck-foot { font-size: .8125rem; }
+}
+/* The bag icon already shows the count, so the narrowest phones drop it here. */
+.ck-go-short { display: none; }
+@media (max-width: 360px) {
+  .ck-toggle-count { display: none; }
+  /* "Continue to payment · ₦85,000" wraps at 320px; "Pay · ₦85,000" does not. */
+  .ck-go-long { display: none; }
+  .ck-go-short { display: inline; }
 }
 
 /* Two-second slides: the fades are shortened to match, so each slide is fully
