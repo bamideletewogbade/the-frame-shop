@@ -2415,6 +2415,8 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
   .hb-copy .hero-actions .btn { flex: 1; min-width: 0; }
   .home-tiles { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .home-tile > :first-child { aspect-ratio: 16 / 9 !important; }
+  /* Title over caption: side by side, "Custom framing" broke onto two lines. */
+  .home-tile span { flex-direction: column; align-items: flex-start; gap: 2px; }
   .home-trust { flex-direction: column; align-items: flex-start; gap: 12px; }
 }
 
@@ -2764,11 +2766,15 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
   .hc-nav { gap: 10px; }
   .hc-bars { gap: 6px; }
   .hc-bars button { padding-top: 4px; gap: 5px; }
-  .hc-bars span { font-size: .6875rem; }
+  .hc-bars span { font-size: .75rem; }
   .hc-title { font-size: 2rem; }
   .hc-lede { font-size: 1rem; margin-top: 10px; }
   .hc-text .hero-actions { margin-top: 18px; }
   .hc-text .hero-actions .btn { flex: 1; min-width: 0; white-space: nowrap; padding-inline: 14px; }
+}
+@media (max-width: 360px) {
+  /* Five labels share 280px here; at 12px "Custom" was cut to "Custo…". */
+  .hc-bars span { font-size: .6875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hc-img, .hc-text, .hc-text > * { transition: opacity .01s; transform: none !important; }
@@ -3056,8 +3062,19 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
      over its own blurred colours. */
   .hc-img { object-fit: contain; padding: 0; }
   .customer-reviews { padding: 40px 0; margin-top: 40px; }
-  .reviews-grid { grid-template-columns: 1fr; gap: 32px; }
-  .review-story img { max-height: 520px; }
+  /* A sideways swipe row rather than a 2000px stack of photos. The next card
+     peeks in from the right so it reads as swipeable. */
+  .reviews-grid {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 82%; gap: 14px;
+    overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+    margin-inline: calc(-1 * clamp(18px, 4.2vw, 76px)); padding-inline: clamp(18px, 4.2vw, 76px);
+    scroll-padding-inline: clamp(18px, 4.2vw, 76px);
+  }
+  .reviews-grid::-webkit-scrollbar { display: none; }
+  .review-story { scroll-snap-align: start; min-width: 0; }
+  .review-story img { max-height: 420px; }
+  .review-story small { margin-top: 12px; }
+  .review-story h3 { font-size: 1.2rem; margin: 4px 0 8px; }
 }
 /* The studio uses one bounded canvas for mouse, touch and keyboard controls. */
 .cf-interactive { padding:0; min-height:0; margin-top:18px; display:block; }

@@ -311,6 +311,8 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
 
 /* The note wants the whole row. It is a sentence, not a field. */
 .no-wide { grid-column: 1 / -1; }
+/* A hint sentence inside a form grid reads at hint size, not body size. */
+.no-grid > p { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--warm); }
 
 .no-lines { display: grid; gap: 10px; }
 
@@ -343,6 +345,10 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
    a very long scroll, and three puts a date picker in 90px. */
 @media (max-width: 560px) {
   .no-grid { grid-template-columns: 1fr 1fr; }
+  /* Two columns suit numbers and dates. Words, phone numbers and dropdowns in
+     half a phone were cut off ("The framing stu…") or left a lone half-row, so
+     everything else takes the whole row. */
+  .no-grid > label:not(:has(> input[inputmode="numeric"], > input[inputmode="decimal"], > input[type="number"], > input[type="date"], > input[type="time"])) { grid-column: 1 / -1; }
 
   /* A line wraps onto two rows here, and unboxed it read as four loose
      controls: the price and the bin sat directly above the NEXT piece's
@@ -413,7 +419,7 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
 .pr-thumb { padding: 0; border: 0; background: none; cursor: pointer; width: 56px; border-radius: 6px; overflow: hidden; }
 .pr-thumb .art { border-radius: 6px; }
 .pr-main { display: grid; gap: 3px; min-width: 0; }
-.pr-name { justify-self: start; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--charcoal); cursor: pointer; text-align: left; }
+.pr-name { justify-self: start; min-height: 36px; padding: 4px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--charcoal); cursor: pointer; text-align: left; }
 .pr-name:hover { color: var(--brass); }
 .pr-main small { color: var(--warm); font-size: .8125rem; }
 .pr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
@@ -522,7 +528,7 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   min-height: 40px; padding: 8px 11px; border: 1px solid var(--line-2); border-radius: 8px;
   background: var(--paper); color: var(--charcoal); font-family: var(--body); font-size: .875rem; width: 100%;
 }
-.ad-area { min-height: 110px; line-height: 1.6; resize: vertical; }
+.ad-area, textarea.ad-input { min-height: 110px; line-height: 1.6; resize: vertical; }
 .ad-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 16px;
   border: 1px solid var(--line-2); border-radius: 9px; background: var(--paper); color: var(--charcoal);
