@@ -9,7 +9,7 @@ import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money, type Product } from '@/data/catalogue';
-import { matchZone, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
 import { CUSTOM_SIZES, finishColor, customLabel, priceCustom, type CustomPricing } from '@/data/custom-frame';
 
 const WHATSAPP = '2348168572880';
@@ -44,12 +44,14 @@ export function CustomFrame({
   pricing,
   pieces = [],
   zones = [],
+  delivery = DEFAULT_SETTINGS.delivery,
   shopAddress = '60 Shipeolu Street, Palmgrove, Lagos',
   whatsapp = WHATSAPP,
 }: {
   pricing: CustomPricing;
   pieces?: Product[];
   zones?: Zone[];
+  delivery?: Delivery;
   shopAddress?: string;
   whatsapp?: string;
 }) {
@@ -399,12 +401,12 @@ export function CustomFrame({
             {price.ok ? (
               <>
                 <strong>{money(grandTotal)}</strong>
-                <small>
+                <small className="cf-total-what">
                   {qty > 1 ? `${money(price.unitMinor)} each · ` : ''}
                   {print ? 'Print & frame' : 'Frame only'} · {mount === 'mat' ? 'With mat' : 'Edge to edge'}
                   {deliveryMinor > 0 ? ` · Includes ${money(deliveryMinor)} delivery` : ''}
                 </small>
-                <small>Ready in ~{pricing.leadDays} working days.</small>
+                <small><span className="cf-ready-long">Ready in ~{pricing.leadDays} working days.</span><span className="cf-ready-short">Ready in ~{pricing.leadDays} days</span></small>
               </>
             ) : <small className="cf-err">{price.error}</small>}
           </div>
@@ -455,7 +457,7 @@ export function CustomFrame({
                     <input className="acc-input" required value={phone} inputMode="tel" placeholder="0803 123 4567" onChange={(event) => setPhone(event.target.value)} />
                   </label>
                   {!customer ? (
-                    <label>Email <span className="muted">(for receipt)</span>
+                    <label><span>Email <span className="muted">(for receipt)</span></span>
                       <input className="acc-input" type="email" required inputMode="email" autoComplete="email" value={email} placeholder="you@example.com" onChange={(event) => setEmail(event.target.value)} />
                     </label>
                   ) : null}
@@ -463,7 +465,7 @@ export function CustomFrame({
 
                 <div className="cf-choices is-two" role="radiogroup" aria-label="Delivery or pickup">
                   <button type="button" role="radio" aria-checked={fulfilment === 'delivery'} aria-pressed={fulfilment === 'delivery'} onClick={() => setFulfilment('delivery')}>
-                    <b>Deliver to me</b><small>Lagos or nationwide</small>
+                    <b>Deliver to me</b><small>Lagos in {dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in {dayRange(delivery.nationwideMin, delivery.nationwideMax)}, once it is made</small>
                   </button>
                   <button type="button" role="radio" aria-checked={fulfilment === 'collection'} aria-pressed={fulfilment === 'collection'} onClick={() => setFulfilment('collection')}>
                     <b>Pick up at studio</b><small>{shopAddress}</small>
@@ -483,14 +485,14 @@ export function CustomFrame({
                         <small className="ck-zone-match">Matched {matchedZone.name} delivery: <b>{money(matchedZone.feeMinor)}</b>{matchedZone.days ? ` (${matchedZone.days})` : ''}</small>
                       ) : null}
                     </label>
-                    <label>Street address or landmark <span className="muted">({!print && handover === 'pickup' ? 'required for artwork pickup' : 'optional'})</span>
-                      <input className="acc-input" required={!print && handover === 'pickup'} value={address} placeholder="House number, street, estate, or landmark" onChange={(event) => setAddress(event.target.value)} />
+                    <label><span>Street address or landmark <span className="muted">({!print && handover === 'pickup' ? 'required for artwork pickup' : 'optional'})</span></span>
+                      <input className="acc-input" required={!print && handover === 'pickup'} value={address} placeholder="House number, street or landmark" onChange={(event) => setAddress(event.target.value)} />
                     </label>
                   </>
                 ) : null}
 
-                <label>Order note <span className="muted">(optional)</span>
-                  <input className="acc-input" value={note} placeholder="Special instructions, date needed, gift note…" onChange={(event) => setNote(event.target.value)} />
+                <label><span>Order note <span className="muted">(optional)</span></span>
+                  <input className="acc-input" value={note} placeholder="Date needed, gift note…" onChange={(event) => setNote(event.target.value)} />
                 </label>
 
                 <input className="co-trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(event) => setTrap(event.target.value)} name="website" />

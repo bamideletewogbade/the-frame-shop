@@ -34,7 +34,7 @@ export default async function CustomPage() {
       </header>
 
       <div className="shell">
-        <CustomFrame pieces={pieces} pricing={custom} zones={zones} shopAddress={business.address} whatsapp={business.whatsapp} />
+        <CustomFrame pieces={pieces} pricing={custom} zones={zones} delivery={delivery} shopAddress={business.address} whatsapp={business.whatsapp} />
 
         <section className="cf-faq" aria-label="Common questions">
           <h2>Common questions</h2>

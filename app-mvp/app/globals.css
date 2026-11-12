@@ -2154,13 +2154,22 @@ h1, .display { font-weight: 300; }
 .cf-total .cf-err { color: #F0B4A8; }
 .cf-total .btn-solid { background: var(--brass-lit); color: var(--ink); white-space: nowrap; flex: none; }
 .cf-total > div { min-width: 0; }
-.cf-cta-short { display: none; }
+.cf-cta-short, .cf-ready-short { display: none; }
 /* A phone has room for the price or a long button label, not both, so the
    button says "Checkout" there and the price keeps its line. */
 @media (max-width: 480px) {
   .cf-cta-long { display: none; }
   .cf-cta-short { display: inline; }
   .cf-total { padding: 14px; gap: 12px; }
+}
+/* Narrow phones: the pinned bar wrapped its two detail lines onto four and
+   stood 151px tall. While pinned it shows the price, a short ready time and
+   the button; the finish and mount were chosen just above it. */
+@media (max-width: 400px) {
+  .cf-total:not(.is-ordering) .cf-total-what { display: none; }
+  .cf-total:not(.is-ordering) .cf-ready-long { display: none; }
+  .cf-total:not(.is-ordering) .cf-ready-short { display: inline; }
+  .cf-total small { font-size: .75rem; }
 }
 .back-link { display: inline-flex; align-items: center; gap: 6px; }
 
