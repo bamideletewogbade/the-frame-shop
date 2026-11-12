@@ -3011,7 +3011,34 @@ h1, .display { font-weight: 300; }
 .cf-movable:active { cursor:grabbing; }
 .cf-movable img { pointer-events:none; }
 .cf-movable.is-store-piece { border:0; background:transparent; box-shadow:none; }
-.cf-resize-handle { position:absolute; right:-10px; bottom:-10px; width:26px; height:26px; border:3px solid white; background:#3b493b; border-radius:50%; cursor:nwse-resize; box-shadow:0 1px 5px #0005; touch-action:none; }
+.cf-resize-handle { position:absolute; right:-11px; bottom:-11px; width:22px; height:22px; border:2px solid #fff; background:var(--brass-lit, #C9A55A); border-radius:50%; cursor:nwse-resize; box-shadow:0 1px 4px #0004; touch-action:none; }
+/* A bigger invisible target around the handle, so a thumb can catch it. */
+.cf-resize-handle::before { content:""; position:absolute; inset:-11px; border-radius:50%; }
+
+/* The empty frame shows a real-looking print instead of a "your picture here"
+   placeholder: an illustration that fills any frame shape and stays sharp. */
+.cf-studio-frame > .cf-sample-art { object-fit:cover; }
+.cf-sample-tag {
+  position:absolute; left:50%; top:calc(100% + 18px); transform:translateX(-50%);
+  white-space:nowrap; padding:5px 11px; border-radius:99px; background:#fffaf2; border:1px solid #d9cdbb;
+  color:#6c5a48; font-size:.72rem; letter-spacing:.02em; pointer-events:none;
+}
+/* Soft window light on a plain wall, rather than hard diagonal stripes. */
+.cf-studio-light {
+  inset:0; transform:none; filter:none;
+  background:
+    radial-gradient(120% 70% at 18% 0%, #fbf7f0 0%, #fbf7f000 60%),
+    linear-gradient(180deg, #efe8dc 0%, #e7dfd1 78%, #ddd3c2 78.4%, #e2d9c9 100%);
+}
+
+/* Phone hero: the slides are upright photographs (about 3:4), so the frame is
+   upright too and the photo fills it. The near-square frame with the whole
+   photo "contained" left blurred grey bands down both sides. */
+@media (max-width: 760px) {
+  .hc-art { height: auto; aspect-ratio: 4 / 5; max-height: 62svh; }
+  .hc-img { object-fit: cover; }
+  .hc-backdrop { display: none; }
+}
 .cf-preview-help { font-size:.8rem; color:var(--warm); line-height:1.6; margin:14px 0; }
 .cf-preview-tools { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; }
 .cf-preview-tools button { border:1px solid #d2c9bc; border-radius:8px; padding:9px 12px; background:transparent; cursor:pointer; }
@@ -3032,3 +3059,64 @@ h1, .display { font-weight: 300; }
 .cf-whatsapp-order { display:grid; gap:10px; }
 .cf-whatsapp-order .btn { width:100%; justify-content:center; }
 .cf-whatsapp-order p { margin:0; color:var(--warm); font-size:.85rem; line-height:1.6; }
+
+/* Seasonal collections: readable type, quiet colour and phone-sized controls. */
+.campaign-banner { display:flex; align-items:center; background:#532c30; color:#fff4e7; padding:8px max(16px, calc((100vw - 1280px)/2)); gap:12px; }
+.campaign-banner>a { flex:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 24px; font-size:14px; line-height:1.4; padding:6px 0; }
+.campaign-banner strong { font-size:12px; letter-spacing:.04em; }
+.campaign-banner button { flex:none; width:44px; height:44px; border:0; background:transparent; color:inherit; font-size:26px; cursor:pointer; }
+.campaign-feature { margin:32px 0; background:#eee3d3; border:1px solid #d7c6b2; display:grid; grid-template-columns:1.2fr 1fr; overflow:hidden; color:#42272a; }
+.campaign-copy { padding:clamp(24px,5vw,72px); align-self:center; min-width:0; }
+.campaign-kicker { text-transform:uppercase; letter-spacing:.18em; font-size:11px; font-weight:600; }
+.campaign-copy h1,.campaign-copy h2 { font-family:var(--display); font-size:clamp(34px,4.6vw,64px); font-weight:400; line-height:1.06; margin:20px 0; overflow-wrap:anywhere; }
+.campaign-copy p { max-width:48ch; line-height:1.7; font-size:16px; }
+.campaign-date { border-top:1px solid #bca895; padding-top:18px; margin:24px 0; display:grid; gap:4px; }
+.campaign-date>span { text-transform:uppercase; font-size:10px; letter-spacing:.14em; }
+.campaign-date strong { font-size:15px; font-weight:500; }
+.campaign-cta { display:inline-flex; justify-content:space-between; align-items:center; gap:24px; padding:14px 20px; min-height:48px; background:#532c30; color:#fff8ef; font-size:14px; }
+.campaign-secondary { display:block; padding:14px 0; font-size:14px; text-decoration:underline; }
+.campaign-art { background:#632e34; margin:24px; padding:32px 24px; border:1px solid #9c7171; outline:8px solid #632e34; color:#f5e7d2; display:flex; flex-direction:column; justify-content:space-between; gap:40px; text-align:center; min-height:350px; }
+.campaign-art span { font-size:10px; letter-spacing:.22em; }
+.campaign-art i { font-family:var(--display); font-size:clamp(32px,4vw,58px); line-height:1.1; font-weight:400; }
+.campaign-poster { padding:20px; align-self:center; }
+.collection-page { padding-top:16px; padding-bottom:48px; }
+.collection-empty { max-width:650px; padding:24px; background:#eee3d3; }
+#collection-pieces,.journal-story { scroll-margin-top:100px; }
+.journal-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+.journal-grid img { display:block; width:100%; height:auto; aspect-ratio:3/4; object-fit:cover; object-position:top; background:#eee3d3; border-radius:6px; }
+.journal-link { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.journal-grid h3 { font-family:var(--display); font-size:25px; font-weight:400; line-height:1.2; margin:20px 0 8px; }
+.journal-grid p { font-size:15px; margin:0; }
+.journal-story { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(24px,6vw,80px); padding:48px 0; border-top:1px solid var(--line); }
+.journal-story img { width:100%; height:auto; }
+.journal-story video { width:100%; max-height:650px; background:#211d18; }
+.journal-story h2 { font-family:var(--display); font-size:clamp(30px,4vw,48px); font-weight:400; line-height:1.1; }
+.campaign-banner :focus-visible,.campaign-feature :focus-visible { outline:3px solid #bc9857; outline-offset:3px; }
+@media(max-width:700px) {
+ .campaign-banner>a { justify-content:flex-start; display:grid; gap:3px; }
+ .campaign-feature { grid-template-columns:minmax(0,1fr); margin:20px 0; }
+ .campaign-copy { padding:28px 22px; }
+ .campaign-art { min-height:230px; margin:0 22px 22px; gap:25px; }
+ .campaign-art i { font-size:42px; }
+ .campaign-poster { padding:0 22px 22px; }
+ .campaign-cta { width:100%; }
+ /* A swipeable row of whole posters: a 110px thumbnail cut off the words printed on them. */
+ .journal-grid { display:flex; gap:14px; overflow-x:auto; scroll-snap-type:x mandatory; margin-inline:-18px; padding:0 18px 6px; scroll-padding-inline:18px; scrollbar-width:none; }
+ .journal-grid::-webkit-scrollbar { display:none; }
+ .journal-grid>a { flex:0 0 74%; scroll-snap-align:start; }
+ .journal-grid h3 { font-size:21px; margin:14px 0 6px; }
+ .journal-grid p { font-size:14px; }
+ .journal-story { grid-template-columns:minmax(0,1fr); padding:30px 0; }
+ .journal-story h2 { margin-top:0; }
+}
+/* Keep all header actions at 44px on the narrowest phones. */
+@media (max-width:380px) {
+ .sh-row { grid-template-columns:auto minmax(0,1fr) auto; }
+ .sh-mark { min-width:0; font-size:.9rem; white-space:normal; line-height:1.2; }
+ .sh-mark { gap:6px; }
+ .sh-mark .logo-mark { width:24px; height:19px; flex:none; }
+}
+/* Only on the very narrowest phones does the mark give way to the name. */
+@media (max-width:340px) {
+ .sh-mark .logo-mark { display:none; }
+}

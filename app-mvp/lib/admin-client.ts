@@ -126,11 +126,11 @@ export async function quoteAction(id: string, action: 'sent' | 'declined' | 'acc
 }
 
 /** Settings, and what the AI has cost. Pass usage: false when only the settings are needed. */
-/** Whether the Paystack key is set, and which kind. Never the key itself. */
-export type PaystackStatus = { configured: boolean; mode: 'live' | 'test' };
+/** Whether the Bachs keys are set, and which kind. Never the keys themselves. */
+export type PaymentsStatus = { configured: boolean; mode: 'live' | 'test'; webhook: boolean };
 
-export async function fetchSettings(usage = true): Promise<{ settings: Settings; usage: AiUsage | null; paystack?: PaystackStatus }> {
-  return await send(`/api/admin/settings${usage ? '' : '?usage=0'}`) as { settings: Settings; usage: AiUsage | null; paystack?: PaystackStatus };
+export async function fetchSettings(usage = true): Promise<{ settings: Settings; usage: AiUsage | null; payments?: PaymentsStatus }> {
+  return await send(`/api/admin/settings${usage ? '' : '?usage=0'}`) as { settings: Settings; usage: AiUsage | null; payments?: PaymentsStatus };
 }
 
 export async function saveSettings<K extends keyof Settings>(key: K, value: Settings[K]): Promise<Settings> {

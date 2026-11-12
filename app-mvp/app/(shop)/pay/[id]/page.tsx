@@ -15,22 +15,25 @@ export const metadata = {
  * One order's payment page. Linked from the order confirmation, the
  * customer's account, and the WhatsApp message the shop sends.
  *
- * Paystack sends the customer back here with `?reference=...`. That reference
- * is checked with Paystack before anything is said or recorded; the page never
- * takes the address bar's word that a payment happened.
+ * Bachs sends the customer back here with `?checkout_id=chk_...`. That
+ * checkout is checked with Bachs before anything is said or recorded; the page
+ * never takes the address bar's word that a payment happened.
  */
 export default async function PayPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ reference?: string; trxref?: string; placed?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ checkout_id?: string; placed?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const reference = query.reference || query.trxref || '';
+  const checkoutId = /^chk_[\w-]{4,100}$/.test(query.checkout_id ?? '') ? query.checkout_id! : '';
 
-  let outcome: 'paid' | 'failed' | '' = '';
-  if (reference) {
+  let outcome: 'paid' | 'pending' | 'failed' | '' = '';
+  if (checkoutId) {
     try {
-      const result = await confirmPayment(reference);
-      outcome = result.ok && result.orderId === id ? 'paid' : 'failed';
+      const result = await confirmPayment(checkoutId);
+      outcome = result.ok && result.orderId === id ? 'paid'
+        // A bank transfer can still be on its way when the customer comes back; the webhook records it when it lands.
+        : !result.ok && ['processing', 'requires_action', 'requires_confirmation', 'open'].includes(result.status) ? 'pending'
+          : 'failed';
     } catch (error) {
       console.error('[pay page] confirm failed', error instanceof Error ? error.message : error);
       outcome = 'failed';
@@ -71,6 +74,8 @@ export default async function PayPage({ params, searchParams }: {
 
       {outcome === 'paid' ? (
         <p className="pay-banner is-ok" role="status"><Check size={16} /> Payment received — thank you! We’ve notified the workshop.</p>
+      ) : outcome === 'pending' ? (
+        <p className="pay-banner is-ok" role="status">Your payment is being processed. If you paid by bank transfer it can take a few minutes; this page will show it as paid once it arrives. Please do not pay again.</p>
       ) : outcome === 'failed' ? (
         <p className="pay-banner is-bad" role="alert">We could not confirm this payment yet. If your bank shows a debit, please do not pay again — message us with {order.reference} so we can check.</p>
       ) : null}
@@ -105,7 +110,7 @@ export default async function PayPage({ params, searchParams }: {
       ) : state.blocked ? (
         <div className="pay-off">
           <p>{state.blocked}</p>
-          {order.status !== 'cancelled' ? <p>Please contact the studio for help restoring your Paystack checkout.</p> : null}
+          {order.status !== 'cancelled' ? <p>Please contact the studio and we will help you complete payment.</p> : null}
           <a className="btn btn-solid" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I have placed order ${order.reference} and would like to complete payment.`)}`} target="_blank" rel="noreferrer">
             <MessageCircle size={16} /> Confirm on WhatsApp
           </a>

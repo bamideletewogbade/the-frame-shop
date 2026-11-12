@@ -225,8 +225,8 @@ export function CustomFrame({
       <div className="cf-done" role="status">
         <span className="cf-done-tick"><Check size={22} /></span>
         <h2>Order {placed.reference} saved</h2>
-        <p>Continue to Paystack to pay in full.</p>
-        <PayNow orderId={placed.id} label="Pay with Paystack" />
+        <p>Continue to secure checkout to pay in full.</p>
+        <PayNow orderId={placed.id} label="Pay now" />
         <a className="btn btn-line" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(placed.whatsapp)}`} target="_blank" rel="noreferrer">
           <MessageCircle size={16} /> {photoId ? 'Message on WhatsApp' : 'Send your photo on WhatsApp'}
         </a>
@@ -463,7 +463,7 @@ export function CustomFrame({
                   disabled={busy || uploading || Boolean(photoUrl && !photoId) || !price.ok || (fulfilment === 'delivery' && !area.trim()) || (!print && handover === 'pickup' && fulfilment === 'delivery' && !address.trim()) || !phone.trim() || (!customer && (!name.trim() || !email.trim()))}>
                   {busy ? 'Placing order…' : uploading ? 'Uploading photo…' : `Continue to payment · ${money(grandTotal)}`}
                 </button>
-                <small className="muted">Pay in full securely via Paystack on the next screen.</small>
+                <small className="muted">Pay in full securely by card or bank transfer on the next screen.</small>
               </>
             )}
           </form>

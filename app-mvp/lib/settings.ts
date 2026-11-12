@@ -17,6 +17,7 @@
  */
 
 import { db } from '@/lib/db';
+import { cleanCampaign, DEFAULT_CAMPAIGN } from '@/data/campaign';
 import {
   CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Settings, type Zone,
 } from '@/data/settings';
@@ -36,6 +37,7 @@ export async function getSettings(): Promise<Settings> {
     // Cleaned on the way out as well: a value written by an older version of
     // this file is brought up to the current shape, with defaults for anything new.
     const value: Settings = {
+      campaign: cleanCampaign(stored.campaign ?? DEFAULT_CAMPAIGN),
       business: cleanBusiness(stored.business ?? {}),
       zones: cleanZones(stored.zones ?? []),
       assistant: cleanAssistant(stored.assistant ?? {}),
@@ -51,6 +53,7 @@ export async function getSettings(): Promise<Settings> {
 
 export async function saveSetting(key: Key, raw: unknown): Promise<Settings> {
   const value = key === 'business' ? cleanBusiness(raw)
+    : key === 'campaign' ? cleanCampaign(raw)
     : key === 'zones' ? cleanZones(raw)
     : key === 'custom' ? cleanCustom(raw)
     : cleanAssistant(raw);

@@ -4,22 +4,22 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import type { Business, Zone } from '@/data/settings';
-import { fetchSettings, saveSettings, type PaystackStatus } from '@/lib/admin-client';
+import { fetchSettings, saveSettings, type PaymentsStatus } from '@/lib/admin-client';
 
 type Section = 'business' | 'zones';
 const kobo = (value: string) => Math.round(Number(value) * 100);
 export default function AdminSettings() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [zones, setZones] = useState<Array<Zone & { fee: string }>>([]);
-  const [paystack, setPaystack] = useState<PaystackStatus | null>(null);
+  const [payments, setPayments] = useState<PaymentsStatus | null>(null);
   const [saving, setSaving] = useState<Section | ''>('');
   const [saved, setSaved] = useState<Section | ''>('');
   const [error, setError] = useState('');
   useEffect(() => {
-    fetchSettings(false).then(({settings, paystack}) => {
+    fetchSettings(false).then(({settings, payments}) => {
       setBusiness(settings.business);
       setZones(settings.zones.map((z) => ({ ...z, fee: String(z.feeMinor / 100) })));
-      setPaystack(paystack ?? null);
+      setPayments(payments ?? null);
     }).catch((e: Error) => setError(e.message));
   }, []);
   const setB = <K extends keyof Business>(key: K, value: Business[K]) => setBusiness((b) => b && ({ ...b, [key]: value }));
@@ -83,9 +83,10 @@ export default function AdminSettings() {
       </div>
 
     <div className="ad-panel">
-      <header><h2>Payments through Paystack</h2><small>{!paystack?.configured ? 'Not connected' : paystack.mode === 'test' ? 'Test mode — no real charges' : 'Connected'}</small></header>
-      <div className="row no-grid"><p>Orders are paid in full through Paystack. Successful payments are recorded on the order automatically.</p>
-      {!paystack?.configured ? <p className="muted">Online payment is unavailable until Paystack is connected.</p> : null}</div>
+      <header><h2>Payments through Bachs</h2><small>{!payments?.configured ? 'Not connected' : payments.mode === 'test' ? 'Sandbox — no real charges' : 'Connected'}</small></header>
+      <div className="row no-grid"><p>Orders are paid in full through Bachs, by card or bank transfer. Successful payments are recorded on the order automatically.</p>
+      {!payments?.configured ? <p className="muted">Online payment is unavailable until Bachs is connected.</p>
+        : !payments.webhook ? <p className="muted">The Bachs webhook is not set up yet. Card payments still record when the customer returns to the site, but bank transfers that finish later will need confirming by hand.</p> : null}</div>
     </div>
     <div className="ad-panel"><header><h2>Framing studio</h2><small>Custom framing has its own workspace</small></header>
       <div className="row"><p>Manage finishes, pricing, production time and studio content.</p><a className="ad-btn" href="/admin/framing-studio">Open framing studio</a></div>

@@ -116,7 +116,7 @@ export function applyFilters(products: Product[], filters: Filters) {
       const band = PRICE_BANDS.find((entry) => entry.id === id)!;
       return product.priceMinor >= band.min && product.priceMinor < band.max;
     }))
-    && (!filters.size.length || filters.size.includes(sizeBand(product)))
+    && (!filters.size.length || (product.dims.width > 0 && product.dims.height > 0 && filters.size.includes(sizeBand(product))))
     && (!filters.finish.length || finishTags(product).some((tag) => filters.finish.includes(tag)))
     && (!filters.ready || (!product.madeToOrder && !soldOut(product)))
     && (!filters.sale || Boolean(product.wasMinor))

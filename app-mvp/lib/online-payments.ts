@@ -1,17 +1,17 @@
 /**
  * Paying for an order online: what can be paid, starting it, and recording it.
  *
- * SERVER ONLY. Three doors lead here: the pay page (/pay/<order>), Paystack's
- * webhook, and the return from Paystack's checkout. Whichever arrives first
+ * SERVER ONLY. Three doors lead here: the pay page (/pay/<order>), the Bachs
+ * webhook, and the return from Bachs's checkout. Whichever arrives first
  * records the payment; the others find it already there, because the payment
- * carries Paystack's reference and that reference is unique.
+ * carries the Bachs checkout id and that id is unique.
  *
  * The server always charges the entire outstanding balance, crediting prior payments.
  */
 
 import { db } from '@/lib/db';
 import { findOrder, recordExpense, recordPayment } from '@/lib/repo';
-import { initialize, paystackConfigured, verifyTransaction } from '@/lib/paystack';
+import { bachsConfigured, createCheckout, isPaid, verifyCheckout } from '@/lib/bachs';
 import { orderTotal, type Order } from '@/data/admin-store';
 
 type Row = Record<string, unknown>;
@@ -22,7 +22,7 @@ export type PayState = {
   totalMinor: number;
   paidMinor: number;
   dueMinor: number;
-  /** The signed in account's email, when the order is tied to one. Paystack needs an email. */
+  /** The signed in account's email, when the order is tied to one. The checkout needs an email for the receipt. */
   email: string;
   /** Why it cannot be paid online, when it cannot. */
   blocked: string;
@@ -41,7 +41,7 @@ export async function payState(orderId: string): Promise<PayState | null> {
 
   const blocked = order.status === 'cancelled' ? 'This order was cancelled.'
     : dueMinor <= 0 ? ''
-      : !paystackConfigured() ? 'Online payment is not switched on yet.'
+      : !bachsConfigured() ? 'Online payment is not switched on yet.'
         : '';
 
   return {
@@ -53,7 +53,18 @@ export async function payState(orderId: string): Promise<PayState | null> {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/** Opens a Paystack checkout for this order and returns where to send the customer. */
+/**
+ * Where the customer comes back to after paying. Bachs refuses localhost, so a
+ * checkout started from a developer's machine returns to the public site
+ * (PUBLIC_BASE_URL) instead, which reads the same orders.
+ */
+function returnBase(origin: string) {
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|[^/]+\.localhost)(:\d+)?$/i.test(origin);
+  const base = (process.env.PUBLIC_BASE_URL ?? '').replace(/\/+$/, '');
+  return local && base ? base : origin;
+}
+
+/** Opens a Bachs checkout for this order and returns where to send the customer. */
 export async function startPayment(input: { orderId: string; email: string; origin: string }) {
   const state = await payState(input.orderId);
   if (!state) return { ok: false as const, error: 'That order could not be found.' };
@@ -66,65 +77,62 @@ export async function startPayment(input: { orderId: string; email: string; orig
   const amountMinor = state.dueMinor;
   if (amountMinor < 10_000) return { ok: false as const, error: 'That amount is too small to pay by card. Please contact the studio for help.' };
 
-  // Readable in her Paystack dashboard, unique per attempt.
+  // Readable in her Bachs dashboard, unique per attempt (Bachs requires that).
   const reference = `${state.order.reference}-${crypto.randomUUID().slice(0, 8)}`;
-  const { authorizationUrl } = await initialize({
+  const { url } = await createCheckout({
     email,
     amountMinor,
     reference,
-    callbackUrl: `${input.origin}/pay/${state.order.id}`,
+    returnUrl: `${returnBase(input.origin)}/pay/${state.order.id}`,
     metadata: {
       orderId: state.order.id,
       orderReference: state.order.reference,
       choice: 'full',
-      custom_fields: [
-        { display_name: 'Order', variable_name: 'order', value: state.order.reference },
-        { display_name: 'Paying', variable_name: 'paying', value: 'Full outstanding balance' },
-      ],
     },
   });
-  return { ok: true as const, url: authorizationUrl };
+  return { ok: true as const, url };
 }
 
 /**
- * Checks a payment with Paystack and records it against its order, once.
- * Safe to call any number of times for the same reference.
+ * Checks a payment with Bachs and records it against its order, once.
+ * Safe to call any number of times for the same checkout id.
  */
-export async function confirmPayment(reference: string): Promise<
+export async function confirmPayment(checkoutId: string): Promise<
   { ok: true; orderId: string; amountMinor: number; already: boolean } | { ok: false; status: string; orderId?: string }
 > {
-  const verified = await verifyTransaction(reference);
+  const verified = await verifyCheckout(checkoutId);
   const orderId = typeof verified.metadata.orderId === 'string' ? verified.metadata.orderId : '';
-  if (verified.status !== 'success' || verified.currency !== 'NGN' || !orderId) {
-    return { ok: false, status: verified.status || 'unknown', orderId: orderId || undefined };
+  if (!isPaid(verified) || verified.currency !== 'NGN' || !orderId || verified.amountMinor <= 0) {
+    return { ok: false, status: verified.paymentStatus || verified.status || 'unknown', orderId: orderId || undefined };
   }
 
   const sql = db();
-  const seen = await sql`select id from payments where provider_ref = ${verified.reference}` as Row[];
+  const seen = await sql`select id from payments where provider_ref = ${verified.checkoutId}` as Row[];
   if (seen.length) return { ok: true, orderId, amountMinor: verified.amountMinor, already: true };
 
   const when = /^\d{4}-\d{2}-\d{2}/.test(verified.paidAt) ? verified.paidAt.slice(0, 10) : undefined;
+  const method = verified.method.includes('transfer') ? 'transfer' : 'card';
   try {
     const order = await recordPayment({
       orderId,
       amountMinor: verified.amountMinor,
-      method: 'card',
+      method,
       receivedAt: when,
-      note: `Paystack ${verified.reference}${verified.channel ? ` (${verified.channel})` : ''}`,
-      providerRef: verified.reference,
+      note: `Bachs ${verified.reference || verified.checkoutId}${verified.method ? ` (${verified.method.replace(/_/g, ' ')})` : ''}`,
+      providerRef: verified.checkoutId,
     });
     if (!order) return { ok: false, status: 'order-missing', orderId };
 
-    // Paystack keeps its fee before paying out, so it is a real cost of the
+    // Bachs keeps its fee before paying out, so it is a real cost of the
     // sale. Logged as an expense so Financials and the profit and loss are true.
     if (verified.feesMinor > 0) {
       await recordExpense({
-        description: `Paystack fee, ${order.reference}`,
+        description: `Bachs fee, ${order.reference}`,
         category: 'fees',
         amountMinor: verified.feesMinor,
         spentAt: when,
-        supplier: 'Paystack',
-      }).catch((error) => console.error('[paystack] fee not recorded', error instanceof Error ? error.message : error));
+        supplier: 'Bachs',
+      }).catch((error) => console.error('[bachs] fee not recorded', error instanceof Error ? error.message : error));
     }
     return { ok: true, orderId, amountMinor: verified.amountMinor, already: false };
   } catch (error) {

@@ -19,7 +19,7 @@ export default async function CustomPage() {
     { q: 'How long does it take?', a: `About ${custom.leadDays} working days in our workshop, plus 2–4 days for Lagos delivery (or studio pickup at ${business.address}).` },
     { q: 'What photo quality works best?', a: 'Upload the original photo from your phone or camera rather than a screenshot. We check every image before printing and will let you know if we need a sharper copy.' },
     { q: 'Can I frame physical artwork I already own?', a: `Yes. Select "I have the artwork" below, then choose whether to drop it off at ${business.address} or have us arrange pickup.` },
-    { q: 'How does payment work?', a: 'Pay in full securely via Paystack after placing your order. Production begins once payment is confirmed.' },
+    { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order. Production begins once payment is confirmed.' },
   ];
 
   return (

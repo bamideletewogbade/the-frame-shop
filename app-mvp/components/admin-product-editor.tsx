@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, Sparkles, Trash2, X } from '@/lib/icons';
 import { AI_ENABLED } from '@/lib/features';
 import { AISLES, artworkUrl, categories, money, type Product, type ProductStatus } from '@/data/catalogue';
@@ -64,8 +65,8 @@ function fromProduct(product: Product | null, cost: number | null): Draft {
     priceNaira: product ? String((product.wasMinor ?? product.priceMinor) / 100) : '',
     costNaira: cost === null ? '' : String(cost / 100),
     sizeLabel: product?.sizeLabel ?? '',
-    width: product ? String(product.dims.width) : '',
-    height: product ? String(product.dims.height) : '',
+    width: product?.dims.width ? String(product.dims.width) : '',
+    height: product?.dims.height ? String(product.dims.height) : '',
     pieces: String(product?.dims.pieces ?? 1),
     layout: product?.dims.layout ?? 'row',
     shape: product?.dims.shape ?? 'rect',
@@ -120,6 +121,8 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
   onSaved: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => fromProduct(product, cost));
+  const decor = categories.find(category => category.id === draft.categoryId)?.aisle === 'decor';
+  const measurementsRequired = !decor || draft.previewable;
   const regularValue = Number(draft.priceNaira.replace(/[^\d.]/g, ''));
   const saleValue = draft.onSale ? Number(draft.salePriceNaira.replace(/[^\d.]/g, '')) : 0;
   const saleOk = draft.onSale && saleValue > 0 && saleValue < regularValue;
@@ -217,7 +220,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
     }
   }
 
-  return (
+  return createPortal(
     <div className="pe-veil" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <form className="pe" onSubmit={save} role="dialog" aria-modal="true" aria-label={product ? `Edit ${product.name}` : 'Add a piece'}>
         <header className="pe-head">
@@ -346,8 +349,8 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
           <fieldset className="pe-fieldset">
             <legend>Measurements, for the wall preview</legend>
             <div className="pe-grid is-dims">
-              <label>Width (in)<input className="ad-input" required inputMode="decimal" value={draft.width} onChange={(event) => set('width', event.target.value)} /></label>
-              <label>Height (in)<input className="ad-input" required inputMode="decimal" value={draft.height} onChange={(event) => set('height', event.target.value)} /></label>
+              <label>Width (in)<input className="ad-input" required={measurementsRequired} inputMode="decimal" value={draft.width} onChange={(event) => set('width', event.target.value)} /></label>
+              <label>Height (in)<input className="ad-input" required={measurementsRequired} inputMode="decimal" value={draft.height} onChange={(event) => set('height', event.target.value)} /></label>
               <label>Panels<input className="ad-input" inputMode="numeric" value={draft.pieces} onChange={(event) => set('pieces', event.target.value)} /></label>
               {pieces > 1 ? (
                 <label>
@@ -367,7 +370,7 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
                 </select>
               </label>
             </div>
-            <small>Size of one panel. Three 28 × 48 in panels: width 28, height 48, panels 3.</small>
+            <small>{decor ? 'Leave both measurements blank if unknown. Add accurate dimensions before enabling the space preview.' : 'Size of one panel. Three 28 × 48 in panels: width 28, height 48, panels 3.'}</small>
           </fieldset>
 
           <label className="pe-blurb">
@@ -451,6 +454,6 @@ export function ProductEditor({ product, history, sold, cost = null, onClose, on
           </div>
         </footer>
       </form>
-    </div>
+    </div>, document.body
   );
 }

@@ -166,7 +166,7 @@ await step('Shop', 'Payment page loads the order', async () => {
   const page = await call(`/pay/${state.order.id}`);
   expect(page.status === 200 && String(page.data).includes(state.order.reference), `answered ${page.status} without the reference`);
   const pay = await call('/api/pay');
-  return `Paystack ${pay.data?.enabled ? 'on' : 'off (bank transfer shown)'}`;
+  return `Online payment ${pay.data?.enabled ? 'on' : 'off (bank transfer shown)'}`;
 });
 
 await step('Accounts', 'Create an account', async () => {

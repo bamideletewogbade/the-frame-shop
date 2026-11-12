@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Boxes, Hammer, House, MessageSquare, Menu, MoreHorizontal, Package,
-  ArrowRight, Lock, Ruler, Settings, Truck, Users, Wallet, X,
+  ArrowRight, Lock, Megaphone, Ruler, Settings, Truck, Users, Wallet, X,
 } from '@/lib/icons';
 import { LogoMark } from '@/components/logo';
 
@@ -33,6 +33,7 @@ const EVERYDAY = [
 export const MODULES = [
   { group: '', items: EVERYDAY },
   { group: 'More', items: [
+    { href: '/admin/campaigns', label: 'Campaigns', icon: Megaphone, built: true },
     { href: '/admin/framing-studio', label: 'Framing studio', icon: Ruler, built: true },
     { href: '/admin/production', label: 'Workshop', icon: Hammer, built: true },
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: true },

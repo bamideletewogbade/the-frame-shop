@@ -119,7 +119,7 @@ export function Checkout({
   }
 
   if (leaving) {
-    return <div className="ck-wait"><Lock size={18} /> Order placed. Opening Paystack payment…</div>;
+    return <div className="ck-wait"><Lock size={18} /> Order placed. Opening secure payment…</div>;
   }
 
   if (!loaded || !ready) return <div className="ck-wait">Loading your cart…</div>;
@@ -260,7 +260,7 @@ export function Checkout({
           <button type="submit" className="btn btn-solid ck-go" disabled={!canSubmit}>
             <Lock size={16} /> {busy ? 'Placing order…' : `Continue to payment · ${money(total)}`}
           </button>
-          <p className="ck-note">Pay securely via Paystack (Card, Bank Transfer, or USSD) on the next screen.</p>
+          <p className="ck-note">Pay securely by card or bank transfer on the next screen.</p>
         </form>
 
         <div className="ck-foot">

@@ -5,7 +5,7 @@ import { Lock } from '@/lib/icons';
 import { deviceEmail } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
 
-/** Pay the full outstanding balance through Paystack. The server recalculates it. */
+/** Pay the full outstanding balance through Bachs's hosted checkout. The server recalculates it. */
 export function PayForm({ orderId, dueMinor, email: known }: {
   orderId: string; dueMinor: number; email: string;
 }) {
@@ -46,7 +46,7 @@ export function PayForm({ orderId, dueMinor, email: known }: {
   return (
     <form className="pay-form" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
       {!known ? (
-        <label className="pay-email">Email for Paystack receipt
+        <label className="pay-email">Email for your receipt
           <input className="acc-input" type="email" required inputMode="email" autoComplete="email" value={email} placeholder="you@example.com"
             onChange={(event) => setEmail(event.target.value)} />
         </label>
@@ -55,9 +55,9 @@ export function PayForm({ orderId, dueMinor, email: known }: {
       {error ? <p className="cf-err" role="alert">{error}</p> : null}
 
       <button type="submit" className="btn btn-solid pay-go" disabled={busy || !email.trim()}>
-        <Lock size={16} /> {busy ? 'Opening Paystack…' : `Pay ${money(amount)} with Paystack`}
+        <Lock size={16} /> {busy ? 'Opening secure checkout…' : `Pay ${money(amount)}`}
       </button>
-      <p className="muted pay-note">Secure payment via Paystack (Card, Bank Transfer, or USSD).</p>
+      <p className="muted pay-note">Secure checkout by card or bank transfer.</p>
     </form>
   );
 }

@@ -453,7 +453,7 @@ export async function recentPayments(period: Period, limit = 25) {
   }));
 }
 
-/** How the money came in. Tells her whether Paystack is worth the fees. */
+/** How the money came in. Tells her whether online payment is worth the fees. */
 export async function methodMix(period: Period) {
   const sql = db();
   const rows = await sql`

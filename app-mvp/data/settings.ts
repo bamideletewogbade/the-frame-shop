@@ -13,6 +13,7 @@
  */
 
 import { DEFAULT_CUSTOM, type CustomPricing } from '@/data/custom-frame';
+import { DEFAULT_CAMPAIGN, type Campaign } from '@/data/campaign';
 
 export type Business = {
   name: string;
@@ -57,9 +58,10 @@ export type Assistant = {
   instructions: string;
 };
 
-export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing };
+export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing; campaign: Campaign };
 
 export const DEFAULT_SETTINGS: Settings = {
+  campaign: DEFAULT_CAMPAIGN,
   business: {
     name: 'The Frame Shop',
     whatsapp: '2348168572880',

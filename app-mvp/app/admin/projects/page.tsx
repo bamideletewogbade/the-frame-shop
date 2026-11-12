@@ -35,7 +35,7 @@ function whatsappText(quote: Quote) {
   const totals = quoteTotals(quote);
   return `Hello ${quote.customerName}, here is your quote from The Frame Shop`
     + `${quote.title ? ` for ${quote.title}` : ''}: ${money(totals.total)}`
-    + '. Full payment through Paystack is required before production.'
+    + '. Full payment by card or bank transfer is required before production.'
     + `\n\nYou can see everything on it and accept it here:\n${linkFor(quote)}`
     + `\n\nThe price holds until ${new Date(`${quote.validUntil}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.`;
 }
@@ -100,7 +100,7 @@ export default function AdminQuotes() {
     try {
       const result = await quoteAction(quote.id, action, quote.revision, selected[quote.id]);
       replace(result.quote);
-      if (result.orderReference) setNotice(`${quote.reference} is now order ${result.orderReference}. Send the Paystack payment link. Full payment is required before production.`);
+      if (result.orderReference) setNotice(`${quote.reference} is now order ${result.orderReference}. Send the payment link. Full payment is required before production.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'That did not save.');
     }

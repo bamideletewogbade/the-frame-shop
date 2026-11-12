@@ -1,6 +1,6 @@
 import { body, caught, fail, json, text } from '@/lib/api';
 import { guard, tooMany } from '@/lib/guard';
-import { paystackConfigured } from '@/lib/paystack';
+import { bachsConfigured } from '@/lib/bachs';
 import { startPayment } from '@/lib/online-payments';
 
 /**
@@ -15,7 +15,7 @@ import { startPayment } from '@/lib/online-payments';
  */
 
 export async function GET() {
-  return json({ enabled: paystackConfigured() });
+  return json({ enabled: bachsConfigured() });
 }
 
 export async function POST(request: Request) {
@@ -31,13 +31,13 @@ export async function POST(request: Request) {
     const result = await startPayment({ orderId, email: text(input.email, 120), origin: new URL(request.url).origin });
     return result.ok ? json({ url: result.url }) : fail(result.error);
   } catch (error) {
-    // Paystack's refusals are the customer's to fix (a mistyped email) or the
+    // The gateway's refusals are the customer's to fix (a mistyped email) or the
     // shop's (a bad key); either way they are not "the database". Said plainly.
     const message = error instanceof Error ? error.message : '';
-    if (message.startsWith('Paystack:')) {
+    if (message.startsWith('Bachs:')) {
       console.error('[pay]', message);
-      if (/email/i.test(message)) return fail('Paystack did not accept that email address. Check it and try again.');
-      return fail('Paystack could not start the payment just now. Please try again shortly or contact the studio.', 502);
+      if (/email/i.test(message)) return fail('The payment page did not accept that email address. Check it and try again.');
+      return fail('Secure checkout could not start just now. Please try again shortly or contact the studio.', 502);
     }
     return caught('pay', error);
   }

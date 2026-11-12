@@ -11,6 +11,7 @@ export { default as Hammer } from 'lucide-react/dist/esm/icons/hammer.mjs';
 export { default as LayoutGrid } from 'lucide-react/dist/esm/icons/layout-grid.mjs';
 export { default as Loader } from 'lucide-react/dist/esm/icons/loader.mjs';
 export { default as Lock } from 'lucide-react/dist/esm/icons/lock.mjs';
+export { default as Megaphone } from 'lucide-react/dist/esm/icons/megaphone.mjs';
 export { default as Menu } from 'lucide-react/dist/esm/icons/menu.mjs';
 export { default as MessageCircle } from 'lucide-react/dist/esm/icons/message-circle.mjs';
 export { default as MessageSquare } from 'lucide-react/dist/esm/icons/message-square.mjs';

@@ -67,7 +67,7 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
   const source = product ? artworkUrl(product.image) : photoUrl;
   const visiblePieces = pieces.filter((p) => filter === 'all' || categories.find((c) => c.id === p.categoryId)?.aisle === filter);
   return <section className="cf-preview" aria-label="Your frame preview">
-    <div className="cf-preview-heading"><div><span className="cf-eyebrow">MAKE ROOM FOR SOMETHING PERSONAL</span><h2>{inSpace ? 'Style your space' : 'Your framing studio'}</h2></div></div>
+    <div className="cf-preview-heading"><div><span className="cf-eyebrow">MAKE ROOM FOR SOMETHING PERSONAL</span><h2>{inSpace ? 'Style your space' : 'See it before you order'}</h2></div></div>
     {allowSpacePreview ? <div className="cf-views" role="group" aria-label="Preview view">
       <button type="button" aria-pressed={!inSpace} onClick={() => { setView('studio'); setScale(55); setPosition({ x: 50, y: 50 }); }}>Studio</button>
       {allowSpacePreview ? <button type="button" aria-pressed={inSpace} onClick={() => { setView('space'); setScale(30); }}>Your space</button> : null}
@@ -78,7 +78,7 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
         {sized ? <div className={`cf-studio-frame cf-movable ${product ? 'is-store-piece' : ''}`} aria-label={product?.name ?? 'Custom frame'}
           onPointerDown={(e) => start(e, 'move')} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
           style={{ left: `${left}%`, top: `${top}%`, width: `${frameW}%`, height: `${frameH}%`, borderColor: color, ...(product || mount === 'none' ? { padding: 0 } : {}) }}>
-          {source ? <img src={source} alt={product?.name ?? 'Your selected artwork'} draggable={false} /> : <div className="cf-art-placeholder"><span>YOUR<br />PICTURE<br />HERE</span></div>}
+          {source ? <img src={source} alt={product?.name ?? 'Your selected artwork'} draggable={false} /> : <><img className="cf-sample-art" src="/artwork/sample-print.svg" alt="" draggable={false} /><span className="cf-sample-tag">Sample. Add your artwork</span></>}
           <div className="cf-resize-handle" aria-hidden="true" onPointerDown={(e) => start(e, 'resize')} />
         </div> : <p>Enter width and height to preview your frame.</p>}
       </div>

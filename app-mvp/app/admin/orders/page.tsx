@@ -200,14 +200,14 @@ export default function AdminOrders() {
                   ) : null}
 
                   {/* The customer's own pay page: the full outstanding
-                      amount by card or transfer, through Paystack. Recorded on
+                      amount by card or transfer, through Bachs. Recorded on
                       this order by itself once they pay. */}
                   {due > 0 && order.status !== 'cancelled' ? (
                     <div className="od-pay">
                       {waNumber(order.phone) ? (
                         <a className="ad-btn ad-btn-primary" target="_blank" rel="noreferrer"
                           href={`https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(
-                            `Hello ${order.customerName}, here is the secure link to pay for order ${order.reference} (${money(due)} left to pay). Please pay the full outstanding balance securely through Paystack:\n${window.location.origin}/pay/${order.id}`,
+                            `Hello ${order.customerName}, here is the secure link to pay for order ${order.reference} (${money(due)} left to pay). You can pay the full outstanding balance by card or bank transfer here:\n${window.location.origin}/pay/${order.id}`,
                           )}`}>
                           Send payment link
                         </a>

@@ -72,7 +72,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           alt={product.name}
           tag={product.finish}
           shape={product.dims.shape}
-          ratio={`${product.dims.width} / ${product.dims.height}`}
+          ratio={product.dims.width > 0 && product.dims.height > 0 ? `${product.dims.width} / ${product.dims.height}` : undefined}
           fit="whole"
           priority
         />

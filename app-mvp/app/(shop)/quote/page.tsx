@@ -106,7 +106,7 @@ export default function QuotePage() {
   const accepted = quote.status === 'accepted';
   const closed = quote.status === 'declined' || quote.status === 'expired';
   const askText = accepted
-    ? `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I complete payment through Paystack?`
+    ? `Hello, I have accepted quote ${quote.reference}${quote.orderReference ? ` (order ${quote.orderReference})` : ''}. How do I complete payment?`
     : `Hello, I have a question about quote ${quote.reference}.`;
 
   return (
@@ -140,7 +140,7 @@ export default function QuotePage() {
           <div className="qp-line qp-sub"><div>Delivery{quote.area ? ` to ${quote.area}` : ''}</div><span /><b>{money(quote.deliveryMinor)}</b></div>
         ) : null}
         <div className="qp-line qp-total"><div>Total</div><span /><b>{money(totals.total)}</b></div>
-        <p>Full payment through Paystack is required before production.</p>
+        <p>Full payment by card or bank transfer is required before production.</p>
         <p className="acc-quiet qp-when">Lead time: ~{quote.leadDays} days from confirmation.</p>
       </section>
 
@@ -158,9 +158,9 @@ export default function QuotePage() {
         <div className="qp-done" role="status">
           <h2>Order {quote.orderReference || 'created'}</h2>
           {quote.orderId ? (
-            <p>Pay in full securely through Paystack to start your order.</p>
+            <p>Pay in full securely by card or bank transfer to start your order.</p>
           ) : null}
-          {!quote.orderId ? <p>Contact the studio for your Paystack payment link.</p> : null}
+          {!quote.orderId ? <p>Contact the studio for your payment link.</p> : null}
         </div>
       ) : null}
 

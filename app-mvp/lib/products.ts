@@ -150,7 +150,9 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
   const rawDims = (raw.dims ?? {}) as Record<string, unknown>;
   const width = inches(rawDims.width);
   const height = inches(rawDims.height);
-  if (!width || !height) return { ok: false, error: 'Enter the width and height in inches, so the wall preview can draw it to size.' };
+  const unmeasuredDecor = categories.find(category => category.id === categoryId)?.aisle === 'decor'
+    && !raw.previewable && [rawDims.width, rawDims.height].every(value => value === '' || value === null || value === undefined || value === 0 || value === '0');
+  if ((!width || !height) && !unmeasuredDecor) return { ok: false, error: 'Enter the width and height in inches. Decor without a space preview can leave both measurements blank.' };
   const pieces = Math.max(1, Math.min(24, Math.round(Number(rawDims.pieces) || 1)));
   const layout = rawDims.layout === 'grid' ? 'grid' : 'row';
   const shape = rawDims.shape === 'round' || rawDims.shape === 'arch' ? rawDims.shape : 'rect';
@@ -186,7 +188,7 @@ export function cleanInput(raw: Record<string, unknown>): { ok: true; value: Pro
       name,
       categoryId,
       priceMinor: Math.round(naira * 100),
-      sizeLabel: text(raw.sizeLabel, 80) || `${width} x ${height} in${pieces > 1 ? `, ${pieces} pieces` : ''}`,
+      sizeLabel: text(raw.sizeLabel, 80) || (unmeasuredDecor ? 'Dimensions on request' : `${width} x ${height} in${pieces > 1 ? `, ${pieces} pieces` : ''}`),
       dims,
       finish: text(raw.finish, 80),
       image,

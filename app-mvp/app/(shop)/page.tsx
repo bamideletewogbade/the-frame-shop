@@ -5,6 +5,8 @@ import { HeroCarousel, type Slide } from '@/components/hero-carousel';
 import { featuredFor, productsFor, soldOut, type Product } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
 import { CustomerReviews } from '@/components/customer-reviews';
+import { getSettings } from '@/lib/settings';
+import { CampaignFeature } from '@/components/campaign';
 
 // Read on every request (through a twenty second cache), because the catalogue
 // is edited in the back office now and a page frozen at build time would keep
@@ -24,7 +26,7 @@ const SLIDES: Slide[] = [
     lede: 'Ready-to-hang frames and home decor, delivered nationwide. Or bring your own photo and we will frame it.',
     // The clip's own Instagram caption was cropped off the top when it was encoded.
     image: 'hero-large-frames.jpg', video: '/video/hero-large-frames.mp4', dwellMs: 9_000,
-    alt: 'Two six-foot black and white figure artworks standing in the shop, taller than the person beside them', focus: 'center',
+    alt: 'Two six-foot black and white figure artworks standing in the shop, taller than the person beside them', focus: 'center top',
     primary: { label: 'Shop now', href: '/shop' }, secondary: { label: 'Custom framing', href: '/custom' },
   },
   {
@@ -56,6 +58,7 @@ const SLIDES: Slide[] = [
 
 export default async function Home() {
   const list = await liveProducts();
+  const { campaign } = await getSettings();
   const all = productsFor(list, BRAND);
   const featured = featuredFor(list, BRAND);
   // Selling now: featured first, then the rest, sold out pieces last.
@@ -72,6 +75,7 @@ export default async function Home() {
   return (
     <main className="home">
       <HeroCarousel slides={SLIDES} />
+      <div className="shell"><CampaignFeature campaign={campaign} now={Date.now()} /></div>
 
       <section className="shell home-section">
         <div className="home-head">
@@ -99,6 +103,14 @@ export default async function Home() {
       </section>
 
       <CustomerReviews />
+      <section className="shell home-section frame-journal">
+        <div className="home-head"><h2>A little inspiration goes a long way</h2><a className="journal-link" href="/inspiration">The frame journal <ArrowRight size={14} aria-hidden="true" /></a></div>
+        <div className="journal-grid">
+          <a href="/inspiration#materials"><img src="/artwork/frame-materials.jpg" alt="An illustrated guide to frame materials" loading="lazy" /><h3>Beautiful, inside and out.</h3><p>Get to know the details behind the frame.</p></a>
+          <a href="/inspiration#styling"><img src="/artwork/wall-art-guide.jpg" alt="Wall art ideas for bedrooms, hallways and living rooms" loading="lazy" /><h3>The right art. The right place.</h3><p>Find a starting point for your next room refresh.</p></a>
+          <a href="/inspiration#at-home"><img src="/artwork/customer-room.jpg" alt="Colourful framed artwork above a sofa in a customer's room" loading="lazy" /><h3>From our shop to your home.</h3><p>See how one piece brings a room together.</p></a>
+        </div>
+      </section>
 
       <section className="shell home-trust" aria-label="Buying from us">
         <span><Truck size={18} /> Lagos in 2 to 4 days, nationwide delivery</span>
