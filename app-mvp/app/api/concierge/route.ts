@@ -7,6 +7,8 @@ import { redactPayment } from '@/lib/redact';
 import { isCustomerNumber } from '@/lib/phone';
 import { captureLead } from '@/lib/repo';
 import { dbConfigured } from '@/lib/db';
+import { getSettings } from '@/lib/settings';
+import { dayRange, type Settings } from '@/data/settings';
 
 /**
  * The customer facing agent.
@@ -22,23 +24,26 @@ import { dbConfigured } from '@/lib/db';
  * or a discount. Anything it cannot answer becomes a handoff to a person.
  */
 
-const DELIVERY = [
-  'Lagos mainland: 2 to 3 working days',
-  'Lagos island including Lekki, Ikoyi, VI, Ajah: 2 to 4 working days',
-  'Outside Lagos: quoted per order before payment, usually 3 to 7 working days',
-];
+/** Delivery times from Settings, so the assistant never quotes an old number. */
+function deliveryText({ delivery, zones }: Settings) {
+  return [
+    ...zones.filter((zone) => zone.days).map((zone) => `${zone.name}${zone.places ? ` (${zone.places})` : ''}: ${zone.days}`),
+    `Lagos: ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days`,
+    `Outside Lagos: quoted per order before payment, usually ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} working days`,
+  ].join('\n');
+}
 
 /**
  * The live catalogue as the model sees it. Live pieces only: the assistant must
  * never recommend a draft or something the shop has taken down. A piece's own
  * lead time is used when the shop has set one, rather than a blanket estimate.
  */
-function catalogueText(products: Product[]) {
+function catalogueText(products: Product[], madeToOrderDays: number) {
   return products.map((product) => {
     const category = categories.find((c) => c.id === product.categoryId)?.name ?? '';
     const availability = !product.madeToOrder
       ? 'ready to ship'
-      : product.leadTimeDays ? `made to order, about ${product.leadTimeDays} working days` : 'made to order, about two weeks';
+      : `made to order, about ${product.leadTimeDays || madeToOrderDays} working days`;
     return `${product.slug} | ${product.name} | ${category} | ${product.sizeLabel} | ${product.finish} | ${money(product.priceMinor)} | ${availability} | ${product.blurb}`;
   }).join('\n');
 }
@@ -76,7 +81,7 @@ export async function POST(request: Request) {
       })
     : [];
 
-  const products = await liveProducts();
+  const [products, settings] = await Promise.all([liveProducts(), getSettings()]);
 
   try {
     const result = await complete({
@@ -90,10 +95,10 @@ export async function POST(request: Request) {
           content: `You are the assistant for The Frame Shop, a wall frame business in Palmgrove, Lagos. You help customers choose a piece and buy it. Warm, direct, plain Nigerian English. Never pushy.
 
 CATALOGUE (slug | name | category | size | finish | price | availability | description):
-${catalogueText(products)}
+${catalogueText(products, settings.delivery.madeToOrderDays)}
 
 DELIVERY:
-${DELIVERY.join('\n')}
+${deliveryText(settings)}
 
 WHAT YOU MAY DO
 - Recommend pieces from the catalogue by slug, and say why one suits what they described.

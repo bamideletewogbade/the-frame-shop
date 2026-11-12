@@ -159,7 +159,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
         {AISLES.map((aisle) => (
           <a key={aisle.id} href={aisleHref(aisle.id)} aria-current={filters.aisle === aisle.id ? 'page' : undefined}>{aisle.name}</a>
         ))}
-        <a href="/custom">Custom framing</a>
+        <a href="/custom" aria-label="Custom framing"><span className="at-long">Custom framing</span><span className="at-short" aria-hidden="true">Custom</span></a>
       </nav>
 
       <div className={bare ? 'sb-layout is-bare' : 'sb-layout'}>

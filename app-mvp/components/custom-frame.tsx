@@ -103,6 +103,43 @@ export function CustomFrame({
   }, []);
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
 
+  // The floating WhatsApp/chat button lifts only while the price bar is
+  // actually low on the screen (pinned there on a phone), and by exactly the
+  // bar's height. A fixed lift left it hanging mid-screen everywhere else.
+  const totalRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = totalRef.current;
+    if (!bar) return;
+    const body = document.body;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const rect = bar.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const overlaps = rect.height > 0 && rect.top < vh && rect.bottom > vh - 76;
+      if (overlaps) {
+        body.style.setProperty('--float-lift', `${Math.round(vh - rect.top + 12)}px`);
+        body.classList.add('float-lift');
+      } else {
+        body.classList.remove('float-lift');
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const resize = new ResizeObserver(schedule);
+    resize.observe(bar);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      resize.disconnect();
+      body.classList.remove('float-lift');
+      body.style.removeProperty('--float-lift');
+    };
+  }, []);
+
   const [baseW, baseH] = preset === 'own'
     ? [Number(ownW) || 0, Number(ownH) || 0]
     : CUSTOM_SIZES[preset];
@@ -357,7 +394,7 @@ export function CustomFrame({
           </div>
         </fieldset>
 
-        <div className={ordering ? 'cf-total is-ordering' : 'cf-total'}>
+        <div ref={totalRef} className={ordering ? 'cf-total is-ordering' : 'cf-total'}>
           <div>
             {price.ok ? (
               <>

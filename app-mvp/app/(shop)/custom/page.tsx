@@ -3,6 +3,7 @@ import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
 import { liveProducts } from '@/lib/products';
 import { soldOut } from '@/data/catalogue';
 import { getSettings } from '@/lib/settings';
+import { dayRange } from '@/data/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +13,11 @@ export const metadata = {
 };
 
 export default async function CustomPage() {
-  const { custom, zones, business } = await getSettings();
+  const { custom, zones, business, delivery } = await getSettings();
   const pieces = !CUSTOM_SPACE_PREVIEW_ENABLED || custom.allowSpacePreview === false ? [] : (await liveProducts()).filter((p) => p.previewable && p.image && p.priceMinor > 0 && !soldOut(p));
 
   const faq = [
-    { q: 'How long does it take?', a: `About ${custom.leadDays} working days in our workshop, plus 2–4 days for Lagos delivery (or studio pickup at ${business.address}).` },
+    { q: 'How long does it take?', a: `About ${custom.leadDays} working days in our workshop, plus ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days for Lagos delivery or ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} nationwide (or studio pickup at ${business.address}).` },
     { q: 'What photo quality works best?', a: 'Upload the original photo from your phone or camera rather than a screenshot. We check every image before printing and will let you know if we need a sharper copy.' },
     { q: 'Can I frame physical artwork I already own?', a: `Yes. Select "I have the artwork" below, then choose whether to drop it off at ${business.address} or have us arrange pickup.` },
     { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order. Production begins once payment is confirmed.' },

@@ -412,7 +412,7 @@ h1, .display { font-weight: 300; }
   font-size: .9375rem; font-weight: 600; cursor: pointer; box-shadow: 0 12px 34px -14px rgba(20,19,16,.6);
 }
 .conc-open:hover { background: #2b2822; transform: translateY(-2px); box-shadow: 0 18px 40px -16px rgba(20,19,16,.7); }
-.conc-open { transition: transform var(--quick), background var(--quick), box-shadow var(--quick); }
+.conc-open { transition: transform var(--quick), background var(--quick), box-shadow var(--quick), bottom .2s var(--ease); }
 .conc-open:active { transform: translateY(0); }
 .conc { animation: rise .28s var(--ease); }
 .conc {
@@ -2179,11 +2179,10 @@ h1, .display { font-weight: 300; }
   .hero-facts { display: none; }
 }
 
-/* The chat button sits above the custom builder's price bar on a phone, so
-   the one button that places the order is never under it. */
-@media (max-width: 860px) {
-  body:has(.cf-total:not(.is-ordering)) .conc-open { bottom: 134px !important; }
-}
+/* The chat button sits just above the custom builder's price bar while that
+   bar is low on the screen, so the one button that places the order is never
+   under it. components/custom-frame.tsx measures the bar and sets the lift. */
+body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
 
 /* ---------- stock (2026-11) ---------- */
 .card-art { position: relative; display: block; }
@@ -2581,6 +2580,28 @@ h1, .display { font-weight: 300; }
   .sb-sort { margin-left: auto; }
   .sb-sort span { display: none; }
   .sb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
+  /* Filters and Sort share the row evenly instead of a small button and a long select. */
+  .sb-open { flex: 1 1 0; justify-content: center; }
+  .sb-sort { flex: 1 1 0; margin-left: 0; }
+  .sb-sort select { width: 100%; font-size: 1rem; } /* 16px stops iOS zooming on tap */
+}
+
+/* The aisle tabs fill the row on a phone, so every tab shows without a sideways scroll. */
+.aisle-tabs .at-short { display: none; }
+@media (max-width: 560px) {
+  .sb .aisle-tabs { width: 100%; gap: 2px; }
+  .sb .aisle-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 10px; font-size: .875rem; }
+  .sb .aisle-tabs .at-long { display: none; }
+  .sb .aisle-tabs .at-short { display: inline; }
+}
+
+/* Narrow phones: the price sits on its own line and Add fills the card, so a
+   six figure price and the button never fight for one row. */
+@media (max-width: 480px) {
+  .card-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+  .card-foot .btn { width: 100%; justify-content: center; }
+  .card-foot .made { align-self: flex-start; }
+  .card h3 { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { .sb-sheet-panel, .sb-sheet-veil { animation: none; } }
 

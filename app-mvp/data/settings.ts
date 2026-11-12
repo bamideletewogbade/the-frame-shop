@@ -36,6 +36,28 @@ export type Zone = {
 };
 
 /**
+ * How long delivery takes, in working days, set once in Settings and shown
+ * everywhere a customer reads a delivery time: the home page, product pages,
+ * checkout, the framing studio and the assistant. A delivery zone's own "How
+ * long" still wins for an address that matches that zone.
+ */
+export type Delivery = {
+  lagosMin: number;
+  lagosMax: number;
+  nationwideMin: number;
+  nationwideMax: number;
+  /** For made to order pieces that have no working days of their own. */
+  madeToOrderDays: number;
+};
+
+/** "2 to 4", or "3" when both ends are the same. */
+export const dayRange = (min: number, max: number) => (min === max ? `${min}` : `${min} to ${max}`);
+
+/** "Lagos in 2 to 4 working days, nationwide in 3 to 7." */
+export const deliveryLine = (d: Delivery) =>
+  `Lagos in ${dayRange(d.lagosMin, d.lagosMax)} working days, nationwide in ${dayRange(d.nationwideMin, d.nationwideMax)}`;
+
+/**
  * What the assistant may do, in groups a shop owner would recognise, rather
  * than one switch per tool. Answering questions, searching the catalogue and
  * fetching a person are always on: an assistant that cannot hand over is worse
@@ -58,10 +80,11 @@ export type Assistant = {
   instructions: string;
 };
 
-export type Settings = { business: Business; zones: Zone[]; assistant: Assistant; custom: CustomPricing; campaign: Campaign };
+export type Settings = { business: Business; zones: Zone[]; delivery: Delivery; assistant: Assistant; custom: CustomPricing; campaign: Campaign };
 
 export const DEFAULT_SETTINGS: Settings = {
   campaign: DEFAULT_CAMPAIGN,
+  delivery: { lagosMin: 2, lagosMax: 4, nationwideMin: 3, nationwideMax: 7, madeToOrderDays: 14 },
   business: {
     name: 'The Frame Shop',
     whatsapp: '2348168572880',

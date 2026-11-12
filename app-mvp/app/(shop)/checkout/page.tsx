@@ -9,12 +9,12 @@ export const metadata = {
 };
 
 export default async function CheckoutPage() {
-  const { business, zones } = await getSettings();
+  const { business, zones, delivery } = await getSettings();
   return (
     <main className="ck-page">
       <div className="shell">
         <h1>Checkout</h1>
-        <Checkout zones={zones} shopAddress={business.address} whatsapp={business.whatsapp} />
+        <Checkout zones={zones} delivery={delivery} shopAddress={business.address} whatsapp={business.whatsapp} />
       </div>
     </main>
   );

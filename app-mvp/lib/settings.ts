@@ -19,7 +19,7 @@
 import { db } from '@/lib/db';
 import { cleanCampaign, DEFAULT_CAMPAIGN } from '@/data/campaign';
 import {
-  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Settings, type Zone,
+  CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Delivery, type Settings, type Zone,
 } from '@/data/settings';
 import type { CustomPricing } from '@/data/custom-frame';
 
@@ -40,6 +40,7 @@ export async function getSettings(): Promise<Settings> {
       campaign: cleanCampaign(stored.campaign ?? DEFAULT_CAMPAIGN),
       business: cleanBusiness(stored.business ?? {}),
       zones: cleanZones(stored.zones ?? []),
+      delivery: cleanDelivery(stored.delivery ?? {}),
       assistant: cleanAssistant(stored.assistant ?? {}),
       custom: cleanCustom(stored.custom ?? DEFAULT_SETTINGS.custom),
     };
@@ -55,6 +56,7 @@ export async function saveSetting(key: Key, raw: unknown): Promise<Settings> {
   const value = key === 'business' ? cleanBusiness(raw)
     : key === 'campaign' ? cleanCampaign(raw)
     : key === 'zones' ? cleanZones(raw)
+    : key === 'delivery' ? cleanDelivery(raw)
     : key === 'custom' ? cleanCustom(raw)
     : cleanAssistant(raw);
   await db()`
@@ -100,6 +102,20 @@ function cleanZones(raw: unknown): Zone[] {
       days: text(input.days, 60),
     };
   }).filter((zone) => zone.name);
+}
+
+/** Whole working days; a range typed backwards is turned round rather than refused. */
+function cleanDelivery(raw: unknown): Delivery {
+  const input = record(raw);
+  const base = DEFAULT_SETTINGS.delivery;
+  const day = (value: unknown, fallback: number, max = 60) => {
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n >= 1 && n <= max ? n : fallback;
+  };
+  const pair = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)];
+  const [lagosMin, lagosMax] = pair(day(input.lagosMin, base.lagosMin), day(input.lagosMax, base.lagosMax));
+  const [nationwideMin, nationwideMax] = pair(day(input.nationwideMin, base.nationwideMin), day(input.nationwideMax, base.nationwideMax));
+  return { lagosMin, lagosMax, nationwideMin, nationwideMax, madeToOrderDays: day(input.madeToOrderDays, base.madeToOrderDays, 180) };
 }
 
 /** Rates are kobo per square inch; a bad number falls back to the default rather than pricing at zero. */

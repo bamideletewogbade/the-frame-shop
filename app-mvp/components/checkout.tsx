@@ -8,7 +8,7 @@ import { useAccount } from '@/components/account';
 import { useCart } from '@/components/cart';
 import { useCatalogue } from '@/components/catalogue';
 import { money, soldOut } from '@/data/catalogue';
-import { matchZone, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
 import { rememberOrder } from '@/lib/device-orders';
 
 const DEFAULT_WHATSAPP = '2348168572880';
@@ -16,10 +16,12 @@ const GUEST = 'tfs-guest';
 
 export function Checkout({
   zones = [],
+  delivery = DEFAULT_SETTINGS.delivery,
   shopAddress = '60 Shipeolu Street, Palmgrove, Lagos',
   whatsapp = DEFAULT_WHATSAPP,
 }: {
   zones?: Zone[];
+  delivery?: Delivery;
   shopAddress?: string;
   whatsapp?: string;
 }) {
@@ -220,7 +222,7 @@ export function Checkout({
             <div className="cf-choices is-two" role="radiogroup" aria-label="Delivery or pickup">
               <button type="button" role="radio" aria-checked={fulfilment === 'delivery'} aria-pressed={fulfilment === 'delivery'} onClick={() => setFulfilment('delivery')}>
                 <b>Deliver to me</b>
-                <small>Lagos in 2–4 days, or nationwide</small>
+                <small>Lagos in {dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in {dayRange(delivery.nationwideMin, delivery.nationwideMax)}</small>
               </button>
               <button type="button" role="radio" aria-checked={fulfilment === 'collection'} aria-pressed={fulfilment === 'collection'} onClick={() => setFulfilment('collection')}>
                 <b>Pick up at studio</b>

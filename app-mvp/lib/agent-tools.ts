@@ -43,7 +43,7 @@ import { compositeAvailable } from '@/lib/composite';
 import type { Conversation } from '@/lib/conversations';
 import { setHandledBy, setState } from '@/lib/conversations';
 import { getSettings } from '@/lib/settings';
-import { matchZone } from '@/data/settings';
+import { dayRange, matchZone } from '@/data/settings';
 
 type Row = Record<string, unknown>;
 const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
@@ -150,17 +150,17 @@ export async function pieceDetail(slug: string): Promise<ToolResult> {
 export async function shopFacts(topic: string): Promise<ToolResult> {
   // The address, hours and delivery prices come from Settings, so the shop can
   // change them without a deploy. Everything else is still written here.
-  const { business, zones } = await getSettings();
+  const { business, zones, delivery } = await getSettings();
+  const times = `Lagos: ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days. `
+    + `Outside Lagos: usually ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} working days, by courier.`;
   const FACTS: Record<string, string> = {
     delivery: zones.length
       ? zones.map((zone) => `${zone.name}${zone.places ? ` (${zone.places})` : ''}: ${money(zone.feeMinor)}${zone.days ? `, ${zone.days}` : ''}.`).join(' ')
-        + ' Anywhere else is quoted per order once we know the area, and confirmed before you pay.'
-      : 'Lagos mainland: 2 to 3 working days. Lagos island including Lekki, Ikoyi, VI and Ajah: '
-        + '2 to 4 working days. Outside Lagos: usually 3 to 7 working days, by courier. '
-        + 'The cost is quoted per order once we know the area, and confirmed before you pay.',
+        + ` ${times} Anywhere else is quoted per order once we know the area, and confirmed before you pay.`
+      : `${times} The cost is quoted per order once we know the area, and confirmed before you pay.`,
     payment: 'Bank transfer, cash, or card. Nothing is charged when you place an order: the shop '
       + 'confirms the total including delivery first, then sends payment details.',
-    leadTime: 'Pieces in stock are ready to ship. Made to order pieces take about two weeks.',
+    leadTime: `Pieces in stock are ready to ship. Made to order pieces take about ${delivery.madeToOrderDays} working days, unless the piece says otherwise.`,
     location: `The shop is at ${business.address}.${business.hours ? ` Open ${business.hours}.` : ''}`,
     custom: 'Yes, custom sizes are made to order. Send the measurements or a photograph of the wall '
       + 'and the shop will work out what fits and quote it.',

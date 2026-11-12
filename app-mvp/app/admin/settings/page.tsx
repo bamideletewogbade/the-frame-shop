@@ -3,14 +3,21 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
-import type { Business, Zone } from '@/data/settings';
+import { deliveryLine, type Business, type Delivery, type Zone } from '@/data/settings';
 import { fetchSettings, saveSettings, type PaymentsStatus } from '@/lib/admin-client';
 
-type Section = 'business' | 'zones';
+type Section = 'business' | 'zones' | 'delivery';
+type DeliveryDraft = Record<keyof Delivery, string>;
+const DELIVERY_FIELDS: Array<[keyof Delivery, string]> = [
+  ['lagosMin', 'Lagos, from'], ['lagosMax', 'Lagos, up to'],
+  ['nationwideMin', 'Nationwide, from'], ['nationwideMax', 'Nationwide, up to'],
+];
+const toDraft = (d: Delivery): DeliveryDraft => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)])) as DeliveryDraft;
 const kobo = (value: string) => Math.round(Number(value) * 100);
 export default function AdminSettings() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [zones, setZones] = useState<Array<Zone & { fee: string }>>([]);
+  const [delivery, setDelivery] = useState<DeliveryDraft | null>(null);
   const [payments, setPayments] = useState<PaymentsStatus | null>(null);
   const [saving, setSaving] = useState<Section | ''>('');
   const [saved, setSaved] = useState<Section | ''>('');
@@ -19,6 +26,7 @@ export default function AdminSettings() {
     fetchSettings(false).then(({settings, payments}) => {
       setBusiness(settings.business);
       setZones(settings.zones.map((z) => ({ ...z, fee: String(z.feeMinor / 100) })));
+      setDelivery(toDraft(settings.delivery));
       setPayments(payments ?? null);
     }).catch((e: Error) => setError(e.message));
   }, []);
@@ -29,6 +37,18 @@ export default function AdminSettings() {
     setSaving(section); setSaved(''); setError('');
     try {
       if (section === 'zones' && zones.some((z) => !z.name.trim() || !z.fee.trim() || !Number.isFinite(Number(z.fee)) || Number(z.fee) < 0)) throw new Error('Give each delivery zone a name and a valid delivery fee.');
+      if (section === 'delivery') {
+        if (!delivery) return;
+        const bad = Object.entries(delivery).find(([key, value]) => {
+          const n = Number(value);
+          return !Number.isInteger(n) || n < 1 || n > (key === 'madeToOrderDays' ? 180 : 60);
+        });
+        if (bad) throw new Error('Delivery times are whole working days: 1 to 60, or up to 180 for made to order.');
+        const next = await saveSettings('delivery', Object.fromEntries(Object.entries(delivery).map(([k, v]) => [k, Number(v)])) as Delivery);
+        setDelivery(toDraft(next.delivery));
+        setSaved(section);
+        return;
+      }
       const next = section === 'business' ? await saveSettings('business', business) : await saveSettings('zones', zones.map(({fee, ...z}) => ({...z, feeMinor:kobo(fee)})));
       if (section === 'business') setBusiness(next.business);
       else setZones(next.zones.map((z) => ({ ...z, fee: String(z.feeMinor / 100) })));
@@ -41,7 +61,7 @@ export default function AdminSettings() {
     <button type="button" className="ad-btn ad-btn-primary" disabled={Boolean(saving)} onClick={() => save(section)}>{saving === section ? 'Saving…' : label}</button>
   </div>;
   if (!business) return <AdminShell current="/admin/settings" title="Settings">{error ? <p role="alert">{error}</p> : 'Loading…'}</AdminShell>;
-  return <AdminShell current="/admin/settings" title="Settings" lead="Business details, delivery zones and payment status.">
+  return <AdminShell current="/admin/settings" title="Settings" lead="Business details, delivery times and zones, and payment status.">
     {error ? <p className="ad-fail" role="alert">{error}</p> : null}
       <div className="ad-panel">
         <header><h2>Your shop</h2><small>Shown to customers on the website and payment page</small></header>
@@ -53,6 +73,30 @@ export default function AdminSettings() {
         </div>
         {foot('business', 'Save shop details')}
       </div>
+
+      {delivery ? (
+        <div className="ad-panel">
+          <header>
+            <h2>Delivery times</h2>
+            <small>Working days. Shown on the home page, product pages, checkout, custom framing and by the assistant</small>
+          </header>
+          <div className="row no-grid">
+            {DELIVERY_FIELDS.map(([key, label]) => (
+              <label key={key}>{label}<input className="ad-input" value={delivery[key]} inputMode="numeric" placeholder="2"
+                onChange={(e) => setDelivery({ ...delivery, [key]: e.target.value.replace(/\D/g, '') })} /></label>
+            ))}
+            <label className="no-wide">Made to order pieces with no time of their own<input className="ad-input" value={delivery.madeToOrderDays} inputMode="numeric" placeholder="14"
+              onChange={(e) => setDelivery({ ...delivery, madeToOrderDays: e.target.value.replace(/\D/g, '') })} /></label>
+            <p className="muted no-wide">
+              Customers will read: “{deliveryLine({
+                lagosMin: Number(delivery.lagosMin) || 0, lagosMax: Number(delivery.lagosMax) || 0,
+                nationwideMin: Number(delivery.nationwideMin) || 0, nationwideMax: Number(delivery.nationwideMax) || 0, madeToOrderDays: 0,
+              })}.” A zone below with its own “How long” is used instead for addresses in that zone.
+            </p>
+          </div>
+          {foot('delivery', 'Save delivery times')}
+        </div>
+      ) : null}
 
       <div className="ad-panel">
         <header>

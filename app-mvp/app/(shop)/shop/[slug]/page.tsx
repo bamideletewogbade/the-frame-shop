@@ -8,6 +8,8 @@ import { fewLeft, money, percentOff, relatedTo, soldOut } from '@/data/catalogue
 const saleEnd = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 import { liveProduct, liveProducts } from '@/lib/products';
+import { getSettings } from '@/lib/settings';
+import { deliveryLine } from '@/data/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   // Drafts and hidden pieces answer "not here", the same as a piece that never
   // existed. A draft is not public until Ope says it is.
-  const list = await liveProducts();
+  const [list, { delivery }] = await Promise.all([liveProducts(), getSettings()]);
   const product = list.find((item) => item.slug === slug);
 
   if (!product) {
@@ -95,11 +97,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div><dt>Size</dt><dd>{product.sizeLabel}</dd></div>
             <div><dt>Finish</dt><dd>{product.finish}</dd></div>
             <div><dt>Availability</dt><dd>{
-              product.madeToOrder ? `Made to order, about ${product.leadTimeDays ? `${product.leadTimeDays} days` : 'two weeks'}`
+              product.madeToOrder ? `Made to order, about ${product.leadTimeDays || delivery.madeToOrderDays} working days`
                 : soldOut(product) ? 'Sold out for now'
                   : fewLeft(product) ? `Only ${fewLeft(product)} left, ready to ship`
                     : 'In stock, ready to ship'
             }</dd></div>
+            <div><dt>Delivery</dt><dd>{deliveryLine(delivery)}{product.madeToOrder ? ', once it is made' : ''}</dd></div>
           </dl>
 
           <p style={{ color: 'var(--warm)' }}>{product.blurb}</p>
