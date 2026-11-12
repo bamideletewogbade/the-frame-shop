@@ -262,6 +262,23 @@ h1, .display { font-weight: 300; }
    nothing around it. Starting the item makes the box the picture. */
 .product .art-whole { align-self: start; }
 .product h1 { font-size: clamp(2.2rem, 4.4vw, 3.2rem); }
+
+/* On a phone a tall piece at 74vh filled the whole first screen, so the name
+   and price only appeared after a scroll. Capped lower, with tighter spacing,
+   the name and price show on the first screen; the photo still shows whole. */
+@media (max-width: 720px) {
+  .product { gap: 16px; padding-block: 16px 24px; }
+  .product .art-whole > img { max-height: 48svh; }
+  .product h1 { margin-top: 6px !important; font-size: 2rem; }
+  .product-price { margin-top: 8px; font-size: 1.9rem; }
+  .product .back-link { min-height: 36px; }
+  .spec { margin: 18px 0; }
+  .spec div { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  /* Add to cart and Ask on WhatsApp the same full width, instead of two
+     different-sized buttons stacked loosely. */
+  .buy { gap: 10px; }
+  .buy > .btn { flex: 1 1 100%; justify-content: center; }
+}
 .spec { display: grid; gap: 0; margin: 26px 0; border-top: 1px solid var(--line); }
 .spec div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .spec dt { color: var(--faint); font-size: .8125rem; letter-spacing: .06em; text-transform: uppercase; }
