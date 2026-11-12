@@ -53,6 +53,13 @@ export async function payState(orderId: string): Promise<PayState | null> {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** The calendar day in Lagos for a UTC timestamp, so a payment at 00:30 WAT is not filed under yesterday. */
+export function lagosDate(iso: string): string | undefined {
+  const when = new Date(iso);
+  if (!iso || Number.isNaN(when.getTime())) return undefined;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(when);
+}
+
 /**
  * Where the customer comes back to after paying. Bachs refuses localhost, so a
  * checkout started from a developer's machine returns to the public site
@@ -110,15 +117,16 @@ export async function confirmPayment(checkoutId: string): Promise<
   const seen = await sql`select id from payments where provider_ref = ${verified.checkoutId}` as Row[];
   if (seen.length) return { ok: true, orderId, amountMinor: verified.amountMinor, already: true };
 
-  const when = /^\d{4}-\d{2}-\d{2}/.test(verified.paidAt) ? verified.paidAt.slice(0, 10) : undefined;
-  const method = verified.method.includes('transfer') ? 'transfer' : 'card';
+  const when = lagosDate(verified.paidAt);
+  // Bachs names methods in capitals, "NGN_BANK_TRANSFER" or "NGN_CARD".
+  const method = /transfer/i.test(verified.method) ? 'transfer' : 'card';
   try {
     const order = await recordPayment({
       orderId,
       amountMinor: verified.amountMinor,
       method,
       receivedAt: when,
-      note: `Bachs ${verified.reference || verified.checkoutId}${verified.method ? ` (${verified.method.replace(/_/g, ' ')})` : ''}`,
+      note: `Bachs ${verified.reference || verified.checkoutId}${verified.method ? ` (${verified.method.replace(/_/g, ' ').toLowerCase()})` : ''}`,
       providerRef: verified.checkoutId,
     });
     if (!order) return { ok: false, status: 'order-missing', orderId };

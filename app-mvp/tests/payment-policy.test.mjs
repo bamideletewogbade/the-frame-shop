@@ -66,6 +66,12 @@ test('old partial-payment API requests are rejected before calling the gateway',
   assert.match((await response.json()).error,/full payment/);
   assert.equal(called,false);
 });
+test('payment dates are filed by the Lagos calendar day', () => {
+  const f = paymentFixture();
+  assert.equal(f.lagosDate('2026-11-11T23:30:00Z'), '2026-11-12', 'just after midnight in Lagos');
+  assert.equal(f.lagosDate('2026-11-12T00:34:28Z'), '2026-11-12');
+  assert.equal(f.lagosDate(''), undefined);
+});
 const bachs = load('lib/bachs.ts');
 test('kobo and Bachs decimal strings convert both ways without drift', () => {
   assert.equal(bachs.toDecimal(4200000), '42000.00');

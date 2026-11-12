@@ -83,7 +83,7 @@ export default async function PayPage({ params, searchParams }: {
       <section className="pay-card">
         {order.items.map((item, index) => (
           <div className="pay-line" key={`${item.productSlug}-${index}`}>
-            <span>{item.qty} × {item.name}<small>{item.sizeLabel} · {item.finish}</small></span>
+            <span>{item.qty} × {item.name}<small>{[item.sizeLabel, item.finish].filter(Boolean).join(' · ')}</small></span>
             <b>{money(item.unitMinor * item.qty)}</b>
           </div>
         ))}
