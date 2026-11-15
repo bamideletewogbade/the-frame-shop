@@ -6,8 +6,10 @@ import { artworkUrl, categories, money, type Product } from '@/data/catalogue';
 import { blockSize } from '@/lib/stage';
 import { AddToBag } from '@/components/cart';
 
-export function CustomFramePreview({ width, height, photoUrl, color, finishName, mount = 'mat', onUpload, pieces = [], allowSpacePreview = true }: {
+export function CustomFramePreview({ width, height, photoUrl, color, finishName, mount = 'mat', onUpload, pieces = [], allowSpacePreview = true, canvas = false }: {
   width: number; height: number; photoUrl: string; color: string; finishName: string; mount?: 'mat' | 'none'; onUpload: () => void;
+  /** Canvas print only: no frame or mat, drawn as a stretched canvas with a visible edge. */
+  canvas?: boolean;
   pieces?: Product[]; allowSpacePreview?: boolean;
 }) {
   const [view, setView] = useState<'studio' | 'space'>('studio');
@@ -75,9 +77,9 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
     {inSpace && !room ? <div className="cf-space-empty"><Upload size={28} /><h3>Start with your space</h3><p>Upload a photo, then try your custom frame or a piece from the store.</p><button className="btn btn-solid" type="button" onClick={() => input.current?.click()}>Upload your space</button><small>Your space photo stays in this browser.</small></div> : <>
       <div ref={stage} className={`cf-studio cf-interactive ${inSpace ? 'is-space' : ''}`} style={{ aspectRatio: String(canvasAspect) }}>
         {inSpace ? <img className="cf-space-photo" src={room} alt="Your uploaded space" draggable={false} /> : <div className="cf-studio-light" />}
-        {sized ? <div className={`cf-studio-frame cf-movable ${product ? 'is-store-piece' : ''}`} aria-label={product?.name ?? 'Custom frame'}
+        {sized ? <div className={`cf-studio-frame cf-movable ${product ? 'is-store-piece' : ''} ${canvas && !product ? 'is-canvas' : ''}`} aria-label={product?.name ?? 'Custom frame'}
           onPointerDown={(e) => start(e, 'move')} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
-          style={{ left: `${left}%`, top: `${top}%`, width: `${frameW}%`, height: `${frameH}%`, borderColor: color, ...(product || mount === 'none' ? { padding: 0 } : {}) }}>
+          style={{ left: `${left}%`, top: `${top}%`, width: `${frameW}%`, height: `${frameH}%`, borderColor: color, ...(product || mount === 'none' || canvas ? { padding: 0 } : {}) }}>
           {source ? <img src={source} alt={product?.name ?? 'Your selected artwork'} draggable={false} /> : <><img className="cf-sample-art" src="/artwork/sample-print.svg" alt="" draggable={false} /><span className="cf-sample-tag">Sample. Add your artwork</span></>}
           <div className="cf-resize-handle" aria-hidden="true" onPointerDown={(e) => start(e, 'resize')} />
         </div> : <p>Enter width and height to preview your frame.</p>}
@@ -95,6 +97,6 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
     </div> : null}
     <input hidden type="file" ref={input} accept="image/jpeg,image/png,image/webp" onChange={(e) => { void chooseRoom(e.target.files?.[0]); e.target.value = ''; }} />
     {error ? <p role="alert" className="cf-err">{error}</p> : null}
-    <div className="cf-preview-caption"><span>{product ? product.sizeLabel : sized ? `${width} × ${height} inches` : 'Custom size'}</span><span>{product ? product.finish : `${finishName} · ${mount === 'mat' ? 'With white mat' : 'Edge to edge'}`}</span></div>
+    <div className="cf-preview-caption"><span>{product ? product.sizeLabel : sized ? `${width} × ${height} inches` : 'Custom size'}</span><span>{product ? product.finish : canvas ? 'Canvas print · Unframed' : `${finishName} · ${mount === 'mat' ? 'With white mat' : 'Edge to edge'}`}</span></div>
   </section>;
 }

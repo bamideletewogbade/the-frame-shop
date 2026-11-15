@@ -110,6 +110,8 @@ export type CustomChoice = {
   finishId: string;
   /** True when the shop prints the photo; false when the customer brings the artwork. */
   print: boolean;
+  /** Canvas print only: we print on canvas, the customer frames it. No finish, no mount. */
+  canvas?: boolean;
   qty: number;
 };
 
@@ -148,21 +150,46 @@ export function sizeFor(sizes: CustomSize[], width: number, height: number): { s
   return fits[0] ? { size: fits[0], exact: false } : null;
 }
 
+/** The finish a canvas-only line carries on an order, so every line still names what was made. */
+export const CANVAS_FINISH: CustomFinish = { id: 'canvas', name: 'Canvas print', rateMinor: 0 };
+
+/** Price-list rows sold as canvas prints. */
+export const canvasSizes = (pricing: CustomPricing) => (usesTable(pricing) ? pricing.sizes.filter((size) => size.canvasMinor > 0) : []);
+
+/** True when the shop sells canvas prints on their own at one size or more. */
+export const sellsCanvas = (pricing: CustomPricing) => canvasSizes(pricing).length > 0;
+
 /** The sizes a customer can tap: the price list when it is in charge, the usual sizes otherwise. */
-export function offeredSizes(pricing: CustomPricing): Array<[number, number]> {
+export function offeredSizes(pricing: CustomPricing, canvas = false): Array<[number, number]> {
+  if (canvas) return [...canvasSizes(pricing)].sort((a, b) => a.width * a.height - b.width * b.height).map((size) => [size.width, size.height]);
   return usesTable(pricing)
     ? [...pricing.sizes].sort((a, b) => a.width * a.height - b.width * b.height).map((size) => [size.width, size.height])
     : CUSTOM_SIZES;
 }
 
 export function priceCustom(pricing: CustomPricing, choice: CustomChoice): CustomPrice {
-  const finish = pricing.finishes.find((entry) => entry.id === choice.finishId);
-  if (!finish) return { ok: false, error: 'Choose a finish.' };
   const { width, height } = choice;
   if (!Number.isFinite(width) || !Number.isFinite(height) || !width || !height) return { ok: false, error: 'Enter the width and height.' };
   if (width < pricing.minInches || height < pricing.minInches) return { ok: false, error: `The smallest we make is ${pricing.minInches} inches a side.` };
   const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const areaSqIn = Math.round(width * height);
+
+  // Canvas print only: priced from the canvas column, at the smallest canvas
+  // size the piece fits. No finish, no own-artwork discount: we always print.
+  if (choice.canvas) {
+    const sizes = canvasSizes(pricing);
+    if (!sizes.length) return { ok: false, error: 'Canvas prints are ordered on WhatsApp at the moment.' };
+    const found = sizeFor(sizes, width, height);
+    if (!found) {
+      const largest = [...sizes].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      return { ok: false, error: `Our largest canvas print is ${sizeName(largest)} in. Message us and we will quote yours.` };
+    }
+    const unitMinor = found.size.canvasMinor;
+    return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish: CANVAS_FINISH, areaSqIn, atMinimum: false, size: found.size, upsized: !found.exact };
+  }
+
+  const finish = pricing.finishes.find((entry) => entry.id === choice.finishId);
+  if (!finish) return { ok: false, error: 'Choose a finish.' };
 
   if (usesTable(pricing)) {
     const found = sizeFor(pricing.sizes, width, height);
@@ -237,8 +264,9 @@ export function parsePriceList(text: string): PastedRow[] {
 }
 
 /** How a custom line reads on an order, a receipt and in the workshop. */
-export function customLabel(choice: Pick<CustomChoice, 'width' | 'height' | 'print'>) {
-  return `${trim(choice.width)} x ${trim(choice.height)} in, ${choice.print ? 'we print your photo' : 'your own artwork'}`;
+export function customLabel(choice: Pick<CustomChoice, 'width' | 'height' | 'print' | 'canvas'>) {
+  const what = choice.canvas ? 'canvas print only, unframed' : choice.print ? 'we print your photo' : 'your own artwork';
+  return `${trim(choice.width)} x ${trim(choice.height)} in, ${what}`;
 }
 
 const trim = (n: number) => String(Math.round(n * 4) / 4);

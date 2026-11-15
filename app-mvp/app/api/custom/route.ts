@@ -30,9 +30,11 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     width: Number(input.width),
     height: Number(input.height),
     finishId: text(input.finishId, 30),
-    print: input.print !== false,
+    print: input.print !== false || input.canvas === true,
+    canvas: input.canvas === true,
     qty: Number(input.qty) || 1,
   };
+  const canvas = choice.canvas;
   const mount = input.mount === 'none' ? 'none' : 'mat';
   const handover = input.handover === 'pickup' ? 'pickup' : 'dropoff';
   const price = priceCustom(custom, choice);
@@ -62,12 +64,13 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const sizeLabel = customLabel(choice);
   const due = new Date(Date.now() + (custom.leadDays + 2) * 86_400_000).toISOString().slice(0, 10);
-  const lineName = `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
+  const lineName = canvas ? 'Canvas print (unframed)' : `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
   const userNote = text(input.note, 400);
 
   const note = [
-    `Mount: ${mount === 'mat' ? 'White mat board' : 'Edge to edge (no mat)'}.`,
-    choice.print
+    canvas ? 'CANVAS PRINT ONLY. Print on canvas; do not frame or mount.' : `Mount: ${mount === 'mat' ? 'White mat board' : 'Edge to edge (no mat)'}.`,
+    canvas ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
+    canvas ? '' : choice.print
       ? (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.')
       : (handover === 'pickup' ? 'Customer has artwork — requested pickup from their address.' : 'Customer has artwork — will drop off at Palmgrove studio.'),
     price.size && price.upsized ? `Priced as the ${sizeName(price.size)} in list size; make it to ${customLabel(choice).split(',')[0]}.` : '',

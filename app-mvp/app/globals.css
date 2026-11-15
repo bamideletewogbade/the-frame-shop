@@ -2114,6 +2114,8 @@ h1, .display { font-weight: 300; }
 }
 .cf-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .cf-choices.is-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cf-choices.is-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cf-choices.is-three button { display: grid; gap: 2px; align-content: start; }
 .cf-choices button {
   min-height: 44px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 6px;
   background: var(--paper); color: var(--charcoal); font: inherit; font-size: .9375rem; cursor: pointer;
@@ -2927,7 +2929,7 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
 
 /* Two side-by-side choice cards are too narrow to read on a phone; stack them. */
 @media (max-width: 480px) {
-  .cf-choices.is-two { grid-template-columns: minmax(0, 1fr); }
+  .cf-choices.is-two, .cf-choices.is-three { grid-template-columns: minmax(0, 1fr); }
   .ck-foot { font-size: .8125rem; }
 }
 /* The bag icon already shows the count, so the narrowest phones drop it here. */
@@ -2991,6 +2993,11 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
 .cf-studio { position:relative; isolation:isolate; min-height:300px; aspect-ratio:1/1; display:grid; place-items:center; padding:8% 0 14%; background:#eae4d9; overflow:hidden; border-radius:12px; }
 .cf-studio-light { position:absolute; z-index:-1; inset:-40%; transform:rotate(-28deg); background:repeating-linear-gradient(90deg,transparent 0 17%,#ffffff55 17% 27%,transparent 27% 30%); filter:blur(3px); }
 .cf-studio-frame { box-sizing:border-box; max-height:100%; padding:6%; border:12px solid; background:#fffefa; display:grid; place-items:center; box-shadow:2px 3px 2px #0004,12px 20px 28px #3b302b44,inset 0 0 0 2px #0002; overflow:hidden; transition:width .25s,border-color .2s,padding .2s; }
+/* Canvas print only: no moulding or mat. A stretched canvas reads by its
+   wrapped edge, a slight sheen and a soft shadow close to the wall. */
+.cf-studio-frame.is-canvas { border: 0; background: #f4efe6; box-shadow: 1px 2px 1px #0003, 10px 16px 22px #3b302b3a, inset -5px -5px 0 #0000001a, inset 0 0 0 1px #00000014; }
+.cf-studio-frame.is-canvas::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg, #ffffff1f 0 35%, transparent 60%), repeating-linear-gradient(0deg, #00000006 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, #00000005 0 1px, transparent 1px 3px); }
+.cf-studio-frame.is-canvas > img { object-fit: cover; }
 .cf-studio-frame>img,.cf-scene-frame>img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; }
 .cf-art-placeholder { width:100%; height:100%; min-height:0; background:radial-gradient(ellipse at 80% 90%,#cbd1b7 0 28%,transparent 29%),#f5f0e8; display:flex; flex-direction:column; justify-content:center; padding:12%; color:#776351; }
 .cf-art-placeholder span { font-family:var(--display); font-size:clamp(1rem,3vw,2.6rem); line-height:1.05; letter-spacing:-.04em; }

@@ -102,3 +102,29 @@ test('a pasted WhatsApp price list is read line by line', () => {
     [24, 36, [45000]],
   ]);
 });
+
+test('canvas print only is priced from the canvas column, at canvas sizes only', () => {
+  const exact = cf.priceCustom(table, choice({ canvas: true, finishId: '' }));
+  assert.equal(exact.ok, true);
+  assert.equal(exact.unitMinor, 800_000);
+  assert.equal(exact.finish.name, 'Canvas print');
+  // 30 x 40 is not a canvas size; 36 x 48 has no canvas price, so it is too big.
+  const large = cf.priceCustom(table, choice({ canvas: true, width: 30, height: 40 }));
+  assert.equal(large.ok, false);
+  assert.match(large.error, /largest canvas print is 24 x 36/);
+  // In between: the next canvas size up, and no own-artwork discount.
+  const between = cf.priceCustom(table, choice({ canvas: true, print: false, width: 20, height: 30, qty: 3 }));
+  assert.equal(between.size.id, 'b');
+  assert.equal(between.upsized, true);
+  assert.equal(between.totalMinor, 6_000_000);
+  assert.deepEqual(cf.offeredSizes(table, true), [[12, 16], [24, 36]]);
+  assert.equal(cf.sellsCanvas(table), true);
+});
+
+test('no canvas prices, or area mode: canvas is not sold online', () => {
+  assert.equal(cf.sellsCanvas(cf.DEFAULT_CUSTOM), false);
+  const price = cf.priceCustom(cf.DEFAULT_CUSTOM, choice({ canvas: true }));
+  assert.equal(price.ok, false);
+  assert.match(price.error, /WhatsApp/);
+  assert.equal(cf.customLabel({ width: 12, height: 16, print: true, canvas: true }), '12 x 16 in, canvas print only, unframed');
+});

@@ -10,7 +10,7 @@ import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money, type Product } from '@/data/catalogue';
 import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
-import { finishColor, customLabel, offeredSizes, priceCustom, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
+import { finishColor, customLabel, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 
 const WHATSAPP = '2348168572880';
 
@@ -57,9 +57,13 @@ export function CustomFrame({
 }) {
   const { customer, ready, ask } = useAccount();
 
-  const [print, setPrint] = useState(true);
+  // print: we print and frame. own: the customer's artwork, framed. canvas: printed on canvas, not framed.
+  const [kind, setKind] = useState<'print' | 'own' | 'canvas'>('print');
+  const print = kind !== 'own';
+  const canvas = kind === 'canvas';
+  const canvasOnline = sellsCanvas(pricing);
   const [handover, setHandover] = useState<'dropoff' | 'pickup'>('dropoff');
-  const sizeList = useMemo(() => offeredSizes(pricing), [pricing]);
+  const sizeList = useMemo(() => offeredSizes(pricing, canvas), [pricing, canvas]);
   const [preset, setPreset] = useState<number | 'own'>(Math.min(1, sizeList.length - 1));
   const [landscape, setLandscape] = useState(false);
   const [ownW, setOwnW] = useState('12');
@@ -150,17 +154,17 @@ export function CustomFrame({
   const height = preset !== 'own' && landscape ? baseW : baseH;
 
   const price = useMemo(
-    () => priceCustom(pricing, { width, height, finishId, print, qty }),
-    [pricing, width, height, finishId, print, qty],
+    () => priceCustom(pricing, { width, height, finishId, print, canvas, qty }),
+    [pricing, width, height, finishId, print, canvas, qty],
   );
   const finishName = pricing.finishes.find((entry) => entry.id === finishId)?.name ?? '';
   const listed = usesTable(pricing);
   // The price on each size button, in the finish and option already chosen,
   // so the customer can see what a step up costs before tapping it.
   const sizePrices = useMemo(() => sizeList.map(([w, h]) => {
-    const result = priceCustom(pricing, { width: w, height: h, finishId, print, qty: 1 });
+    const result = priceCustom(pricing, { width: w, height: h, finishId, print, canvas, qty: 1 });
     return result.ok ? result.unitMinor : 0;
-  }), [pricing, sizeList, finishId, print]);
+  }), [pricing, sizeList, finishId, print, canvas]);
   // On the price list a finish can be left out at some sizes; say so on the button.
   const finishMade = (id: string) => {
     if (!listed) return true;
@@ -171,6 +175,17 @@ export function CustomFrame({
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
   const deliveryMinor = fulfilment === 'collection' ? 0 : matchedZone ? matchedZone.feeMinor : 0;
   const grandTotal = price.ok ? price.totalMinor + deliveryMinor : 0;
+
+  function chooseKind(next: 'print' | 'own' | 'canvas') {
+    if (next === kind) return;
+    if (preset !== 'own') {
+      const nextList = offeredSizes(pricing, next === 'canvas');
+      const [w, h] = sizeList[preset] ?? [0, 0];
+      const same = nextList.findIndex(([a, b]) => a === w && b === h);
+      setPreset(same >= 0 ? same : Math.min(1, Math.max(0, nextList.length - 1)));
+    }
+    setKind(next);
+  }
 
   async function choosePhoto(file: File | undefined) {
     if (!file || uploading) return;
@@ -213,6 +228,7 @@ export function CustomFrame({
           finishId,
           mount,
           print,
+          canvas,
           handover,
           qty,
           photoId: photoId || undefined,
@@ -254,15 +270,17 @@ export function CustomFrame({
     }
   }
 
-  const summary = `${qty} × custom frame (${mount === 'mat' ? 'with mat' : 'edge to edge'}), ${customLabel({ width, height, print })}, ${finishName}`;
+  const summary = canvas
+    ? `${qty} × canvas print, ${customLabel({ width, height, print, canvas })}`
+    : `${qty} × custom frame (${mount === 'mat' ? 'with mat' : 'edge to edge'}), ${customLabel({ width, height, print })}, ${finishName}`;
   const confirmLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent([
-    'Hello! I would like to confirm a custom frame order.',
+    canvas ? 'Hello! I would like to confirm a canvas print order.' : 'Hello! I would like to confirm a custom frame order.',
     summary,
-    price.ok ? `Frame total: ${money(price.totalMinor)} (delivery to be confirmed).` : 'Please confirm the price for this size.',
+    price.ok ? `${canvas ? 'Print' : 'Frame'} total: ${money(price.totalMinor)} (delivery to be confirmed).` : 'Please confirm the price for this size.',
     print ? 'I can send my original photo here for you to check before printing.' : `I have the artwork and would like to ${handover === 'pickup' ? 'arrange artwork pickup' : 'drop it off at the studio'}.`,
     'Please confirm the details, final price and turnaround before we proceed.',
   ].join('\n'))}`;
-  const askLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like a custom frame: ${summary}.`)}`;
+  const askLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like ${canvas ? 'a canvas print' : 'a custom frame'}: ${summary}.`)}`;
 
   if (!pricing.enabled) {
     return (
@@ -297,6 +315,7 @@ export function CustomFrame({
         height={height}
         photoUrl={photoUrl}
         color={look.border}
+        canvas={canvas}
         finishName={finishName}
         mount={mount}
         onUpload={() => fileInput.current?.click()}
@@ -304,17 +323,22 @@ export function CustomFrame({
 
       <div className="cf-form">
         <fieldset className="cf-step">
-          <legend><span>1</span> What are we framing?</legend>
-          <div className="cf-choices is-two">
-            <button type="button" aria-pressed={print} onClick={() => setPrint(true)}>
+          <legend><span>1</span> What are we making?</legend>
+          <div className={canvasOnline ? 'cf-choices is-three' : 'cf-choices is-two'}>
+            <button type="button" aria-pressed={kind === 'print'} onClick={() => chooseKind('print')}>
               <b>Print my photo</b><small>We print and frame your photo</small>
             </button>
-            <button type="button" aria-pressed={!print} onClick={() => setPrint(false)}>
+            <button type="button" aria-pressed={kind === 'own'} onClick={() => chooseKind('own')}>
               <b>I have the artwork</b><small>Print, canvas, painting or certificate</small>
             </button>
+            {canvasOnline ? (
+              <button type="button" aria-pressed={canvas} onClick={() => chooseKind('canvas')}>
+                <b>Canvas print only</b><small>We print on canvas, you frame it</small>
+              </button>
+            ) : null}
           </div>
 
-          {!print ? (
+          {kind === 'own' ? (
             <div className="cf-subchoice">
               <span className="cf-sublabel">How will we receive your artwork?</span>
               <div className="cf-choices is-two">
@@ -382,7 +406,7 @@ export function CustomFrame({
           )}
         </fieldset>
 
-        <fieldset className="cf-step">
+        {canvas ? null : <fieldset className="cf-step">
           <legend><span>3</span> Frame &amp; mount</legend>
           <div className="cf-choices is-finishes">
             {pricing.finishes.map((finish) => (
@@ -404,10 +428,10 @@ export function CustomFrame({
               </button>
             </div>
           </div>
-        </fieldset>
+        </fieldset>}
 
         <fieldset className="cf-step">
-          <legend><span>4</span> Quantity</legend>
+          <legend><span>{canvas ? 3 : 4}</span> Quantity</legend>
           <div className="cf-qty">
             <button type="button" aria-label="One fewer" onClick={() => setQty((value) => Math.max(1, value - 1))}><Minus size={16} /></button>
             <output aria-live="polite">{qty}</output>
@@ -422,7 +446,7 @@ export function CustomFrame({
                 <strong>{money(grandTotal)}</strong>
                 <small className="cf-total-what">
                   {qty > 1 ? `${money(price.unitMinor)} each · ` : ''}
-                  {print ? 'Print & frame' : 'Frame only'} · {mount === 'mat' ? 'With mat' : 'Edge to edge'}
+                  {canvas ? 'Canvas print only, unframed' : <>{print ? 'Print & frame' : 'Frame only'} · {mount === 'mat' ? 'With mat' : 'Edge to edge'}</>}
                   {deliveryMinor > 0 ? ` · Includes ${money(deliveryMinor)} delivery` : ''}
                 </small>
                 <small><span className="cf-ready-long">Ready in ~{pricing.leadDays} working days.</span><span className="cf-ready-short">Ready in ~{pricing.leadDays} days</span></small>

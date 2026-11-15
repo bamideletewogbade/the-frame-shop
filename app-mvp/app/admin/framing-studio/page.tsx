@@ -100,8 +100,8 @@ export default function FramingStudio() {
     return offeredSizes(pricing).map(([width, height]) => {
       const priced = pricing.finishes.map((finish) => priceCustom(pricing, { width, height, finishId: finish.id, print: true, qty: 1 }))
         .filter((result) => result.ok).map((result) => (result.ok ? result.unitMinor : 0));
-      const van = pricing.sizes.find((size) => size.width === width && size.height === height)?.carrier === 'van';
-      return { label: `${width} × ${height}"`, from: priced.length ? Math.min(...priced) : 0, van };
+      const row = pricing.sizes.find((size) => size.width === width && size.height === height);
+      return { label: `${width} × ${height}"`, from: priced.length ? Math.min(...priced) : 0, van: row?.carrier === 'van', canvas: row?.canvasMinor ?? 0 };
     });
   })();
   const setSizes = (sizes: SizeDraft[]) => setCustom((current) => current && ({ ...current, sizes }));
@@ -189,12 +189,13 @@ export default function FramingStudio() {
             </div>
             {shelf.length ? (
               <div className="row sz-shelf" aria-label="What customers see">
-                <small>What customers see</small>
+                <small>What customers see{shelf.some((item) => item.canvas) ? ' · Canvas print only is offered at the sizes with a canvas price' : ''}</small>
                 <ul>
                   {shelf.map((item) => (
                     <li key={item.label}>
                       <b>{item.label}</b>
                       <span>{item.from ? `from ${money(item.from)}` : 'not priced'}</span>
+                      {item.canvas ? <span>Canvas {money(item.canvas)}</span> : null}
                       {item.van ? <em><Truck size={12} aria-hidden="true" /> Van</em> : null}
                     </li>
                   ))}
