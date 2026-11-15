@@ -11,6 +11,7 @@ import { rememberOrder } from '@/lib/device-orders';
 import { money, type Product } from '@/data/catalogue';
 import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
 import { finishColor, customLabel, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
+import { galleryPreviewUrl, isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 
 const WHATSAPP = '2348168572880';
 
@@ -47,6 +48,8 @@ export function CustomFrame({
   delivery = DEFAULT_SETTINGS.delivery,
   shopAddress = '60 Shipeolu Street, Palmgrove, Lagos',
   whatsapp = WHATSAPP,
+  gallery = [],
+  initialImage = '',
 }: {
   pricing: CustomPricing;
   pieces?: Product[];
@@ -54,6 +57,10 @@ export function CustomFrame({
   delivery?: Delivery;
   shopAddress?: string;
   whatsapp?: string;
+  /** The shop's image collection; customers can pick one instead of uploading. */
+  gallery?: GalleryImage[];
+  /** A collection picture chosen before arriving, from /custom?image=… */
+  initialImage?: string;
 }) {
   const { customer, ready, ask } = useAccount();
 
@@ -65,7 +72,8 @@ export function CustomFrame({
   const [handover, setHandover] = useState<'dropoff' | 'pickup'>('dropoff');
   const sizeList = useMemo(() => offeredSizes(pricing, canvas), [pricing, canvas]);
   const [preset, setPreset] = useState<number | 'own'>(Math.min(1, sizeList.length - 1));
-  const [landscape, setLandscape] = useState(false);
+  const firstPick = gallery.find((image) => image.id === initialImage);
+  const [landscape, setLandscape] = useState(firstPick ? isLandscape(firstPick) : false);
   const [ownW, setOwnW] = useState('12');
   const [ownH, setOwnH] = useState('16');
   const [finishId, setFinishId] = useState(pricing.finishes[0]?.id ?? '');
@@ -77,6 +85,14 @@ export function CustomFrame({
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // Their own photo, or a picture from the shop's collection (print and canvas only).
+  const [source, setSource] = useState<'upload' | 'collection'>(firstPick ? 'collection' : 'upload');
+  const [pickedId, setPickedId] = useState(firstPick?.id ?? '');
+  const [shelf, setShelf] = useState('all');
+  const collectionOn = gallery.length > 0 && print;
+  const picked = collectionOn && source === 'collection' ? gallery.find((image) => image.id === pickedId) : undefined;
+  const shelves = useMemo(() => [...new Set(gallery.map((image) => image.category).filter(Boolean))], [gallery]);
 
   const [ordering, setOrdering] = useState(false);
   const [fulfilment, setFulfilment] = useState<'delivery' | 'collection'>('delivery');
@@ -152,6 +168,10 @@ export function CustomFrame({
     : sizeList[preset] ?? sizeList[0] ?? [0, 0];
   const width = preset !== 'own' && landscape ? baseH : baseW;
   const height = preset !== 'own' && landscape ? baseW : baseH;
+  // A collection picture only prints sharply up to its pixel size; bigger sizes are switched off.
+  const tooBig = (w: number, h: number) => Boolean(picked && !printsSharp(picked, w, h));
+  const blurry = tooBig(width, height);
+  const limit = picked ? sharpLimit(picked) : null;
 
   const price = useMemo(
     () => priceCustom(pricing, { width, height, finishId, print, canvas, qty }),
@@ -191,7 +211,7 @@ export function CustomFrame({
     if (!file || uploading) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setPhotoError('Choose a JPG, PNG or WebP picture.'); return; }
     if (file.size > 30 * 1024 * 1024) { setPhotoError('This file is very large. Choose a smaller copy or send it on WhatsApp.'); return; }
-    setPhotoError(''); setPhotoId(''); setUploading(true);
+    setPhotoError(''); setPhotoId(''); setUploading(true); setSource('upload');
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(URL.createObjectURL(file));
     try {
@@ -208,6 +228,20 @@ export function CustomFrame({
     }
   }
 
+  function pickImage(image: GalleryImage) {
+    clearPhoto();
+    setPickedId(image.id);
+    setSource('collection');
+    if (preset === 'own') return;
+    setLandscape(isLandscape(image));
+    // Keep the size if it prints sharply; otherwise step down to the biggest one that does.
+    const [w, h] = sizeList[preset] ?? [0, 0];
+    if (!printsSharp(image, w, h)) {
+      const fits = sizeList.map(([a, b], index) => ({ index, area: a * b, ok: printsSharp(image, a, b) })).filter((entry) => entry.ok);
+      if (fits.length) setPreset(fits.sort((x, y) => y.area - x.area)[0].index);
+    }
+  }
+
   function clearPhoto() {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(''); setPhotoId(''); setPhotoError('');
@@ -215,7 +249,7 @@ export function CustomFrame({
   }
 
   async function place() {
-    if (!price.ok || busy || uploading || (photoUrl && !photoId)) return;
+    if (!price.ok || busy || uploading || blurry || (photoUrl && !photoId)) return;
     setBusy(true); setError('');
     try {
       const customerEmail = email.trim() || customer?.email || '';
@@ -231,7 +265,8 @@ export function CustomFrame({
           canvas,
           handover,
           qty,
-          photoId: photoId || undefined,
+          photoId: picked ? undefined : photoId || undefined,
+          galleryId: picked?.id,
           fulfilment,
           area: fulfilment === 'collection' ? 'Studio pickup' : area,
           address: fulfilment === 'collection' ? '' : address,
@@ -270,14 +305,15 @@ export function CustomFrame({
     }
   }
 
+  const pictureNote = picked ? `, picture "${picked.title}" from your collection` : '';
   const summary = canvas
-    ? `${qty} × canvas print, ${customLabel({ width, height, print, canvas })}`
-    : `${qty} × custom frame (${mount === 'mat' ? 'with mat' : 'edge to edge'}), ${customLabel({ width, height, print })}, ${finishName}`;
+    ? `${qty} × canvas print, ${customLabel({ width, height, print, canvas })}${pictureNote}`
+    : `${qty} × custom frame (${mount === 'mat' ? 'with mat' : 'edge to edge'}), ${customLabel({ width, height, print })}, ${finishName}${pictureNote}`;
   const confirmLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent([
     canvas ? 'Hello! I would like to confirm a canvas print order.' : 'Hello! I would like to confirm a custom frame order.',
     summary,
     price.ok ? `${canvas ? 'Print' : 'Frame'} total: ${money(price.totalMinor)} (delivery to be confirmed).` : 'Please confirm the price for this size.',
-    print ? 'I can send my original photo here for you to check before printing.' : `I have the artwork and would like to ${handover === 'pickup' ? 'arrange artwork pickup' : 'drop it off at the studio'}.`,
+    picked ? `Picture: "${picked.title}" from your collection.` : print ? 'I can send my original photo here for you to check before printing.' : `I have the artwork and would like to ${handover === 'pickup' ? 'arrange artwork pickup' : 'drop it off at the studio'}.`,
     'Please confirm the details, final price and turnaround before we proceed.',
   ].join('\n'))}`;
   const askLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like ${canvas ? 'a canvas print' : 'a custom frame'}: ${summary}.`)}`;
@@ -313,7 +349,7 @@ export function CustomFrame({
         allowSpacePreview={CUSTOM_SPACE_PREVIEW_ENABLED && pricing.allowSpacePreview !== false}
         width={width}
         height={height}
-        photoUrl={photoUrl}
+        photoUrl={picked ? galleryPreviewUrl(picked.id) : photoUrl}
         color={look.border}
         canvas={canvas}
         finishName={finishName}
@@ -352,6 +388,41 @@ export function CustomFrame({
             </div>
           ) : null}
 
+          {collectionOn ? (
+            <div className="cf-source" role="tablist" aria-label="Where the picture comes from">
+              <button type="button" role="tab" aria-selected={source === 'upload'} onClick={() => setSource('upload')}>Your photo</button>
+              <button type="button" role="tab" aria-selected={source === 'collection'} onClick={() => setSource('collection')}>
+                Our collection <small>{gallery.length}</small>
+              </button>
+            </div>
+          ) : null}
+
+          {collectionOn && source === 'collection' ? (
+            <div className="cf-shelf" role="tabpanel" aria-label="Our collection">
+              {shelves.length > 1 ? (
+                <div className="cf-shelf-tabs" role="group" aria-label="Collection category">
+                  {['all', ...shelves].map((name) => (
+                    <button type="button" key={name} aria-pressed={shelf === name} onClick={() => setShelf(name)}>{name === 'all' ? 'All' : name}</button>
+                  ))}
+                </div>
+              ) : null}
+              <ul className="cf-shelf-grid">
+                {gallery.filter((image) => shelf === 'all' || image.category === shelf).map((image) => (
+                  <li key={image.id}>
+                    <button type="button" aria-pressed={pickedId === image.id} onClick={() => pickImage(image)} aria-label={image.title}>
+                      <img src={galleryPreviewUrl(image.id)} alt="" loading="lazy" />
+                      {pickedId === image.id ? <span className="cf-shelf-tick" aria-hidden="true"><Check size={14} /></span> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="cf-shelf-note" aria-live="polite">
+                {picked && limit
+                  ? <><b>{picked.title}</b> · prints sharp up to {limit.width} × {limit.height}"</>
+                  : 'Tap a picture to see it in the frame.'}
+              </p>
+            </div>
+          ) : (
           <div className="cf-upload" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void choosePhoto(event.dataTransfer.files[0]); }}>
             <input ref={fileInput} id="cf-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading}
               onChange={(event) => { void choosePhoto(event.target.files?.[0]); event.target.value = ''; }} />
@@ -371,15 +442,17 @@ export function CustomFrame({
             )}
             {photoError ? <p className="cf-err" role="alert">{photoError}</p> : null}
           </div>
+          )}
         </fieldset>
 
         <fieldset className="cf-step">
           <legend><span>2</span> Size (in inches)</legend>
           <div className="cf-choices is-sizes">
             {sizeList.map(([w, h], index) => (
-              <button type="button" key={`${w}x${h}`} aria-pressed={preset === index} onClick={() => setPreset(index)}>
+              <button type="button" key={`${w}x${h}`} aria-pressed={preset === index} disabled={tooBig(w, h)}
+                title={tooBig(w, h) ? 'This picture is not sharp enough to print this big' : undefined} onClick={() => setPreset(index)}>
                 <b>{landscape ? `${h} × ${w}"` : `${w} × ${h}"`}</b>
-                <small>{sizePrices[index] ? money(sizePrices[index]) : listed ? 'Not in this finish' : 'Ask us'}</small>
+                <small>{tooBig(w, h) ? 'Too big for this picture' : sizePrices[index] ? money(sizePrices[index]) : listed ? 'Not in this finish' : 'Ask us'}</small>
               </button>
             ))}
             <button type="button" className="is-own" aria-pressed={preset === 'own'} onClick={() => {
@@ -404,6 +477,9 @@ export function CustomFrame({
               Orientation: <b>{landscape ? 'Landscape (horizontal)' : 'Portrait (vertical)'}</b> · Switch
             </button>
           )}
+          {blurry && limit ? (
+            <p className="cf-err" role="alert">This picture prints sharply up to {limit.width} × {limit.height}". Choose a smaller size, or message us about a bigger one.</p>
+          ) : null}
         </fieldset>
 
         {canvas ? null : <fieldset className="cf-step">
@@ -454,7 +530,7 @@ export function CustomFrame({
             ) : <small className="cf-err">{price.error}</small>}
           </div>
           {!ordering ? (
-            <button type="button" className="btn btn-solid" disabled={!price.ok || uploading || Boolean(photoUrl && !photoId)} onClick={() => {
+            <button type="button" className="btn btn-solid" disabled={!price.ok || uploading || blurry || Boolean(photoUrl && !photoId)} onClick={() => {
               setOrdering(true);
               window.setTimeout(() => document.querySelector('.cf-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
             }}>

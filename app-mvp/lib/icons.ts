@@ -52,3 +52,7 @@ export { default as ChevronRight } from 'lucide-react/dist/esm/icons/chevron-rig
 
 export { default as Bike } from 'lucide-react/dist/esm/icons/bike.mjs';
 export { default as ClipboardPaste } from 'lucide-react/dist/esm/icons/clipboard-paste.mjs';
+export { default as Images } from 'lucide-react/dist/esm/icons/images.mjs';
+export { default as ImagePlus } from 'lucide-react/dist/esm/icons/image-plus.mjs';
+export { default as Eye } from 'lucide-react/dist/esm/icons/eye.mjs';
+export { default as EyeOff } from 'lucide-react/dist/esm/icons/eye-off.mjs';

@@ -8,6 +8,8 @@ import { isCustomerNumber } from '@/lib/phone';
 import { money } from '@/data/catalogue';
 import { matchZone } from '@/data/settings';
 import { customLabel, priceCustom, sizeName } from '@/data/custom-frame';
+import { printsSharp, sharpLimit } from '@/data/gallery';
+import { shopGalleryImage } from '@/lib/gallery';
 
 export async function GET() {
   try {
@@ -40,6 +42,16 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const price = priceCustom(custom, choice);
   if (!price.ok) return fail(price.error);
 
+  // A picture from the shop's collection replaces the customer's photo. It must
+  // still be published, and big enough to print sharply at this size.
+  const galleryId = choice.print ? text(input.galleryId, 64) : '';
+  const picture = galleryId ? await shopGalleryImage(galleryId).catch(() => null) : null;
+  if (galleryId && !picture) return fail('That picture is no longer in our collection. Choose another one.');
+  if (picture && !printsSharp(picture, choice.width, choice.height)) {
+    const limit = sharpLimit(picture);
+    return fail(`"${picture.title}" prints sharply up to ${limit.width} x ${limit.height} inches. Choose a smaller size.`);
+  }
+
   if (text(input.website, 200)) return fail('That order could not be placed. Please try again.');
   const name = customer?.name || text(input.name, 80);
   if (!name) return fail('Please enter your name.');
@@ -54,7 +66,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const area = fulfilment === 'collection' ? (rawArea || 'Studio pickup') : rawArea!;
   const address = fulfilment === 'collection' ? '' : (text(input.address, 300) ?? '');
 
-  const photoId = text(input.photoId, 60);
+  const photoId = picture ? '' : text(input.photoId, 60);
   let photo = '';
   if (photoId) {
     const rows = await db()`select id from wall_images where id = ${photoId}` as Array<{ id: string }>;
@@ -64,13 +76,15 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const sizeLabel = customLabel(choice);
   const due = new Date(Date.now() + (custom.leadDays + 2) * 86_400_000).toISOString().slice(0, 10);
-  const lineName = canvas ? 'Canvas print (unframed)' : `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
+  const baseName = canvas ? 'Canvas print (unframed)' : `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
+  const lineName = picture ? `${baseName}: ${picture.title}` : baseName;
   const userNote = text(input.note, 400);
 
   const note = [
     canvas ? 'CANVAS PRINT ONLY. Print on canvas; do not frame or mount.' : `Mount: ${mount === 'mat' ? 'White mat board' : 'Edge to edge (no mat)'}.`,
-    canvas ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
-    canvas ? '' : choice.print
+    picture ? `Collection picture: "${picture.title}" (${picture.widthPx} x ${picture.heightPx} px). Original: Admin, Image collection, download.` : '',
+    canvas && !picture ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
+    canvas || picture ? '' : choice.print
       ? (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.')
       : (handover === 'pickup' ? 'Customer has artwork — requested pickup from their address.' : 'Customer has artwork — will drop off at Palmgrove studio.'),
     price.size && price.upsized ? `Priced as the ${sizeName(price.size)} in list size; make it to ${customLabel(choice).split(',')[0]}.` : '',
@@ -114,7 +128,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
         + `Total: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}\n`
         + (!choice.print
           ? (handover === 'pickup' ? 'I have the artwork and requested pickup.\n' : 'I will drop off the artwork at the studio.\n')
-          : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
+          : picture ? `Picture: "${picture.title}" from your collection.\n` : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
         + `${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,
     }, { status: 201 });
   } catch (error) {

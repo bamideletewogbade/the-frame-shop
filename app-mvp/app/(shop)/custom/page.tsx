@@ -4,6 +4,8 @@ import { liveProducts } from '@/lib/products';
 import { soldOut } from '@/data/catalogue';
 import { getSettings } from '@/lib/settings';
 import { dayRange } from '@/data/settings';
+import { listShopGallery } from '@/lib/gallery';
+import type { GalleryImage } from '@/data/gallery';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,8 +14,12 @@ export const metadata = {
   description: 'Frame your own photo or artwork at any size. Design it in the studio, choose your frame, and see the price straight away. Delivered nationwide from Lagos.',
 };
 
-export default async function CustomPage() {
+export default async function CustomPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { custom, zones, business, delivery } = await getSettings();
+  const query = await searchParams;
+  // The collection is a bonus: without a database or the table, the studio works as before.
+  const gallery: GalleryImage[] = await listShopGallery().catch(() => []);
+  const chosen = typeof query.image === 'string' ? query.image : '';
   const pieces = !CUSTOM_SPACE_PREVIEW_ENABLED || custom.allowSpacePreview === false ? [] : (await liveProducts()).filter((p) => p.previewable && p.image && p.priceMinor > 0 && !soldOut(p));
 
   const faq = [
@@ -34,7 +40,7 @@ export default async function CustomPage() {
       </header>
 
       <div className="shell">
-        <CustomFrame pieces={pieces} pricing={custom} zones={zones} delivery={delivery} shopAddress={business.address} whatsapp={business.whatsapp} />
+        <CustomFrame gallery={gallery} initialImage={gallery.some((image) => image.id === chosen) ? chosen : ''} pieces={pieces} pricing={custom} zones={zones} delivery={delivery} shopAddress={business.address} whatsapp={business.whatsapp} />
 
         <section className="cf-faq" aria-label="Common questions">
           <h2>Common questions</h2>
