@@ -133,13 +133,43 @@ function cleanCustom(raw: unknown): CustomPricing {
         id: text(finish.id, 30).replace(/[^a-z0-9-]/gi, '').toLowerCase() || `f${index + 1}`,
         name: text(finish.name, 40),
         color: /^#[0-9a-f]{6}$/i.test(text(finish.color, 7)) ? text(finish.color, 7) : undefined,
-        rateMinor: int(finish.rateMinor, 1, 10_000_000, 0),
+        rateMinor: int(finish.rateMinor, 0, 10_000_000, 0),
       };
-    }).filter((finish) => finish.name && finish.rateMinor > 0)
+      // A per-square-inch rate is only needed while pricing by area; on the
+      // price list a finish is priced per size instead.
+    }).filter((finish) => finish.name && (finish.rateMinor > 0 || input.mode === 'table'))
     : base.finishes;
   const minInches = int(input.minInches, 1, 100, base.minInches);
+  const finishIds = new Set((finishes.length ? finishes : base.finishes).map((finish) => finish.id));
+  const seen = new Set<string>();
+  // A size row keeps prices only for finishes that still exist, is stored
+  // short side first, and a duplicate size keeps the first row.
+  const sizes = Array.isArray(input.sizes)
+    ? input.sizes.slice(0, 40).map((entry, index) => {
+      const size = record(entry);
+      const a = Math.round(Number(size.width) * 4) / 4;
+      const b = Math.round(Number(size.height) * 4) / 4;
+      const prices = record(size.framedMinor);
+      return {
+        id: text(size.id, 30).replace(/[^a-z0-9-]/gi, '').toLowerCase() || `s${index + 1}`,
+        width: Math.min(a, b),
+        height: Math.max(a, b),
+        framedMinor: Object.fromEntries([...finishIds].map((id) => [id, int(prices[id], 0, 10_000_000_00, 0)])),
+        canvasMinor: int(size.canvasMinor, 0, 10_000_000_00, 0),
+        carrier: size.carrier === 'van' ? 'van' as const : 'bike' as const,
+      };
+    }).filter((size) => {
+      const key = `${size.width}x${size.height}`;
+      if (!(size.width >= 1 && size.height <= 200) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    : base.sizes;
   return {
     enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
+    mode: input.mode === 'table' ? 'table' : 'area',
+    sizes,
+    ownArtworkOffPct: int(input.ownArtworkOffPct, 0, 90, base.ownArtworkOffPct),
     studioTitle: text(input.studioTitle, 80, base.studioTitle) || base.studioTitle,
     studioIntro: text(input.studioIntro, 300, base.studioIntro) || base.studioIntro,
     allowSpacePreview: typeof input.allowSpacePreview === 'boolean' ? input.allowSpacePreview : true,

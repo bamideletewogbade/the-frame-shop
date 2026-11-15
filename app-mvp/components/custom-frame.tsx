@@ -10,7 +10,7 @@ import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money, type Product } from '@/data/catalogue';
 import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
-import { CUSTOM_SIZES, finishColor, customLabel, priceCustom, type CustomPricing } from '@/data/custom-frame';
+import { finishColor, customLabel, offeredSizes, priceCustom, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 
 const WHATSAPP = '2348168572880';
 
@@ -59,7 +59,8 @@ export function CustomFrame({
 
   const [print, setPrint] = useState(true);
   const [handover, setHandover] = useState<'dropoff' | 'pickup'>('dropoff');
-  const [preset, setPreset] = useState<number | 'own'>(1);
+  const sizeList = useMemo(() => offeredSizes(pricing), [pricing]);
+  const [preset, setPreset] = useState<number | 'own'>(Math.min(1, sizeList.length - 1));
   const [landscape, setLandscape] = useState(false);
   const [ownW, setOwnW] = useState('12');
   const [ownH, setOwnH] = useState('16');
@@ -144,7 +145,7 @@ export function CustomFrame({
 
   const [baseW, baseH] = preset === 'own'
     ? [Number(ownW) || 0, Number(ownH) || 0]
-    : CUSTOM_SIZES[preset];
+    : sizeList[preset] ?? sizeList[0] ?? [0, 0];
   const width = preset !== 'own' && landscape ? baseH : baseW;
   const height = preset !== 'own' && landscape ? baseW : baseH;
 
@@ -153,6 +154,19 @@ export function CustomFrame({
     [pricing, width, height, finishId, print, qty],
   );
   const finishName = pricing.finishes.find((entry) => entry.id === finishId)?.name ?? '';
+  const listed = usesTable(pricing);
+  // The price on each size button, in the finish and option already chosen,
+  // so the customer can see what a step up costs before tapping it.
+  const sizePrices = useMemo(() => sizeList.map(([w, h]) => {
+    const result = priceCustom(pricing, { width: w, height: h, finishId, print, qty: 1 });
+    return result.ok ? result.unitMinor : 0;
+  }), [pricing, sizeList, finishId, print]);
+  // On the price list a finish can be left out at some sizes; say so on the button.
+  const finishMade = (id: string) => {
+    if (!listed) return true;
+    const result = priceCustom(pricing, { width, height, finishId: id, print, qty: 1 });
+    return result.ok || !result.error.includes('is not made');
+  };
   const look = { border: finishColor(pricing.finishes.find((entry) => entry.id === finishId) ?? { id: finishId }) };
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
   const deliveryMinor = fulfilment === 'collection' ? 0 : matchedZone ? matchedZone.feeMinor : 0;
@@ -338,12 +352,13 @@ export function CustomFrame({
         <fieldset className="cf-step">
           <legend><span>2</span> Size (in inches)</legend>
           <div className="cf-choices is-sizes">
-            {CUSTOM_SIZES.map(([w, h], index) => (
+            {sizeList.map(([w, h], index) => (
               <button type="button" key={`${w}x${h}`} aria-pressed={preset === index} onClick={() => setPreset(index)}>
-                {landscape ? `${h} × ${w}"` : `${w} × ${h}"`}
+                <b>{landscape ? `${h} × ${w}"` : `${w} × ${h}"`}</b>
+                <small>{sizePrices[index] ? money(sizePrices[index]) : listed ? 'Not in this finish' : 'Ask us'}</small>
               </button>
             ))}
-            <button type="button" aria-pressed={preset === 'own'} onClick={() => {
+            <button type="button" className="is-own" aria-pressed={preset === 'own'} onClick={() => {
               if (preset !== 'own') {
                 setOwnW(String(width || 12));
                 setOwnH(String(height || 16));
@@ -351,13 +366,16 @@ export function CustomFrame({
               setPreset('own');
             }}>Custom size</button>
           </div>
-          {preset === 'own' ? (
+          {preset === 'own' ? (<>
             <div className="cf-own">
               <label>Width (in)<input className="acc-input" inputMode="decimal" value={ownW} placeholder="16" onChange={(event) => setOwnW(event.target.value.replace(/[^\d.]/g, ''))} /></label>
               <span>×</span>
               <label>Height (in)<input className="acc-input" inputMode="decimal" value={ownH} placeholder="20" onChange={(event) => setOwnH(event.target.value.replace(/[^\d.]/g, ''))} /></label>
             </div>
-          ) : (
+            {price.ok && price.upsized && price.size ? (
+              <p className="cf-own-note">Priced as our {sizeName(price.size).replace(' x ', ' × ')}" size, the next one up. We make it to your exact size.</p>
+            ) : null}
+          </>) : (
             <button type="button" className="cf-turn" onClick={() => setLandscape((value) => !value)}>
               Orientation: <b>{landscape ? 'Landscape (horizontal)' : 'Portrait (vertical)'}</b> · Switch
             </button>
@@ -368,7 +386,8 @@ export function CustomFrame({
           <legend><span>3</span> Frame &amp; mount</legend>
           <div className="cf-choices is-finishes">
             {pricing.finishes.map((finish) => (
-              <button type="button" key={finish.id} aria-pressed={finishId === finish.id} onClick={() => setFinishId(finish.id)}>
+              <button type="button" key={finish.id} aria-pressed={finishId === finish.id} data-off={finishMade(finish.id) ? undefined : ''}
+                title={finishMade(finish.id) ? undefined : `Not made at this size`} onClick={() => setFinishId(finish.id)}>
                 <i style={{ background: finishColor(finish) }} />
                 {finish.name}
               </button>

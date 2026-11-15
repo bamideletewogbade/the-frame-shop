@@ -1237,3 +1237,64 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
  .campaign-preview .campaign-copy { padding:22px 16px; }
  .campaign-panel input[type=datetime-local] { max-width:100%; }
 }
+
+/* ---- Framing studio: the size price list --------------------------------- */
+.st-finish.is-table { grid-template-columns: minmax(0, 1.4fr) 80px auto; }
+@media (max-width: 600px) { .st-finish.is-table { grid-template-columns: minmax(0, 1fr) 72px auto; } }
+
+.sz-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sz-tools .ad-btn { display: inline-flex; align-items: center; gap: 6px; }
+.sz-same { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: .875rem; color: var(--charcoal); cursor: pointer; }
+.sz-same input { width: 18px; height: 18px; accent-color: var(--charcoal); }
+
+.sz-paste { display: grid; gap: 10px; background: color-mix(in srgb, var(--sunk) 55%, transparent); }
+.sz-paste label { display: grid; gap: 6px; font-size: .8125rem; color: var(--warm); }
+.sz-paste textarea { min-height: 130px; font-family: inherit; }
+.sz-paste > small { color: var(--faint); font-size: .8125rem; }
+.sz-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sz-found li { display: grid; grid-template-columns: 90px 110px minmax(0, 1fr); gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: .875rem; animation: rise .3s var(--ease) both; }
+.sz-paste-go { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.sz-grid { --sz-cols: 1; border-bottom: 1px solid var(--line); }
+.sz-row {
+  display: grid; gap: 10px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line);
+  grid-template-columns: 150px repeat(var(--sz-cols), minmax(92px, 1fr)) minmax(92px, 1fr) 150px 44px;
+}
+.sz-row:last-child { border-bottom: 0; }
+.sz-row:not(.sz-head):hover { background: color-mix(in srgb, var(--sunk) 45%, transparent); }
+.sz-head { padding-top: 12px; padding-bottom: 8px; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.sz-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.sz-size i { font-style: normal; color: var(--faint); }
+.sz-row .ad-input { min-width: 0; width: 100%; }
+.sz-cell { display: grid; }
+.sz-cell small, .sz-carrier > small { display: none; }
+.sz-carrier > span { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.sz-carrier button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; padding: 0 8px;
+  border: 0; background: var(--paper); color: var(--warm); font: inherit; font-size: .8125rem; cursor: pointer;
+  transition: background var(--quick), color var(--quick);
+}
+.sz-carrier button + button { border-left: 1px solid var(--line-2); }
+.sz-carrier button[aria-checked="true"] { background: var(--charcoal); color: var(--plaster); }
+.sz-remove .ad-btn { min-height: 38px; padding: 6px 10px; }
+.sz-empty { margin: 0; }
+
+.sz-shelf { display: grid; gap: 8px; background: color-mix(in srgb, var(--sunk) 55%, transparent); }
+.sz-shelf > small { margin: 0; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.sz-shelf ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sz-shelf li { display: grid; gap: 1px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--paper); font-size: .875rem; }
+.sz-shelf li span { color: var(--warm); font-size: .8125rem; }
+.sz-shelf li em { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: .75rem; color: var(--brass); }
+
+/* Phones and narrow windows: each size becomes a small card. */
+@media (max-width: 900px) {
+  .sz-head { display: none; }
+  .sz-row { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 18px; }
+  .sz-size { grid-column: 1 / -1; padding-right: 54px; max-width: 320px; }
+  .sz-cell small, .sz-carrier > small { display: block; margin-bottom: 4px; font-size: .75rem; color: var(--warm); }
+  .sz-carrier { grid-column: 1 / -1; display: grid; }
+  .sz-remove { position: absolute; top: 14px; right: 18px; }
+  .sz-same { margin-left: 0; }
+  .sz-found li { grid-template-columns: 80px minmax(0, 1fr); }
+  .sz-found li .muted { grid-column: 1 / -1; }
+}

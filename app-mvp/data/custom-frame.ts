@@ -29,9 +29,35 @@ const FINISH_COLORS: Record<string, string> = { black: '#1C1A17', white: '#F4F1E
 export const finishColor = (finish: Pick<CustomFinish, 'id' | 'color'>) =>
   finish.color && /^#[0-9a-f]{6}$/i.test(finish.color) ? finish.color : FINISH_COLORS[finish.id] ?? '#1C1A17';
 
+/** How a size leaves the studio. Bike sizes fit a dispatch rider; van sizes do not. */
+export type SizeCarrier = 'bike' | 'van';
+
+/**
+ * One line of the shop's price list. Stored short side first, so 16 x 20 and
+ * 20 x 16 are the same row and the customer's orientation never changes the price.
+ */
+export type CustomSize = {
+  id: string;
+  width: number;
+  height: number;
+  /** Print & frame price per finish id, in kobo. Zero or missing: that finish is not made at this size. */
+  framedMinor: Record<string, number>;
+  /** Canvas print only, in kobo. Zero: not offered at this size. */
+  canvasMinor: number;
+  carrier: SizeCarrier;
+};
+
 export type CustomPricing = {
   /** Off: the page still shows, but sends people to WhatsApp instead of pricing. */
   enabled: boolean;
+  /**
+   * 'table': each size has its own price, as on the shop's printed price list.
+   * 'area': size x finish rate, the original formula. Kept as the fallback.
+   */
+  mode: 'table' | 'area';
+  sizes: CustomSize[];
+  /** Percent off the list price when the customer brings their own artwork (we frame, we do not print). */
+  ownArtworkOffPct: number;
   studioTitle?: string;
   studioIntro?: string;
   allowSpacePreview?: boolean;
@@ -53,6 +79,9 @@ export type CustomPricing = {
  */
 export const DEFAULT_CUSTOM: CustomPricing = {
   enabled: true,
+  mode: 'area',
+  sizes: [],
+  ownArtworkOffPct: 0,
   studioTitle: "The framing studio",
   studioIntro: "Make it yours. Bring your artwork, choose a size and finish, and watch your frame take shape.",
   allowSpacePreview: true,
@@ -85,10 +114,46 @@ export type CustomChoice = {
 };
 
 export type CustomPrice =
-  | { ok: true; unitMinor: number; totalMinor: number; finish: CustomFinish; areaSqIn: number; atMinimum: boolean }
+  | {
+    ok: true; unitMinor: number; totalMinor: number; finish: CustomFinish; areaSqIn: number; atMinimum: boolean;
+    /** The price-list row used, when pricing from the table. */
+    size: CustomSize | null;
+    /** True when a typed size was priced as the next list size up. */
+    upsized: boolean;
+  }
   | { ok: false; error: string };
 
 const ROUND_TO = 50_000; // ₦500
+const roundUp = (minor: number) => Math.ceil(minor / ROUND_TO) * ROUND_TO;
+
+/** True when the price list is in charge: table mode with at least one usable row. */
+export const usesTable = (pricing: CustomPricing) => pricing.mode === 'table' && pricing.sizes.length > 0;
+
+/** "16 x 20", short side first, quarter inches at most. */
+export const sizeName = (size: Pick<CustomSize, 'width' | 'height'>) => `${trim(size.width)} x ${trim(size.height)}`;
+
+/**
+ * The list row for a size, either way up. An exact match wins; otherwise the
+ * smallest row the piece fits inside, because a frame can be cut down but
+ * never stretched. Null when it is bigger than anything on the list.
+ */
+export function sizeFor(sizes: CustomSize[], width: number, height: number): { size: CustomSize; exact: boolean } | null {
+  const short = Math.min(width, height);
+  const long = Math.max(width, height);
+  const exact = sizes.find((size) => size.width === short && size.height === long);
+  if (exact) return { size: exact, exact: true };
+  const fits = sizes
+    .filter((size) => size.width >= short && size.height >= long)
+    .sort((a, b) => a.width * a.height - b.width * b.height);
+  return fits[0] ? { size: fits[0], exact: false } : null;
+}
+
+/** The sizes a customer can tap: the price list when it is in charge, the usual sizes otherwise. */
+export function offeredSizes(pricing: CustomPricing): Array<[number, number]> {
+  return usesTable(pricing)
+    ? [...pricing.sizes].sort((a, b) => a.width * a.height - b.width * b.height).map((size) => [size.width, size.height])
+    : CUSTOM_SIZES;
+}
 
 export function priceCustom(pricing: CustomPricing, choice: CustomChoice): CustomPrice {
   const finish = pricing.finishes.find((entry) => entry.id === choice.finishId);
@@ -96,14 +161,79 @@ export function priceCustom(pricing: CustomPricing, choice: CustomChoice): Custo
   const { width, height } = choice;
   if (!Number.isFinite(width) || !Number.isFinite(height) || !width || !height) return { ok: false, error: 'Enter the width and height.' };
   if (width < pricing.minInches || height < pricing.minInches) return { ok: false, error: `The smallest we make is ${pricing.minInches} inches a side.` };
-  if (width > pricing.maxInches || height > pricing.maxInches) return { ok: false, error: `For anything over ${pricing.maxInches} inches, message us and we will quote it.` };
-
+  const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const areaSqIn = Math.round(width * height);
+
+  if (usesTable(pricing)) {
+    const found = sizeFor(pricing.sizes, width, height);
+    if (!found) {
+      const largest = [...pricing.sizes].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      return { ok: false, error: `Our largest listed size is ${sizeName(largest)} in. Message us and we will quote yours.` };
+    }
+    const listMinor = found.size.framedMinor[finish.id] ?? 0;
+    if (listMinor <= 0) return { ok: false, error: `${finish.name} is not made at ${sizeName(found.size)} in. Choose another finish.` };
+    const off = Math.min(90, Math.max(0, pricing.ownArtworkOffPct || 0));
+    const unitMinor = choice.print || !off ? listMinor : roundUp(listMinor * (100 - off) / 100);
+    return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish, areaSqIn, atMinimum: false, size: found.size, upsized: !found.exact };
+  }
+
+  if (width > pricing.maxInches || height > pricing.maxInches) return { ok: false, error: `For anything over ${pricing.maxInches} inches, message us and we will quote it.` };
   const raw = areaSqIn * (finish.rateMinor + (choice.print ? pricing.printRateMinor : 0));
   const atMinimum = raw < pricing.minimumMinor;
-  const unitMinor = Math.ceil(Math.max(raw, pricing.minimumMinor) / ROUND_TO) * ROUND_TO;
-  const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
-  return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish, areaSqIn, atMinimum };
+  const unitMinor = roundUp(Math.max(raw, pricing.minimumMinor));
+  return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish, areaSqIn, atMinimum, size: null, upsized: false };
+}
+
+/**
+ * A starting price list worked out from the per-square-inch rates, so
+ * switching to the table changes no price until the shop edits it. The two
+ * biggest usual sizes start as van sizes.
+ */
+export function tableFromRates(pricing: CustomPricing): CustomSize[] {
+  return CUSTOM_SIZES.map(([width, height]) => ({
+    id: `s${width}x${height}`,
+    width,
+    height,
+    framedMinor: Object.fromEntries(pricing.finishes.map((finish) => {
+      const price = priceCustom({ ...pricing, mode: 'area' }, { width, height, finishId: finish.id, print: true, qty: 1 });
+      return [finish.id, price.ok ? price.unitMinor : 0];
+    })),
+    canvasMinor: 0,
+    carrier: Math.max(width, height) >= 40 ? 'van' : 'bike',
+  }));
+}
+
+export type PastedRow = { width: number; height: number; prices: number[]; line: string };
+
+/**
+ * Reads a price list pasted from WhatsApp or a document, one size a line:
+ *
+ *   12x16 - ₦15,000
+ *   16 by 20 = 25k, canvas 12k
+ *   A2 (16.5 x 23.4)  N 30000
+ *
+ * Returns naira amounts in the order they appear after the size. Lines with
+ * no size are ignored, so headings and greetings can be pasted along with it.
+ */
+export function parsePriceList(text: string): PastedRow[] {
+  const rows: PastedRow[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const size = /(\d{1,3}(?:\.\d+)?)\s*(?:"|in(?:ches)?)?\s*(?:x|×|\*|by)\s*(\d{1,3}(?:\.\d+)?)/i.exec(line);
+    if (!size) continue;
+    const width = Number(size[1]);
+    const height = Number(size[2]);
+    if (!width || !height) continue;
+    const rest = line.slice(size.index + size[0].length);
+    const prices: number[] = [];
+    for (const match of rest.matchAll(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k\b)?/gi)) {
+      const amount = Number(match[1].replace(/,/g, '')) * (match[2] ? 1000 : 1);
+      // Anything under ₦500 is a stray number (a quantity, an inch), not a price.
+      if (amount >= 500 && amount <= 100_000_000) prices.push(Math.round(amount));
+    }
+    if (prices.length) rows.push({ width: Math.min(width, height), height: Math.max(width, height), prices, line });
+  }
+  return rows;
 }
 
 /** How a custom line reads on an order, a receipt and in the workshop. */

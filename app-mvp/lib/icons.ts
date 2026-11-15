@@ -50,3 +50,5 @@ export { default as Play } from 'lucide-react/dist/esm/icons/play.mjs';
 export { default as ChevronLeft } from 'lucide-react/dist/esm/icons/chevron-left.mjs';
 export { default as ChevronRight } from 'lucide-react/dist/esm/icons/chevron-right.mjs';
 
+export { default as Bike } from 'lucide-react/dist/esm/icons/bike.mjs';
+export { default as ClipboardPaste } from 'lucide-react/dist/esm/icons/clipboard-paste.mjs';

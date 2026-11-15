@@ -7,7 +7,7 @@ import { getSettings } from '@/lib/settings';
 import { isCustomerNumber } from '@/lib/phone';
 import { money } from '@/data/catalogue';
 import { matchZone } from '@/data/settings';
-import { customLabel, priceCustom } from '@/data/custom-frame';
+import { customLabel, priceCustom, sizeName } from '@/data/custom-frame';
 
 export async function GET() {
   try {
@@ -70,6 +70,8 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     choice.print
       ? (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.')
       : (handover === 'pickup' ? 'Customer has artwork — requested pickup from their address.' : 'Customer has artwork — will drop off at Palmgrove studio.'),
+    price.size && price.upsized ? `Priced as the ${sizeName(price.size)} in list size; make it to ${customLabel(choice).split(',')[0]}.` : '',
+    price.size?.carrier === 'van' ? 'Large size: goes out by van, not bike.' : '',
     userNote ? `Note: ${userNote}` : '',
     photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : '',
   ].filter(Boolean).join('\n');
