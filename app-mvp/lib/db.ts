@@ -46,13 +46,29 @@ export function db() {
  * tells us nothing we did not already know. What matters on the other end of a
  * failed request is whether the shop is misconfigured or merely unreachable.
  */
+/** Tables added after first setup, and the script that adds each. */
+const MIGRATIONS: Record<string, string> = {
+  gallery_images: 'migrate-gallery.mjs',
+  customer_addresses: 'migrate-customer-addresses.mjs',
+  guest_order_claims: 'migrate-customer-addresses.mjs',
+};
+
 export function dbError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (!process.env.DATABASE_URL) {
     return { status: 503 as const, message: 'The database is not configured yet.' };
   }
-  if (/relation .* does not exist/i.test(message)) {
-    return { status: 503 as const, message: 'The database has no tables yet. Run npm run db:setup.' };
+  // One missing table means a feature's migration has not been run on this
+  // database, not that the database is empty. Name the table and its script;
+  // sending someone to the full first-time setup would be the wrong fix.
+  const missing = /relation "?([\w.]+)"? does not exist/i.exec(message)?.[1];
+  if (missing) {
+    const script = MIGRATIONS[missing.replace(/^public\./, '')];
+    return {
+      status: 503 as const,
+      message: `This page needs a database table that has not been added yet (${missing}). `
+        + (script ? `Your developer needs to run scripts/${script} on this database.` : 'Your developer needs to run the database update for this feature.'),
+    };
   }
   return { status: 502 as const, message: 'The database could not be reached. Try again in a moment.' };
 }
