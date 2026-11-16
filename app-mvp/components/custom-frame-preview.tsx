@@ -25,13 +25,15 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
   const uploadVersion = useRef(0);
   const drag = useRef<{ mode: 'move' | 'resize'; x: number; y: number; left: number; top: number; scale: number } | null>(null);
   const inSpace = view === 'space' && allowSpacePreview;
+  // With the space preview off this is a plain picture of the frame: nothing to drag, no tools.
+  const plain = !allowSpacePreview;
   const product = inSpace ? pieces.find((p) => p.slug === selection) : undefined;
   const block = product ? blockSize(product.dims) : null;
   const w = product ? block?.blockWidth ?? 0 : width;
   const h = product ? block?.blockHeight ?? 0 : height;
   const sized = w > 0 && h > 0;
-  const canvasAspect = inSpace && room ? aspect : 1;
-  const frameW = sized ? Math.min(scale, 86 * w / (h * canvasAspect)) : 0;
+  const canvasAspect = inSpace && room ? aspect : plain ? 4 / 3 : 1;
+  const frameW = sized ? Math.min(plain ? 70 : scale, 86 * w / (h * canvasAspect)) : 0;
   const frameH = sized ? frameW * h / w * canvasAspect : 0;
   const left = Math.max(2, Math.min(98 - frameW, position.x - frameW / 2));
   const top = Math.max(2, Math.min(98 - frameH, position.y - frameH / 2));
@@ -69,22 +71,22 @@ export function CustomFramePreview({ width, height, photoUrl, color, finishName,
   const source = product ? artworkUrl(product.image) : photoUrl;
   const visiblePieces = pieces.filter((p) => filter === 'all' || categories.find((c) => c.id === p.categoryId)?.aisle === filter);
   return <section className="cf-preview" aria-label="Your frame preview">
-    <div className="cf-preview-heading"><div><span className="cf-eyebrow">MAKE ROOM FOR SOMETHING PERSONAL</span><h2>{inSpace ? 'Style your space' : 'See it before you order'}</h2></div></div>
+    {plain ? null : <div className="cf-preview-heading"><div><span className="cf-eyebrow">MAKE ROOM FOR SOMETHING PERSONAL</span><h2>{inSpace ? 'Style your space' : 'See it before you order'}</h2></div></div>}
     {allowSpacePreview ? <div className="cf-views" role="group" aria-label="Preview view">
       <button type="button" aria-pressed={!inSpace} onClick={() => { setView('studio'); setScale(55); setPosition({ x: 50, y: 50 }); }}>Studio</button>
       {allowSpacePreview ? <button type="button" aria-pressed={inSpace} onClick={() => { setView('space'); setScale(30); }}>Your space</button> : null}
     </div> : null}
     {inSpace && !room ? <div className="cf-space-empty"><Upload size={28} /><h3>Start with your space</h3><p>Upload a photo, then try your custom frame or a piece from the store.</p><button className="btn btn-solid" type="button" onClick={() => input.current?.click()}>Upload your space</button><small>Your space photo stays in this browser.</small></div> : <>
-      <div ref={stage} className={`cf-studio cf-interactive ${inSpace ? 'is-space' : ''}`} style={{ aspectRatio: String(canvasAspect) }}>
+      <div ref={stage} className={`cf-studio cf-interactive ${inSpace ? 'is-space' : ''} ${plain ? 'is-plain' : ''}`} style={{ aspectRatio: String(canvasAspect) }}>
         {inSpace ? <img className="cf-space-photo" src={room} alt="Your uploaded space" draggable={false} /> : <div className="cf-studio-light" />}
         {sized ? <div className={`cf-studio-frame cf-movable ${product ? 'is-store-piece' : ''} ${canvas && !product ? 'is-canvas' : ''}`} aria-label={product?.name ?? 'Custom frame'}
-          onPointerDown={(e) => start(e, 'move')} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
+          onPointerDown={plain ? undefined : (e) => start(e, 'move')} onPointerMove={plain ? undefined : move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
           style={{ left: `${left}%`, top: `${top}%`, width: `${frameW}%`, height: `${frameH}%`, borderColor: color, ...(product || mount === 'none' || canvas ? { padding: 0 } : {}) }}>
           {source ? <img src={source} alt={product?.name ?? 'Your selected artwork'} draggable={false} /> : <><img className="cf-sample-art" src="/artwork/sample-print.svg" alt="" draggable={false} /><span className="cf-sample-tag">Sample. Add your artwork</span></>}
-          <div className="cf-resize-handle" aria-hidden="true" onPointerDown={(e) => start(e, 'resize')} />
+          {plain ? null : <div className="cf-resize-handle" aria-hidden="true" onPointerDown={(e) => start(e, 'resize')} />}
         </div> : <p>Enter width and height to preview your frame.</p>}
       </div>
-      <div className="cf-preview-tools"><button type="button" onClick={reset}>Reset placement</button>{inSpace ? <button type="button" onClick={() => input.current?.click()}>Change space photo</button> : <button type="button" onClick={onUpload}>{photoUrl ? 'Change artwork' : 'Add your artwork'}</button>}</div>
+      {plain ? null : <div className="cf-preview-tools"><button type="button" onClick={reset}>Reset placement</button>{inSpace ? <button type="button" onClick={() => input.current?.click()}>Change space photo</button> : <button type="button" onClick={onUpload}>{photoUrl ? 'Change artwork' : 'Add your artwork'}</button>}</div>}
     </>}
     {inSpace && room ? <div className="cf-store-picker">
       <h3>What would you like to try?</h3>

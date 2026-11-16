@@ -14,6 +14,8 @@ import { finishColor, customLabel, offeredSizes, priceCustom, sellsCanvas, sizeN
 import { galleryPreviewUrl, isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 
 const WHATSAPP = '2348168572880';
+/** Size buttons shown before "All sizes" is opened. */
+const FIRST_SIZES = 7;
 
 /** Keep small originals intact; make a bounded upload copy of larger photos. */
 async function preparePhoto(file: File): Promise<{ blob: Blob; width: number; height: number }> {
@@ -79,6 +81,8 @@ export function CustomFrame({
   const [finishId, setFinishId] = useState(pricing.finishes[0]?.id ?? '');
   const [mount, setMount] = useState<'mat' | 'none'>('mat');
   const [qty, setQty] = useState(1);
+  // A long price list starts with the sizes most people order; the rest open on request.
+  const [allSizes, setAllSizes] = useState(false);
 
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoId, setPhotoId] = useState('');
@@ -316,7 +320,6 @@ export function CustomFrame({
     picked ? `Picture: "${picked.title}" from your collection.` : print ? 'I can send my original photo here for you to check before printing.' : `I have the artwork and would like to ${handover === 'pickup' ? 'arrange artwork pickup' : 'drop it off at the studio'}.`,
     'Please confirm the details, final price and turnaround before we proceed.',
   ].join('\n'))}`;
-  const askLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hello! I would like ${canvas ? 'a canvas print' : 'a custom frame'}: ${summary}.`)}`;
 
   if (!pricing.enabled) {
     return (
@@ -360,7 +363,7 @@ export function CustomFrame({
       <div className="cf-form">
         <fieldset className="cf-step">
           <legend><span>1</span> What are we making?</legend>
-          <div className={canvasOnline ? 'cf-choices is-three' : 'cf-choices is-two'}>
+          <div className={canvasOnline ? 'cf-choices is-three' : 'cf-choices is-two is-compact'}>
             <button type="button" aria-pressed={kind === 'print'} onClick={() => chooseKind('print')}>
               <b>Print my photo</b><small>We print and frame your photo</small>
             </button>
@@ -448,20 +451,25 @@ export function CustomFrame({
         <fieldset className="cf-step">
           <legend><span>2</span> Size (in inches)</legend>
           <div className="cf-choices is-sizes">
-            {sizeList.map(([w, h], index) => (
+            {sizeList.map(([w, h], index) => (allSizes || index < FIRST_SIZES || preset === index) && (
               <button type="button" key={`${w}x${h}`} aria-pressed={preset === index} disabled={tooBig(w, h)}
                 title={tooBig(w, h) ? 'This picture is not sharp enough to print this big' : undefined} onClick={() => setPreset(index)}>
                 <b>{landscape ? `${h} × ${w}"` : `${w} × ${h}"`}</b>
                 <small>{tooBig(w, h) ? 'Too big for this picture' : sizePrices[index] ? money(sizePrices[index]) : listed ? 'Not in this finish' : 'Ask us'}</small>
               </button>
             ))}
+            {sizeList.length > FIRST_SIZES ? (
+              <button type="button" className="is-own" aria-expanded={allSizes} onClick={() => setAllSizes((open) => !open)}>
+                {allSizes ? 'Fewer sizes' : `All ${sizeList.length} sizes`}
+              </button>
+            ) : null}
             <button type="button" className="is-own" aria-pressed={preset === 'own'} onClick={() => {
               if (preset !== 'own') {
                 setOwnW(String(width || 12));
                 setOwnH(String(height || 16));
               }
               setPreset('own');
-            }}>Custom size</button>
+            }}>My own size</button>
           </div>
           {preset === 'own' ? (<>
             <div className="cf-own">
@@ -483,7 +491,7 @@ export function CustomFrame({
         </fieldset>
 
         {canvas ? null : <fieldset className="cf-step">
-          <legend><span>3</span> Frame &amp; mount</legend>
+          <legend><span>3</span> Frame</legend>
           <div className="cf-choices is-finishes">
             {pricing.finishes.map((finish) => (
               <button type="button" key={finish.id} aria-pressed={finishId === finish.id} data-off={finishMade(finish.id) ? undefined : ''}
@@ -493,27 +501,24 @@ export function CustomFrame({
               </button>
             ))}
           </div>
-          <div className="cf-subchoice">
-            <span className="cf-sublabel">Mount style</span>
-            <div className="cf-choices is-two">
-              <button type="button" aria-pressed={mount === 'mat'} onClick={() => setMount('mat')}>
-                <b>White mat board</b><small>Classic gallery border around art</small>
-              </button>
-              <button type="button" aria-pressed={mount === 'none'} onClick={() => setMount('none')}>
-                <b>Edge to edge</b><small>No mat border</small>
-              </button>
-            </div>
+          <div className="cf-choices is-two is-compact" role="group" aria-label="Border around the picture">
+            <button type="button" aria-pressed={mount === 'mat'} onClick={() => setMount('mat')}>
+              <b>White border</b><small>A mat around the picture</small>
+            </button>
+            <button type="button" aria-pressed={mount === 'none'} onClick={() => setMount('none')}>
+              <b>Edge to edge</b><small>No border</small>
+            </button>
           </div>
         </fieldset>}
 
-        <fieldset className="cf-step">
-          <legend><span>{canvas ? 3 : 4}</span> Quantity</legend>
-          <div className="cf-qty">
+        <div className="cf-qty-row">
+          <span id="cf-qty-label">How many?</span>
+          <div className="cf-qty" role="group" aria-labelledby="cf-qty-label">
             <button type="button" aria-label="One fewer" onClick={() => setQty((value) => Math.max(1, value - 1))}><Minus size={16} /></button>
             <output aria-live="polite">{qty}</output>
             <button type="button" aria-label="One more" onClick={() => setQty((value) => Math.min(20, value + 1))}><Plus size={16} /></button>
           </div>
-        </fieldset>
+        </div>
 
         <div ref={totalRef} className={ordering ? 'cf-total is-ordering' : 'cf-total'}>
           <div>
@@ -543,10 +548,6 @@ export function CustomFrame({
           )}
         </div>
 
-        <div className="cf-whatsapp-order">
-          <a className="btn btn-line" href={confirmLink} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Confirm on WhatsApp</a>
-          <p>Prefer to speak with us first? Send your frame details and confirm your order with the studio.</p>
-        </div>
 
         {ordering ? (
           <form className="cf-checkout" onSubmit={(event) => { event.preventDefault(); void place(); }}>
@@ -628,8 +629,8 @@ export function CustomFrame({
         ) : null}
 
         <p className="cf-hint">
-          Framing a jersey, canvas, mirror, or oversized piece?{' '}
-          <a href={askLink} target="_blank" rel="noreferrer">Chat with us on WhatsApp</a>.
+          Rather order by chat, or framing a jersey, mirror or something oversized?{' '}
+          <a href={confirmLink} target="_blank" rel="noreferrer">Send these details on WhatsApp</a>.
         </p>
       </div>
     </div>
