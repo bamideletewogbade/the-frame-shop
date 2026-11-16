@@ -21,7 +21,7 @@ import { cleanCampaign, DEFAULT_CAMPAIGN } from '@/data/campaign';
 import {
   CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Delivery, type Settings, type Zone,
 } from '@/data/settings';
-import type { CustomPricing } from '@/data/custom-frame';
+import { shopPriceList, type CustomPricing } from '@/data/custom-frame';
 
 type Row = Record<string, unknown>;
 type Key = keyof Settings;
@@ -164,10 +164,14 @@ function cleanCustom(raw: unknown): CustomPricing {
       seen.add(key);
       return true;
     })
-    : base.sizes;
+    // Settings saved before the price list existed carry no sizes: they get
+    // the shop's printed list, priced the same in every finish she has.
+    : shopPriceList([...finishIds]);
   return {
     enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
-    mode: input.mode === 'table' ? 'table' : 'area',
+    // Her choice once she has made one; settings from before the choice
+    // existed move to the price list, which is how the shop prices.
+    mode: input.mode === 'table' || input.mode === 'area' ? input.mode : base.mode,
     sizes,
     ownArtworkOffPct: int(input.ownArtworkOffPct, 0, 90, base.ownArtworkOffPct),
     studioTitle: text(input.studioTitle, 80, base.studioTitle) || base.studioTitle,

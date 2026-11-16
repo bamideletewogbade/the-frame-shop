@@ -11,7 +11,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Bike, ClipboardPaste, Plus, RefreshCw, Trash2, Truck } from '@/lib/icons';
+import { Bike, ClipboardPaste, ListChecks, Plus, RefreshCw, Trash2, Truck } from '@/lib/icons';
 import { money } from '@/data/catalogue';
 import { parsePriceList, type CustomFinish, type CustomSize, type SizeCarrier } from '@/data/custom-frame';
 
@@ -86,8 +86,9 @@ export function sizeProblem(rows: SizeDraft[], finishes: Array<Pick<CustomFinish
 }
 
 export function SizeTable({
-  rows, finishes, samePrice, onRows, onSamePrice, onStartFromRates,
+  rows, finishes, samePrice, onRows, onSamePrice, onStartFromRates, onLoadShopList,
 }: {
+  onLoadShopList: () => void;
   rows: SizeDraft[];
   finishes: Array<Pick<CustomFinish, 'id' | 'name'>>;
   samePrice: boolean;
@@ -133,6 +134,9 @@ export function SizeTable({
       <div className="row sz-tools">
         <button type="button" className="ad-btn" aria-expanded={pasting} onClick={() => setPasting((open) => !open)}>
           <ClipboardPaste size={14} aria-hidden="true" /> Paste a price list
+        </button>
+        <button type="button" className="ad-btn" onClick={onLoadShopList}>
+          <ListChecks size={14} aria-hidden="true" /> Load the shop price list
         </button>
         <button type="button" className="ad-btn" onClick={onStartFromRates}>
           <RefreshCw size={14} aria-hidden="true" /> Start from current rates

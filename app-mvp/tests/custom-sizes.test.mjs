@@ -18,7 +18,16 @@ const sizes = [
   { id: 'b', width: 24, height: 36, framedMinor: { black: 4_500_000, white: 4_500_000, walnut: 5_000_000, gold: 5_500_000, ornate: 6_500_000 }, canvasMinor: 2_000_000, carrier: 'bike' },
   { id: 'c', width: 36, height: 48, framedMinor: { black: 9_000_000, white: 9_000_000, walnut: 9_500_000, gold: 10_000_000, ornate: 12_000_000 }, canvasMinor: 0, carrier: 'van' },
 ];
-const table = { ...cf.DEFAULT_CUSTOM, mode: 'table', sizes, ownArtworkOffPct: 10 };
+// The five finishes these cases were written against, priced by area.
+const area = {
+  ...cf.DEFAULT_CUSTOM, mode: 'area', sizes: [],
+  finishes: [
+    { id: 'black', name: 'Slim black', rateMinor: 3_200 }, { id: 'white', name: 'Slim white', rateMinor: 3_200 },
+    { id: 'walnut', name: 'Walnut', rateMinor: 3_800 }, { id: 'gold', name: 'Brushed gold', rateMinor: 4_400 },
+    { id: 'ornate', name: 'Ornate gold', rateMinor: 5_600 },
+  ],
+};
+const table = { ...area, mode: 'table', sizes, ownArtworkOffPct: 10 };
 const choice = (patch) => ({ width: 12, height: 16, finishId: 'black', print: true, qty: 1, ...patch });
 
 test('an exact list size uses its list price either way up', () => {
@@ -59,19 +68,19 @@ test('own artwork takes the shop discount, rounded up to ₦500; quantity multip
 });
 
 test('area mode is unchanged, and an empty table falls back to it', () => {
-  const area = cf.priceCustom(cf.DEFAULT_CUSTOM, choice({ width: 24, height: 36 }));
-  assert.equal(area.ok, true);
-  assert.equal(area.size, null);
+  const byArea = cf.priceCustom(area, choice({ width: 24, height: 36 }));
+  assert.equal(byArea.ok, true);
+  assert.equal(byArea.size, null);
   const empty = cf.priceCustom({ ...table, sizes: [] }, choice({ width: 24, height: 36 }));
-  assert.equal(empty.unitMinor, area.unitMinor);
+  assert.equal(empty.unitMinor, byArea.unitMinor);
 });
 
 test('the starting table reproduces the area prices exactly', () => {
-  const start = cf.tableFromRates(cf.DEFAULT_CUSTOM);
-  const switched = { ...cf.DEFAULT_CUSTOM, mode: 'table', sizes: start };
+  const start = cf.tableFromRates(area);
+  const switched = { ...area, mode: 'table', sizes: start };
   for (const [width, height] of cf.CUSTOM_SIZES) {
-    for (const finish of cf.DEFAULT_CUSTOM.finishes) {
-      const before = cf.priceCustom(cf.DEFAULT_CUSTOM, choice({ width, height, finishId: finish.id }));
+    for (const finish of area.finishes) {
+      const before = cf.priceCustom(area, choice({ width, height, finishId: finish.id }));
       const after = cf.priceCustom(switched, choice({ width, height, finishId: finish.id }));
       assert.equal(after.unitMinor, before.unitMinor, `${width}x${height} ${finish.id}`);
     }
@@ -81,7 +90,7 @@ test('the starting table reproduces the area prices exactly', () => {
 
 test('offered sizes follow the list, smallest first', () => {
   assert.deepEqual(cf.offeredSizes({ ...table, sizes: [sizes[2], sizes[0]] }), [[12, 16], [36, 48]]);
-  assert.deepEqual(cf.offeredSizes(cf.DEFAULT_CUSTOM), cf.CUSTOM_SIZES);
+  assert.deepEqual(cf.offeredSizes(area), cf.CUSTOM_SIZES);
 });
 
 test('a pasted WhatsApp price list is read line by line', () => {
@@ -122,9 +131,29 @@ test('canvas print only is priced from the canvas column, at canvas sizes only',
 });
 
 test('no canvas prices, or area mode: canvas is not sold online', () => {
-  assert.equal(cf.sellsCanvas(cf.DEFAULT_CUSTOM), false);
-  const price = cf.priceCustom(cf.DEFAULT_CUSTOM, choice({ canvas: true }));
+  assert.equal(cf.sellsCanvas(area), false);
+  const price = cf.priceCustom(area, choice({ canvas: true }));
   assert.equal(price.ok, false);
   assert.match(price.error, /WhatsApp/);
   assert.equal(cf.customLabel({ width: 12, height: 16, print: true, canvas: true }), '12 x 16 in, canvas print only, unframed');
+});
+
+test('the shop starts on its printed price list, one price in every colour', () => {
+  const shop = cf.DEFAULT_CUSTOM;
+  assert.equal(shop.mode, 'table');
+  assert.equal(shop.sizes.length, 27);
+  assert.deepEqual(shop.finishes.map((finish) => finish.name), ['Black', 'White', 'Gold', 'Brown']);
+  const listed = [[12, 16, 12_000], [24, 36, 40_000], [30, 40, 50_000], [36, 48, 70_000], [42, 90, 140_000], [16, 16, 15_000], [30, 70, 85_000]];
+  for (const [width, height, naira] of listed) {
+    for (const finish of shop.finishes) {
+      const price = cf.priceCustom(shop, choice({ width, height, finishId: finish.id }));
+      assert.equal(price.unitMinor, naira * 100, `${width}x${height} ${finish.id}`);
+      assert.equal(price.upsized, false);
+    }
+  }
+  // 5 x 7 is off the list (bulk only); anything past 42 x 90 goes to WhatsApp.
+  assert.equal(cf.priceCustom(shop, choice({ width: 5, height: 7 })).ok, false);
+  assert.equal(cf.priceCustom(shop, choice({ width: 48, height: 96 })).ok, false);
+  // Rows made for the finishes a shop already has carry a price for each of them.
+  assert.deepEqual(cf.shopPriceList(['walnut', 'ornate'])[0].framedMinor, { walnut: 1_200_000, ornate: 1_200_000 });
 });

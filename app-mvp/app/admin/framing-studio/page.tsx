@@ -7,7 +7,7 @@ import { money } from '@/data/catalogue';
 import type { Settings } from '@/data/settings';
 import { fetchSettings, saveSettings } from '@/lib/admin-client';
 import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
-import { finishColor, priceCustom, tableFromRates, offeredSizes, type CustomPricing } from '@/data/custom-frame';
+import { finishColor, priceCustom, shopPriceList, tableFromRates, offeredSizes, type CustomPricing } from '@/data/custom-frame';
 import { SizeTable, draftSizes, sizeProblem, sizesFromDraft, type SizeDraft } from '@/components/admin-size-table';
 
 type CustomDraft = {
@@ -118,6 +118,11 @@ export default function FramingStudio() {
     });
     return { ...current, samePrice: same, sizes };
   });
+  const loadShopList = () => {
+    if (custom.sizes.length && !window.confirm('Replace the sizes and prices below with the shop price list? Nothing changes on the website until you save.')) return;
+    const { rows, samePrice } = draftSizes(shopPriceList(custom.finishes.map((finish) => finish.id)));
+    setCustom((current) => current && ({ ...current, mode: 'table', sizes: rows, samePrice }));
+  };
   const startFromRates = () => {
     if (custom.sizes.length && !window.confirm('Replace the current price list with prices worked out from the per square inch rates?')) return;
     const { rows, samePrice } = draftSizes(tableFromRates({ ...customPricing(), mode: 'area' }));
@@ -181,7 +186,7 @@ export default function FramingStudio() {
         {table ? (
           <>
             <SizeTable rows={custom.sizes} finishes={custom.finishes} samePrice={custom.samePrice}
-              onRows={setSizes} onSamePrice={setSamePrice} onStartFromRates={startFromRates} />
+              onRows={setSizes} onSamePrice={setSamePrice} onStartFromRates={startFromRates} onLoadShopList={loadShopList} />
             <div className="row no-grid">
               <label>Own artwork, % off<input className="ad-input" value={custom.ownOff} inputMode="numeric" placeholder="0"
                 onChange={(e) => setCustom({ ...custom, ownOff: e.target.value.replace(/[^\d]/g, '') })} /></label>

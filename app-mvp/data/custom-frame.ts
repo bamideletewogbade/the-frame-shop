@@ -25,7 +25,7 @@ export type CustomFinish = {
   rateMinor: number;
 };
 
-const FINISH_COLORS: Record<string, string> = { black: '#1C1A17', white: '#F4F1EA', walnut: '#5A3B25', gold: '#B38B45', ornate: '#A67C2E' };
+const FINISH_COLORS: Record<string, string> = { black: '#1C1A17', white: '#F4F1EA', walnut: '#5A3B25', brown: '#5A3B25', gold: '#B38B45', ornate: '#A67C2E' };
 export const finishColor = (finish: Pick<CustomFinish, 'id' | 'color'>) =>
   finish.color && /^#[0-9a-f]{6}$/i.test(finish.color) ? finish.color : FINISH_COLORS[finish.id] ?? '#1C1A17';
 
@@ -73,24 +73,53 @@ export type CustomPricing = {
 };
 
 /**
- * Starting rates, worked back from her own catalogue: a 24 x 36 in printed
- * portrait in black sells for about ₦45,000, which is roughly ₦52 a square
- * inch all in. She changes these in Settings.
+ * The shop's printed price list of 15 November 2026: width, height, naira.
+ * One price per size, whatever the frame colour (black, white, gold, brown).
+ * 5 x 7 is no longer on the list; that size is bulk orders only, on WhatsApp.
+ *
+ * This is the starting point and the "Load the shop price list" button in
+ * the Framing studio. What the site charges is whatever is saved there.
+ */
+export const SHOP_PRICE_LIST: Array<[number, number, number]> = [
+  [12, 16, 12_000], [16, 20, 15_000], [18, 24, 20_000], [20, 30, 30_000], [24, 36, 40_000],
+  [24, 40, 45_000], [24, 48, 50_000], [30, 40, 50_000], [30, 48, 65_000], [36, 48, 70_000],
+  [30, 60, 70_000], [36, 60, 80_000], [36, 70, 90_000], [36, 84, 110_000], [42, 50, 80_000],
+  [42, 60, 85_000], [42, 70, 95_000], [42, 84, 120_000], [42, 90, 140_000],
+  // Other sizes
+  [16, 16, 15_000], [20, 20, 20_000], [24, 24, 30_000], [24, 30, 40_000], [20, 40, 40_000],
+  [24, 60, 65_000], [24, 70, 80_000], [30, 70, 85_000],
+];
+
+/** The printed price list as rows, the same price for each of the given finishes. */
+export function shopPriceList(finishIds: string[]): CustomSize[] {
+  return SHOP_PRICE_LIST.map(([width, height, naira]) => ({
+    id: `s${width}x${height}`,
+    width,
+    height,
+    framedMinor: Object.fromEntries(finishIds.map((id) => [id, naira * 100])),
+    canvasMinor: 0,
+    carrier: Math.max(width, height) >= 40 ? 'van' as const : 'bike' as const,
+  }));
+}
+
+/**
+ * How the studio starts: the printed price list, in the four frame colours
+ * on it. The per-square-inch rates are only used if she switches to pricing
+ * by area. She changes all of it in the Framing studio.
  */
 export const DEFAULT_CUSTOM: CustomPricing = {
   enabled: true,
-  mode: 'area',
-  sizes: [],
+  mode: 'table',
+  sizes: shopPriceList(['black', 'white', 'gold', 'brown']),
   ownArtworkOffPct: 0,
   studioTitle: "The framing studio",
   studioIntro: "Make it yours. Bring your artwork, choose a size and finish, and watch your frame take shape.",
   allowSpacePreview: true,
   finishes: [
-    { id: 'black', name: 'Slim black', rateMinor: 3_200 },
-    { id: 'white', name: 'Slim white', rateMinor: 3_200 },
-    { id: 'walnut', name: 'Walnut', rateMinor: 3_800 },
-    { id: 'gold', name: 'Brushed gold', rateMinor: 4_400 },
-    { id: 'ornate', name: 'Ornate gold', rateMinor: 5_600 },
+    { id: 'black', name: 'Black', rateMinor: 3_200 },
+    { id: 'white', name: 'White', rateMinor: 3_200 },
+    { id: 'gold', name: 'Gold', rateMinor: 4_400 },
+    { id: 'brown', name: 'Brown', rateMinor: 3_800 },
   ],
   printRateMinor: 2_000,
   minimumMinor: 1_500_000,
