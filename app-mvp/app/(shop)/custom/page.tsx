@@ -23,7 +23,7 @@ export default async function CustomPage({ searchParams }: { searchParams: Promi
     { q: 'How long does it take?', a: `Production takes ${custom.leadDays} working ${custom.leadDays === 1 ? 'day' : 'days'}. After that, delivery within Lagos is ${lagosTime(delivery)}, and outside Lagos takes ${outsideTime(delivery)}, depending on distance. You can also pick it up at ${business.address}.` },
     { q: 'Why can’t I select certain sizes?', a: 'Each image has a maximum print size at which it can maintain its sharpness and quality. Larger sizes are automatically disabled if the image cannot support them, ensuring that every print comes out clear, sharp and beautiful.' },
     ...(sellsCanvas(custom) ? [{ q: 'Can I order the print without a frame?', a: 'Yes. Select "Print only" above and we print your picture on canvas, without a frame.' }] : []),
-    { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order, and production begins once payment is confirmed. If you pick up at the studio, you can choose to pay there instead: send your order to us on WhatsApp, we confirm it before we make it, and you pay when you collect it.' },
+    { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order. Production begins once payment is confirmed.' },
   ];
 
   return (
