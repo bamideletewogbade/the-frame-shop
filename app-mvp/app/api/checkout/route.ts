@@ -7,7 +7,7 @@ import { money } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
 import { isCustomerNumber } from '@/lib/phone';
 import { getSettings } from '@/lib/settings';
-import { matchZone } from '@/data/settings';
+import { deliveryFee, matchZone, PAY_IN_STORE_NOTE, VAN_INCHES } from '@/data/settings';
 import type { OrderItem } from '@/data/admin-store';
 
 export const POST = withMaybeCustomer('checkout', async (request, customer) => {
@@ -30,8 +30,12 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
   if (fulfilment === 'delivery' && !rawArea) return fail('Please enter your area for delivery.');
   const area = fulfilment === 'collection' ? (rawArea || 'Studio pickup') : rawArea!;
   const address = fulfilment === 'collection' ? '' : (text(input.address, 300) ?? '');
+  if (fulfilment === 'delivery' && !address) return fail('Please enter your street address or a landmark for delivery.');
+  // Pay at the studio is for pickup only: the shop confirms it on WhatsApp first.
+  const payInStore = fulfilment === 'collection' && input.payAt === 'store';
 
   const items: OrderItem[] = [];
+  let van = false;
   const raw = Array.isArray(input.items) ? input.items.slice(0, 40) : [];
   const [products, settings] = await Promise.all([liveProducts(), getSettings()]);
 
@@ -39,6 +43,7 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
     const line = (entry ?? {}) as Record<string, unknown>;
     const product = products.find((candidate) => candidate.slug === String(line.slug ?? line.productSlug ?? ''));
     if (!product) continue;
+    if (Math.max(product.dims.width, product.dims.height) >= VAN_INCHES) van = true;
     items.push({
       productSlug: product.slug,
       name: product.name,
@@ -52,7 +57,8 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
   if (!items.length) return fail('Your cart is empty.');
 
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, settings.zones) : null;
-  const deliveryMinor = matchedZone ? matchedZone.feeMinor : 0;
+  const deliveryMinor = deliveryFee(matchedZone, van);
+  const userNote = text(input.note, 400);
 
   let order;
   try {
@@ -66,7 +72,11 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
       channel: 'shop',
       items,
       deliveryMinor,
-      note: text(input.note, 400),
+      note: [
+        payInStore ? PAY_IN_STORE_NOTE : '',
+        fulfilment === 'delivery' && !matchedZone ? `Delivery fee not set for "${area}": quote it on WhatsApp before dispatch.` : '',
+        userNote ? (payInStore || (fulfilment === 'delivery' && !matchedZone) ? `Note: ${userNote}` : userNote) : '',
+      ].filter(Boolean).join('\n'),
     });
   } catch (error) {
     if (error instanceof OutOfStock) return fail(error.message, 409);
@@ -85,7 +95,7 @@ export const POST = withMaybeCustomer('checkout', async (request, customer) => {
     whatsapp: `Hello! I have placed order ${order.reference} on the website.\n\n`
       + items.map((item) => `${item.qty} x ${item.name}, ${item.sizeLabel}, ${item.finish}`).join('\n')
       + `\n\nTotal: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}`
-      + `\n${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}`
+      + `\n${fulfilment === 'collection' ? `Fulfilment: Studio pickup${payInStore ? ', paying at the studio' : ''}` : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}`
       + `\nName: ${name}`,
   }, { status: 201 });
 });

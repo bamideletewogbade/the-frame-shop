@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Lock, MessageCircle } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
-import { SavedAddressPicker } from '@/components/saved-address-picker';
+import { FulfilmentPicker, type Fulfilment, type PayAt } from '@/components/fulfilment-picker';
 import { useAccount } from '@/components/account';
 import { useCart } from '@/components/cart';
 import { useCatalogue } from '@/components/catalogue';
 import { money, soldOut } from '@/data/catalogue';
-import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, dayRange, deliveryFee, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
 import { rememberOrder } from '@/lib/device-orders';
 
 const DEFAULT_WHATSAPP = '2348168572880';
@@ -30,7 +30,8 @@ export function Checkout({
   const { productBySlug } = useCatalogue();
 
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [fulfilment, setFulfilment] = useState<'delivery' | 'collection'>('delivery');
+  const [fulfilment, setFulfilment] = useState<Fulfilment>('delivery');
+  const [payAt, setPayAt] = useState<PayAt>('online');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -47,8 +48,11 @@ export function Checkout({
     return product ? [{ ...line, product }] : [];
   });
   const subtotal = rows.reduce((sum, row) => sum + row.product.priceMinor * row.qty, 0);
+  // The same rules the server uses: the zone the area falls in, plus its van extra for a large piece.
+  const van = rows.some((row) => Math.max(row.product.dims.width, row.product.dims.height) >= VAN_INCHES);
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
-  const deliveryMinor = fulfilment === 'collection' ? 0 : matchedZone ? matchedZone.feeMinor : 0;
+  const deliveryMinor = fulfilment === 'collection' ? 0 : deliveryFee(matchedZone, van);
+  const payInStore = fulfilment === 'collection' && payAt === 'store';
   const total = subtotal + deliveryMinor;
   const count = rows.reduce((sum, row) => sum + row.qty, 0);
   const short = rows.some((row) => soldOut(row.product) || (!row.product.madeToOrder && typeof row.product.stock === 'number' && row.qty > row.product.stock));
@@ -84,6 +88,7 @@ export function Checkout({
           phone,
           email: email.trim() || customer?.email || '',
           fulfilment,
+          payAt: payInStore ? 'store' : 'online',
           area: fulfilment === 'collection' ? 'Studio pickup' : area,
           address: fulfilment === 'collection' ? '' : address,
           note,
@@ -121,7 +126,7 @@ export function Checkout({
   }
 
   if (leaving) {
-    return <div className="ck-wait"><Lock size={18} /> Order placed. Opening secure payment…</div>;
+    return <div className="ck-wait"><Lock size={18} /> Order placed. {payInStore ? 'Opening your order…' : 'Opening secure payment…'}</div>;
   }
 
   if (!loaded || !ready) return <div className="ck-wait">Loading your cart…</div>;
@@ -136,10 +141,10 @@ export function Checkout({
   }
 
   const deliveryLabel = fulfilment === 'collection'
-    ? 'Free (Studio pickup)'
+    ? (payInStore ? 'Free · pay at the studio' : 'Free (Studio pickup)')
     : matchedZone
-      ? `${money(matchedZone.feeMinor)}${matchedZone.days ? ` · ${matchedZone.days}` : ''}`
-      : 'Confirmed for your area';
+      ? `${money(deliveryMinor)}${matchedZone.days ? ` · ${matchedZone.days}` : ''}`
+      : area.trim() ? 'Quoted on WhatsApp' : 'Choose your area';
 
   const summary = (
     <div className="ck-summary">
@@ -176,7 +181,7 @@ export function Checkout({
   );
 
   const signedIn = Boolean(customer);
-  const canSubmit = !busy && !short && phone.trim() && (fulfilment === 'collection' || area.trim()) && (signedIn || name.trim()) && (signedIn || email.trim());
+  const canSubmit = !busy && !short && phone.trim() && (fulfilment === 'collection' || (area.trim() && address.trim())) && (signedIn || name.trim()) && (signedIn || email.trim());
 
   return (
     <div className="ck">
@@ -219,35 +224,11 @@ export function Checkout({
 
           <fieldset>
             <legend>How should we get this to you?</legend>
-            <div className="cf-choices is-two" role="radiogroup" aria-label="Delivery or pickup">
-              <button type="button" role="radio" aria-checked={fulfilment === 'delivery'} aria-pressed={fulfilment === 'delivery'} onClick={() => setFulfilment('delivery')}>
-                <b>Deliver to me</b>
-                <small>Lagos in {dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in {dayRange(delivery.nationwideMin, delivery.nationwideMax)}</small>
-              </button>
-              <button type="button" role="radio" aria-checked={fulfilment === 'collection'} aria-pressed={fulfilment === 'collection'} onClick={() => setFulfilment('collection')}>
-                <b>Pick up at studio</b>
-                <small>{shopAddress}</small>
-              </button>
-            </div>
-
-            {fulfilment === 'delivery' ? (
-              <>
-                <SavedAddressPicker onChoose={(a) => {
-                  setArea(a.area);
-                  setAddress(a.address);
-                  if (a.phone) setPhone(a.phone);
-                }} />
-                <label>Area or town
-                  <input className="acc-input" required value={area} autoComplete="address-level2" placeholder="e.g. Lekki Phase 1, Ikeja, Yaba" onChange={(event) => setArea(event.target.value)} />
-                  {matchedZone ? (
-                    <small className="ck-zone-match">Matched {matchedZone.name} delivery: <b>{money(matchedZone.feeMinor)}</b>{matchedZone.days ? ` (${matchedZone.days})` : ''}</small>
-                  ) : null}
-                </label>
-                <label><span>Street address or landmark <span className="co-opt">(optional)</span></span>
-                  <input className="acc-input" value={address} autoComplete="street-address" placeholder="House number, street or landmark" onChange={(event) => setAddress(event.target.value)} />
-                </label>
-              </>
-            ) : null}
+            <FulfilmentPicker zones={zones} shopAddress={shopAddress}
+              deliveryHint={`Lagos in ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in ${dayRange(delivery.nationwideMin, delivery.nationwideMax)}`}
+              fulfilment={fulfilment} onFulfilment={setFulfilment} payAt={payAt} onPayAt={setPayAt}
+              area={area} onArea={setArea} address={address} onAddress={setAddress} onPhone={setPhone}
+              zone={matchedZone} feeMinor={deliveryMinor} van={van} />
 
             <label><span>Order note <span className="co-opt">(optional)</span></span>
               <input className="acc-input" value={note} placeholder="Gate code, delivery time, gift note" onChange={(event) => setNote(event.target.value)} />
@@ -260,9 +241,13 @@ export function Checkout({
           {short ? <p className="acc-error" role="alert">An item in your cart has fewer left in stock. <button type="button" className="co-link" onClick={() => openCart(true)}>Edit cart</button> to continue.</p> : null}
 
           <button type="submit" className="btn btn-solid ck-go" disabled={!canSubmit}>
-            <Lock size={16} /> {busy ? 'Placing order…' : <><span className="ck-go-long">Continue to payment</span><span className="ck-go-short">Pay</span> · {money(total)}</>}
+            {payInStore
+              ? <><MessageCircle size={16} /> {busy ? 'Placing order…' : <>Place order · {money(total)}</>}</>
+              : <><Lock size={16} /> {busy ? 'Placing order…' : <><span className="ck-go-long">Continue to payment</span><span className="ck-go-short">Pay</span> · {money(total)}</>}</>}
           </button>
-          <p className="ck-note">Pay securely by card or bank transfer on the next screen.</p>
+          <p className="ck-note">{payInStore
+            ? 'Next, send the order to us on WhatsApp. You pay when you collect it.'
+            : 'Pay securely by card or bank transfer on the next screen.'}</p>
         </form>
 
         <div className="ck-foot">

@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, MessageCircle, Minus, Plus } from '@/lib/icons'; // Check: the order-saved tick
-import { SavedAddressPicker } from '@/components/saved-address-picker';
+import { FulfilmentPicker, type Fulfilment, type PayAt } from '@/components/fulfilment-picker';
 import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
-import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, dayRange, deliveryFee, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
 import { finishColor, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 import { isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 import { PicturePicker } from '@/components/picture-picker';
@@ -62,7 +62,8 @@ export function CustomFrame({
   const picked = gallery.find((image) => image.id === pickedId);
 
   const [ordering, setOrdering] = useState(false);
-  const [fulfilment, setFulfilment] = useState<'delivery' | 'collection'>('delivery');
+  const [fulfilment, setFulfilment] = useState<Fulfilment>('delivery');
+  const [payAt, setPayAt] = useState<PayAt>('online');
   const [area, setArea] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -157,8 +158,11 @@ export function CustomFrame({
     const result = priceCustom(pricing, { width, height, finishId: id, print: true, qty: 1 });
     return result.ok || !result.error.includes('is not made');
   };
+  // The same rules the server uses: the zone the area falls in, plus its van extra for a large size.
+  const van = price.ok && price.size ? price.size.carrier === 'van' : Math.max(width, height) >= VAN_INCHES;
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
-  const deliveryMinor = fulfilment === 'collection' ? 0 : matchedZone ? matchedZone.feeMinor : 0;
+  const deliveryMinor = fulfilment === 'collection' ? 0 : deliveryFee(matchedZone, van);
+  const payInStore = fulfilment === 'collection' && payAt === 'store';
   const grandTotal = price.ok ? price.totalMinor + deliveryMinor : 0;
 
   function chooseKind(next: 'print' | 'canvas') {
@@ -201,6 +205,7 @@ export function CustomFrame({
           qty,
           galleryId: picked.id,
           fulfilment,
+          payAt: payInStore ? 'store' : 'online',
           area: fulfilment === 'collection' ? 'Studio pickup' : area,
           address: fulfilment === 'collection' ? '' : address,
           phone,
@@ -404,33 +409,11 @@ export function CustomFrame({
                   ) : null}
                 </div>
 
-                <div className="cf-choices is-two" role="radiogroup" aria-label="Delivery or pickup">
-                  <button type="button" role="radio" aria-checked={fulfilment === 'delivery'} aria-pressed={fulfilment === 'delivery'} onClick={() => setFulfilment('delivery')}>
-                    <b>Deliver to me</b><small>Lagos in {dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in {dayRange(delivery.nationwideMin, delivery.nationwideMax)}, once it is made</small>
-                  </button>
-                  <button type="button" role="radio" aria-checked={fulfilment === 'collection'} aria-pressed={fulfilment === 'collection'} onClick={() => setFulfilment('collection')}>
-                    <b>Pick up at studio</b><small>{shopAddress}</small>
-                  </button>
-                </div>
-
-                {fulfilment === 'delivery' ? (
-                  <>
-                    <SavedAddressPicker onChoose={(a) => {
-                      setArea(a.area);
-                      setAddress(a.address);
-                      if (a.phone) setPhone(a.phone);
-                    }} />
-                    <label>Area or town
-                      <input className="acc-input" required value={area} placeholder="e.g. Lekki Phase 1, Ikeja, Yaba" onChange={(event) => setArea(event.target.value)} />
-                      {matchedZone ? (
-                        <small className="ck-zone-match">Matched {matchedZone.name} delivery: <b>{money(matchedZone.feeMinor)}</b>{matchedZone.days ? ` (${matchedZone.days})` : ''}</small>
-                      ) : null}
-                    </label>
-                    <label><span>Street address or landmark <span className="muted">(optional)</span></span>
-                      <input className="acc-input" value={address} placeholder="House number, street or landmark" onChange={(event) => setAddress(event.target.value)} />
-                    </label>
-                  </>
-                ) : null}
+                <FulfilmentPicker zones={zones} shopAddress={shopAddress}
+                  deliveryHint={`Lagos in ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in ${dayRange(delivery.nationwideMin, delivery.nationwideMax)}, once it is made`}
+                  fulfilment={fulfilment} onFulfilment={setFulfilment} payAt={payAt} onPayAt={setPayAt}
+                  area={area} onArea={setArea} address={address} onAddress={setAddress} onPhone={setPhone}
+                  zone={matchedZone} feeMinor={deliveryMinor} van={van} />
 
                 <label><span>Order note <span className="muted">(optional)</span></span>
                   <input className="acc-input" value={note} placeholder="Date needed, gift note…" onChange={(event) => setNote(event.target.value)} />
@@ -440,10 +423,12 @@ export function CustomFrame({
                 {error ? <p className="cf-err" role="alert">{error}</p> : null}
 
                 <button type="submit" className="btn btn-solid"
-                  disabled={busy || !picked || !price.ok || (fulfilment === 'delivery' && !area.trim()) || !phone.trim() || (!customer && (!name.trim() || !email.trim()))}>
-                  {busy ? 'Placing order…' : `Continue to payment · ${money(grandTotal)}`}
+                  disabled={busy || !picked || !price.ok || (fulfilment === 'delivery' && (!area.trim() || !address.trim())) || !phone.trim() || (!customer && (!name.trim() || !email.trim()))}>
+                  {busy ? 'Placing order…' : payInStore ? `Place order · ${money(grandTotal)}` : `Continue to payment · ${money(grandTotal)}`}
                 </button>
-                <small className="muted">Pay in full securely by card or bank transfer on the next screen.</small>
+                <small className="muted">{payInStore
+                  ? 'Next, send the order to us on WhatsApp. We confirm it before we make it, and you pay when you collect it.'
+                  : 'Pay in full securely by card or bank transfer on the next screen.'}</small>
               </>
             )}
           </form>

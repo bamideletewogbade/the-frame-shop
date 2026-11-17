@@ -6,7 +6,7 @@ import { db } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
 import { isCustomerNumber } from '@/lib/phone';
 import { money } from '@/data/catalogue';
-import { matchZone } from '@/data/settings';
+import { deliveryFee, matchZone, PAY_IN_STORE_NOTE, VAN_INCHES } from '@/data/settings';
 import { customLabel, priceCustom, sizeName } from '@/data/custom-frame';
 import { printsSharp, sharpLimit } from '@/data/gallery';
 import { orderableGalleryImage } from '@/lib/gallery';
@@ -64,6 +64,9 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   if (fulfilment === 'delivery' && !rawArea) return fail('Please enter your area for delivery.');
   const area = fulfilment === 'collection' ? (rawArea || 'Studio pickup') : rawArea!;
   const address = fulfilment === 'collection' ? '' : (text(input.address, 300) ?? '');
+  if (fulfilment === 'delivery' && !address) return fail('Please enter your street address or a landmark for delivery.');
+  // Pay at the studio is for pickup only: the shop confirms it on WhatsApp before making it.
+  const payInStore = fulfilment === 'collection' && input.payAt === 'store';
 
   const photoId = picture ? '' : text(input.photoId, 60);
   let photo = '';
@@ -79,7 +82,13 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const lineName = picture ? `${baseName}: ${picture.title}` : baseName;
   const userNote = text(input.note, 400);
 
+  const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
+  const van = price.size ? price.size.carrier === 'van' : Math.max(choice.width, choice.height) >= VAN_INCHES;
+  const deliveryMinor = deliveryFee(matchedZone, van);
+
   const note = [
+    payInStore ? PAY_IN_STORE_NOTE : '',
+    fulfilment === 'delivery' && !matchedZone ? `Delivery fee not set for "${area}": quote it on WhatsApp before dispatch.` : '',
     canvas ? 'PRINT ONLY. Print on canvas; do not frame or mount.' : choice.finishId ? `Frame colour: ${price.finish.name}.` : 'Frame colour was not chosen online. Confirm it with the customer.',
     picture?.sample ? `SAMPLE picture: "${picture.title}" (${picture.originalUrl}). A test picture, not a print-quality file.` : '',
     picture && !picture.sample ? `Collection picture: "${picture.title}" (${picture.widthPx} x ${picture.heightPx} px). Original: Admin, Image collection, download.` : '',
@@ -90,9 +99,6 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     userNote ? `Note: ${userNote}` : '',
     photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : '',
   ].filter(Boolean).join('\n');
-
-  const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
-  const deliveryMinor = matchedZone ? matchedZone.feeMinor : 0;
 
   try {
     const order = await createOrder({
@@ -125,7 +131,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
         + `${qty} x ${lineName} — ${sizeLabel}${!canvas && choice.finishId ? `, ${price.finish.name} frame` : ''}\n`
         + `Total: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}\n`
         + (picture ? `Picture: "${picture.title}" from your collection.\n` : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
-        + `${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,
+        + `${fulfilment === 'collection' ? `Fulfilment: Studio pickup${payInStore ? ', paying at the studio' : ''}` : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,
     }, { status: 201 });
   } catch (error) {
     return caught('custom POST', error);

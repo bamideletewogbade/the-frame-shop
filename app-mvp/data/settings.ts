@@ -31,9 +31,44 @@ export type Zone = {
   /** Places in this zone, comma separated: "Lekki, Ikoyi, Victoria Island, VI, Ajah". */
   places: string;
   feeMinor: number;
+  /** Added to the fee when the order has a van-sized piece (longest side 40 in or more). 0: no extra. */
+  vanExtraMinor: number;
   /** How long it takes, in the customer's words: "2 to 3 days". */
   days: string;
 };
+
+/** A piece this long on its longest side goes out by van, not on a dispatch bike. */
+export const VAN_INCHES = 40;
+
+/** The delivery fee for a zone. No zone (an area not on the list) is 0 here: the shop quotes it on WhatsApp. */
+export const deliveryFee = (zone: Zone | null, van: boolean) => (zone ? zone.feeMinor + (van ? zone.vanExtraMinor : 0) : 0);
+
+/**
+ * The places a customer can pick from, zone by zone, each place once.
+ * Zone order is kept (the first matching zone wins), places sorted A to Z.
+ */
+export function deliveryPlaces(zones: Zone[]): Array<{ zone: Zone; places: string[] }> {
+  const seen = new Set<string>();
+  return zones.map((zone) => {
+    const places = zone.places.split(',').map((place) => place.trim()).filter((place) => {
+      const key = place.toLowerCase();
+      if (!place || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => a.localeCompare(b));
+    return { zone, places };
+  }).filter((entry) => entry.places.length);
+}
+
+/**
+ * Pick up and pay at the studio. The order is saved like any other, then the
+ * customer sends it on WhatsApp and the shop confirms it before making it.
+ * The flag rides on the first line of the order note, which the workshop
+ * already reads, so no new column is needed.
+ */
+export const PAY_IN_STORE = 'PAY AT STUDIO on pickup.';
+export const PAY_IN_STORE_NOTE = `${PAY_IN_STORE} Confirm the order with the customer on WhatsApp before making it.`;
+export const paysInStore = (note: string | undefined) => (note ?? '').startsWith(PAY_IN_STORE);
 
 /**
  * How long delivery takes, in working days, set once in Settings and shown

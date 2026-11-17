@@ -3,6 +3,7 @@ import { PayForm } from '@/components/pay-form';
 import { money } from '@/data/catalogue';
 import { confirmPayment, payState } from '@/lib/online-payments';
 import { getSettings } from '@/lib/settings';
+import { paysInStore } from '@/data/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +63,18 @@ export default async function PayPage({ params, searchParams }: {
 
   const { order } = state;
   const firstName = order.customerName.split(' ')[0];
+  // Pick up and pay at the studio: the next step is WhatsApp, not the card form.
+  const inStore = order.fulfilment === 'collection' && paysInStore(order.note) && order.status !== 'cancelled';
+  const storeMessage = [
+    `Hello! I have placed order ${order.reference} on the website. I will pick it up and pay at the studio.`,
+    '',
+    ...order.items.map((item) => `${item.qty} x ${item.name}${[item.sizeLabel, item.finish].filter(Boolean).length ? `, ${[item.sizeLabel, item.finish].filter(Boolean).join(', ')}` : ''}`),
+    '',
+    `Total: ${money(state.totalMinor)}`,
+    `Name: ${order.customerName}`,
+    'Please confirm when it will be ready for pickup.',
+  ].join('\n');
+  const storeLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent(storeMessage)}`;
 
   return (
     <main className="shell section pay-page">
@@ -69,7 +82,7 @@ export default async function PayPage({ params, searchParams }: {
       <h1>{state.dueMinor <= 0 ? 'Paid in full' : `Hello ${firstName}`}</h1>
 
       {query.placed && !outcome ? (
-        <p className="pay-banner is-ok" role="status"><Check size={16} /> Order {order.reference} is saved. Complete your payment below.</p>
+        <p className="pay-banner is-ok" role="status"><Check size={16} /> Order {order.reference} is saved. {inStore ? 'One more step: send it to us on WhatsApp.' : 'Complete your payment below.'}</p>
       ) : null}
 
       {outcome === 'paid' ? (
@@ -90,7 +103,7 @@ export default async function PayPage({ params, searchParams }: {
         <div className="pay-line is-muted">
           {order.fulfilment === 'collection' ? (
             <>
-              <span>Studio pickup<small>{business.address}</small></span>
+              <span>Studio pickup{inStore ? ', pay at the studio' : ''}<small>{business.address}</small></span>
               <b>Free</b>
             </>
           ) : (
@@ -107,6 +120,20 @@ export default async function PayPage({ params, searchParams }: {
 
       {state.dueMinor <= 0 ? (
         <p className="muted">Your order is paid in full. <a href="/account">View your orders</a>.</p>
+      ) : inStore ? (
+        <div className="pay-store">
+          <h2>Pay when you pick up</h2>
+          <p>Send your order to the studio on WhatsApp. We will confirm it and tell you when it is ready. You pay {money(state.dueMinor)} when you collect it at {business.address}.</p>
+          <a className="btn btn-solid pay-store-go" href={storeLink} target="_blank" rel="noreferrer">
+            <MessageCircle size={18} /> Send order on WhatsApp
+          </a>
+          {state.blocked ? null : (
+            <details className="pay-store-online">
+              <summary>Prefer to pay online now?</summary>
+              <PayForm orderId={order.id} dueMinor={state.dueMinor} email={state.email} />
+            </details>
+          )}
+        </div>
       ) : state.blocked ? (
         <div className="pay-off">
           <p>{state.blocked}</p>

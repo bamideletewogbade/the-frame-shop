@@ -16,7 +16,8 @@ const toDraft = (d: Delivery): DeliveryDraft => Object.fromEntries(Object.entrie
 const kobo = (value: string) => Math.round(Number(value) * 100);
 export default function AdminSettings() {
   const [business, setBusiness] = useState<Business | null>(null);
-  const [zones, setZones] = useState<Array<Zone & { fee: string }>>([]);
+  const [zones, setZones] = useState<Array<Zone & { fee: string; van: string }>>([]);
+  const zoneDraft = (z: Zone) => ({ ...z, fee: String(z.feeMinor / 100), van: z.vanExtraMinor ? String(z.vanExtraMinor / 100) : '' });
   const [delivery, setDelivery] = useState<DeliveryDraft | null>(null);
   const [payments, setPayments] = useState<PaymentsStatus | null>(null);
   const [saving, setSaving] = useState<Section | ''>('');
@@ -25,18 +26,18 @@ export default function AdminSettings() {
   useEffect(() => {
     fetchSettings(false).then(({settings, payments}) => {
       setBusiness(settings.business);
-      setZones(settings.zones.map((z) => ({ ...z, fee: String(z.feeMinor / 100) })));
+      setZones(settings.zones.map(zoneDraft));
       setDelivery(toDraft(settings.delivery));
       setPayments(payments ?? null);
     }).catch((e: Error) => setError(e.message));
   }, []);
   const setB = <K extends keyof Business>(key: K, value: Business[K]) => setBusiness((b) => b && ({ ...b, [key]: value }));
-  const setZone = (id: string, patch: Partial<Zone & { fee: string }>) => setZones((zs) => zs.map((z) => z.id === id ? { ...z, ...patch } : z));
+  const setZone = (id: string, patch: Partial<Zone & { fee: string; van: string }>) => setZones((zs) => zs.map((z) => z.id === id ? { ...z, ...patch } : z));
   async function save(section: Section) {
     if (saving || !business) return;
     setSaving(section); setSaved(''); setError('');
     try {
-      if (section === 'zones' && zones.some((z) => !z.name.trim() || !z.fee.trim() || !Number.isFinite(Number(z.fee)) || Number(z.fee) < 0)) throw new Error('Give each delivery zone a name and a valid delivery fee.');
+      if (section === 'zones' && zones.some((z) => !z.name.trim() || !z.fee.trim() || !Number.isFinite(Number(z.fee)) || Number(z.fee) < 0 || !Number.isFinite(Number(z.van || 0)) || Number(z.van || 0) < 0)) throw new Error('Give each delivery zone a name and a valid delivery fee.');
       if (section === 'delivery') {
         if (!delivery) return;
         const bad = Object.entries(delivery).find(([key, value]) => {
@@ -49,9 +50,9 @@ export default function AdminSettings() {
         setSaved(section);
         return;
       }
-      const next = section === 'business' ? await saveSettings('business', business) : await saveSettings('zones', zones.map(({fee, ...z}) => ({...z, feeMinor:kobo(fee)})));
+      const next = section === 'business' ? await saveSettings('business', business) : await saveSettings('zones', zones.map(({fee, van, ...z}) => ({...z, feeMinor:kobo(fee), vanExtraMinor:kobo(van || '0')})));
       if (section === 'business') setBusiness(next.business);
-      else setZones(next.zones.map((z) => ({ ...z, fee: String(z.feeMinor / 100) })));
+      else setZones(next.zones.map(zoneDraft));
       setSaved(section);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save settings.'); }
     finally { setSaving(''); }
@@ -101,13 +102,14 @@ export default function AdminSettings() {
       <div className="ad-panel">
         <header>
           <h2>Delivery zones</h2>
-          <small>{zones.length ? 'First matching zone wins' : 'None yet: delivery is quoted by hand'}</small>
+          <small>{zones.length ? 'Customers pick their area from these places at checkout. First matching zone wins.' : 'None yet: customers type their area and delivery is quoted on WhatsApp'}</small>
         </header>
         {zones.map((zone) => (
           <div className="row st-zone" key={zone.id}>
             <label>Zone<input className="ad-input" value={zone.name} placeholder="Island" onChange={(e) => setZone(zone.id, { name: e.target.value })} /></label>
             <label>Places in it, with commas<input className="ad-input" value={zone.places} placeholder="Lekki, Ikoyi, Victoria Island, VI, Ajah" onChange={(e) => setZone(zone.id, { places: e.target.value })} /></label>
             <label>Fee, naira<input className="ad-input" value={zone.fee} inputMode="numeric" placeholder="8000" onChange={(e) => setZone(zone.id, { fee: e.target.value })} /></label>
+            <label title="Added when the order has a piece 40 inches or more on its longest side">Extra for van, naira<input className="ad-input" value={zone.van} inputMode="numeric" placeholder="0" onChange={(e) => setZone(zone.id, { van: e.target.value })} /></label>
             <label>How long<input className="ad-input" value={zone.days} placeholder="2 to 3 days" onChange={(e) => setZone(zone.id, { days: e.target.value })} /></label>
             <button type="button" className="ad-btn" aria-label={`Remove ${zone.name || 'this zone'}`}
               onClick={() => setZones((current) => current.filter((entry) => entry.id !== zone.id))}><Trash2 size={14} /></button>
@@ -115,7 +117,7 @@ export default function AdminSettings() {
         ))}
         <div className="row st-foot">
           <button type="button" className="ad-btn" onClick={() => setZones((current) => [...current, {
-            id: `z${Date.now().toString(36)}`, name: '', places: '', feeMinor: 0, fee: '', days: '',
+            id: `z${Date.now().toString(36)}`, name: '', places: '', feeMinor: 0, vanExtraMinor: 0, fee: '', van: '', days: '',
           }])}>
             <Plus size={14} style={{ verticalAlign: -2 }} /> Add a zone
           </button>

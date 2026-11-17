@@ -94,11 +94,13 @@ function cleanZones(raw: unknown): Zone[] {
   return raw.slice(0, 40).map((entry, index) => {
     const input = record(entry);
     const fee = Math.round(Number(input.feeMinor));
+    const van = Math.round(Number(input.vanExtraMinor));
     return {
       id: text(input.id, 40) || `z${index + 1}`,
       name: text(input.name, 60),
       places: text(input.places, 400),
       feeMinor: Number.isFinite(fee) && fee >= 0 && fee <= 10_000_000_00 ? fee : 0,
+      vanExtraMinor: Number.isFinite(van) && van >= 0 && van <= 10_000_000_00 ? van : 0,
       days: text(input.days, 60),
     };
   }).filter((zone) => zone.name);

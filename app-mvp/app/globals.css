@@ -2167,6 +2167,34 @@ h1, .display { font-weight: 300; }
 @keyframes pp-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .pp-sheet[open] { animation: none; } .pp-tile { transition: none; } }
 
+/* ---- Delivery or pickup, and how to pay ---- */
+.fp { display: grid; gap: 14px; }
+.fp-area { display: grid; gap: 6px; }
+.fp-select { position: relative; display: block; }
+.fp-select select {
+  width: 100%; min-height: 52px; padding: 0 44px 0 14px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: #fff; color: var(--charcoal); font: inherit; font-size: 1rem; appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.fp-select select:invalid { color: var(--faint); }
+.fp-select select option, .fp-select select optgroup { color: var(--charcoal); }
+.fp-select::after {
+  content: ''; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -6px;
+  border-right: 2px solid var(--charcoal); border-bottom: 2px solid var(--charcoal); transform: rotate(45deg); pointer-events: none;
+}
+.fp-fee { display: block; margin: -4px 0 0; line-height: 1.45; padding: 10px 12px; border-radius: 8px; background: #E3EEDD; color: #2F6B2A; font-size: .875rem; }
+.fp-fee small { display: block; margin-top: 2px; color: inherit; opacity: .85; font-size: .8125rem; }
+.fp-fee.is-quote { background: #FBF1DD; color: #7A5513; }
+
+/* Pay at the studio: the WhatsApp step on the order page. */
+.pay-store { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.pay-store h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.pay-store > p { margin: 0; color: var(--warm); line-height: 1.5; }
+.pay-store-go { justify-content: center; gap: 8px; min-height: 52px; background: #138A4A; border-color: #138A4A; color: #fff; }
+.pay-store-go:hover { background: #0F743D; border-color: #0F743D; }
+.pay-store-online { border-top: 1px solid var(--line); padding-top: 12px; }
+.pay-store-online summary { cursor: pointer; font-size: .875rem; font-weight: 500; color: var(--charcoal); }
+.pay-store-online[open] summary { margin-bottom: 12px; }
+
 /* ---- Size picker: one dropdown, then which way up ---- */
 .szp { display: grid; gap: 10px; }
 .szp-select { position: relative; display: block; }
