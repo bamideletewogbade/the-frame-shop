@@ -6,7 +6,7 @@ import { SearchPanel } from '@/components/search-panel';
 import { useAccount } from '@/components/account';
 import { MapPin, Menu, MessageCircle, Phone, Search, UserRound, X } from '@/lib/icons';
 import { brands } from '@/data/catalogue';
-import { Logo, LogoLockup } from '@/components/logo';
+import { Logo } from '@/components/logo';
 
 /**
  * Renders nothing until the session is known.
@@ -75,7 +75,7 @@ export function Masthead() {
         </button>
 
         <a className="sh-mark" href="/" aria-label="The Frame Shop, home">
-          <LogoLockup />
+          <Logo width={118} title="" />
         </a>
 
         <nav id="site-nav" className="sh-nav" aria-label="Shop">

@@ -2499,9 +2499,8 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
 .sh-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 24px; min-height: 68px; }
 /* The shop's logo (components/logo.tsx): one colour, taken from `color`. */
 .sh-mark { color: var(--charcoal); }
-.logo-lockup { display: inline-flex; align-items: center; gap: .55em; font-size: 1.1875rem; white-space: nowrap; }
-.logo-lockup .logo-mark { flex: none; width: auto; height: 1.95em; }
-.logo-word { font-family: Montserrat, "Arial Black", Arial, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: .01em; line-height: 1; }
+/* The same full logo as the footer, in dark, as tall as the header allows. */
+.sh-mark .logo-full { display: block; flex: none; width: auto; height: 58px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .foot-logo { color: #FFFFFF; margin: 0 0 18px; }
 .foot-logo svg { display: block; }
@@ -2534,7 +2533,7 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
   .sh-row { grid-template-columns: auto 1fr auto; gap: 6px; min-height: 60px; }
   .sh-burger { display: inline-grid; margin-left: -10px; }
   /* On a phone the logo shrinks to fit beside the menu and the icons. */
-  .sh-mark .logo-lockup { font-size: 1rem; }
+  .sh-mark .logo-full { height: 50px; }
   .sh-nav {
     display: none; grid-column: 1 / -1; order: 10; flex-direction: column; gap: 0;
     padding: 6px 0 14px; border-top: 1px solid var(--line);
@@ -3368,13 +3367,6 @@ body.float-lift .conc-open { bottom: var(--float-lift, 134px) !important; }
 @media (max-width:380px) {
  .sh-row { grid-template-columns:auto minmax(0,1fr) auto; }
  .sh-mark { min-width:0; }
-}
-/* Phones: the name stacks on three lines beside the frame, as in the shop's own logo. */
-@media (max-width: 480px) {
-  .sh-mark .logo-lockup { font-size: 12.5px; gap: 7px; }
-  .sh-mark .logo-lockup .logo-mark { height: 3.3em; }
-  .sh-mark .logo-word { line-height: .98; }
-  .sh-mark .logo-word > span { display: block; }
 }
 
 /* ---- Custom studio: picture from the shop's collection -------------------- */

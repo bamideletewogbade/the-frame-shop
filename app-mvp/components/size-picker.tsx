@@ -41,7 +41,7 @@ export function SizePicker({ sizes, prices, tooBig, preset, landscape, onPreset,
               </option>
             );
           })}
-          <option value="own">My own size…</option>
+          {/* "My own size" is hidden for now (Nov 2026); the custom-size form behind it still works if this comes back. */}
         </select>
       </label>
 

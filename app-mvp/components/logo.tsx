@@ -10,11 +10,9 @@
  * width so the block keeps its shape while the fonts load.
  *
  * One colour, `currentColor`: dark on the white header, white on the footer
- * and the back office, set by the surrounding CSS. Three cuts for three sizes:
+ * and the back office, set by the surrounding CSS. Two cuts:
  *
- *   Logo        everything, for the footer, sign-in and anywhere roomy
- *   LogoLockup  frame and name on one line: the header, where the stacked
- *               logo would be too small to read on a phone
+ *   Logo        everything: the header, the footer and sign-in
  *   LogoMark    the frame alone: the back office menu and the browser tab
  */
 
@@ -57,30 +55,15 @@ function Name() {
 /** The whole logo, tagline included. Width in px; height follows. */
 export function Logo({ width = 180, title = 'The Frame Shop' }: { width?: number; title?: string }) {
   return (
-    <svg className="logo-full" width={width} height={Math.round(width * 418 / 772)} viewBox="130 304 772 418" role="img">
-      <title>{title}</title>
+    <svg className="logo-full" width={width} height={Math.round(width * 418 / 772)} viewBox="130 304 772 418"
+      role={title ? 'img' : undefined} aria-hidden={title ? undefined : true}>
+      {title ? <title>{title}</title> : null}
       <Frame />
       <Name />
       <text x={TAGLINE.x} y={TAGLINE.y} textLength={TAGLINE.width} lengthAdjust="spacingAndGlyphs" fill="currentColor" style={TAG}>
         {TAGLINE.text}
       </text>
     </svg>
-  );
-}
-
-/**
- * The header version: the frame with the name on one line beside it. The
- * stacked logo shrunk to header height makes each word about 6 px tall, too
- * small to read on a phone; one line in the same bold face reads at a glance.
- * Sized by the CSS font-size of `.logo-lockup`.
- */
-export function LogoLockup() {
-  return (
-    <span className="logo-lockup">
-      <LogoMark size={36} />
-      {/* One line on a wide screen; stacked like the original logo on a phone. */}
-      <span className="logo-word"><span>The</span> <span>Frame</span> <span>Shop</span></span>
-    </span>
   );
 }
 
