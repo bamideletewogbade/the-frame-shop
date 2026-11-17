@@ -88,9 +88,17 @@ export type Delivery = {
 /** "2 to 4", or "3" when both ends are the same. */
 export const dayRange = (min: number, max: number) => (min === max ? `${min}` : `${min} to ${max}`);
 
-/** "Lagos in 2 to 4 working days, nationwide in 3 to 7." */
+/** Lagos delivery time: "within 24 hours" for a one-day promise, otherwise "in 2 to 4 working days". */
+export const lagosTime = (d: Pick<Delivery, 'lagosMin' | 'lagosMax'>) =>
+  d.lagosMax <= 1 ? 'within 24 hours' : `in ${dayRange(d.lagosMin, d.lagosMax)} working days`;
+
+/** Outside Lagos: "3 to 5 working days". */
+export const outsideTime = (d: Pick<Delivery, 'nationwideMin' | 'nationwideMax'>) =>
+  `${dayRange(d.nationwideMin, d.nationwideMax)} working days`;
+
+/** "Lagos within 24 hours, outside Lagos 3 to 5 working days (depending on distance)." */
 export const deliveryLine = (d: Delivery) =>
-  `Lagos in ${dayRange(d.lagosMin, d.lagosMax)} working days, nationwide in ${dayRange(d.nationwideMin, d.nationwideMax)}`;
+  `Lagos ${lagosTime(d)}, outside Lagos ${outsideTime(d)} (depending on distance)`;
 
 /**
  * What the assistant may do, in groups a shop owner would recognise, rather
@@ -119,7 +127,8 @@ export type Settings = { business: Business; zones: Zone[]; delivery: Delivery; 
 
 export const DEFAULT_SETTINGS: Settings = {
   campaign: DEFAULT_CAMPAIGN,
-  delivery: { lagosMin: 2, lagosMax: 4, nationwideMin: 3, nationwideMax: 7, madeToOrderDays: 14 },
+  // The shop's times (17 Nov 2026): Lagos within 24 hours of production, outside Lagos 3 to 5 working days.
+  delivery: { lagosMin: 1, lagosMax: 1, nationwideMin: 3, nationwideMax: 5, madeToOrderDays: 14 },
   business: {
     name: 'The Frame Shop',
     whatsapp: '2348168572880',

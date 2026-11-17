@@ -7,7 +7,7 @@ import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
-import { DEFAULT_SETTINGS, dayRange, deliveryFee, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, deliveryFee, lagosTime, outsideTime, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
 import { finishColor, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 import { isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 import { PicturePicker } from '@/components/picture-picker';
@@ -359,7 +359,7 @@ export function CustomFrame({
                   {canvas ? 'Print only, no frame' : `Print & frame${finish ? ` · ${finish.name}` : ''}`}
                   {deliveryMinor > 0 ? ` · Includes ${money(deliveryMinor)} delivery` : ''}
                 </small>
-                <small><span className="cf-ready-long">Ready in ~{pricing.leadDays} working days.</span><span className="cf-ready-short">Ready in ~{pricing.leadDays} days</span></small>
+                <small><span className="cf-ready-long">Production takes {pricing.leadDays} working {pricing.leadDays === 1 ? 'day' : 'days'}.</span><span className="cf-ready-short">Made in {pricing.leadDays} working {pricing.leadDays === 1 ? 'day' : 'days'}</span></small>
               </>
             ) : <small className="cf-err">{price.error}</small>}
           </div>
@@ -410,7 +410,7 @@ export function CustomFrame({
                 </div>
 
                 <FulfilmentPicker zones={zones} shopAddress={shopAddress}
-                  deliveryHint={`Lagos in ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in ${dayRange(delivery.nationwideMin, delivery.nationwideMax)}, once it is made`}
+                  deliveryHint={`After production: Lagos ${lagosTime(delivery)}, outside Lagos ${outsideTime(delivery)} depending on distance`}
                   fulfilment={fulfilment} onFulfilment={setFulfilment} payAt={payAt} onPayAt={setPayAt}
                   area={area} onArea={setArea} address={address} onAddress={setAddress} onPhone={setPhone}
                   zone={matchedZone} feeMinor={deliveryMinor} van={van} />

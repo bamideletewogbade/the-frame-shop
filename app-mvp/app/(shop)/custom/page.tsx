@@ -1,6 +1,6 @@
 import { CustomFrame } from '@/components/custom-frame';
 import { getSettings } from '@/lib/settings';
-import { dayRange } from '@/data/settings';
+import { lagosTime, outsideTime } from '@/data/settings';
 import { shopGalleryOrSamples } from '@/lib/gallery';
 import type { GalleryImage } from '@/data/gallery';
 import { sellsCanvas } from '@/data/custom-frame';
@@ -20,10 +20,10 @@ export default async function CustomPage({ searchParams }: { searchParams: Promi
   const chosen = typeof query.image === 'string' ? query.image : '';
 
   const faq = [
-    { q: 'How long does it take?', a: `About ${custom.leadDays} working days in our workshop, plus ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days for Lagos delivery or ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} nationwide (or studio pickup at ${business.address}).` },
-    { q: 'Why can I not choose some sizes?', a: 'Each picture prints sharply up to a certain size. Sizes bigger than that are switched off for that picture, so every print comes out clear.' },
+    { q: 'How long does it take?', a: `Production takes ${custom.leadDays} working ${custom.leadDays === 1 ? 'day' : 'days'}. After that, delivery within Lagos is ${lagosTime(delivery)}, and outside Lagos takes ${outsideTime(delivery)}, depending on distance. You can also pick it up at ${business.address}.` },
+    { q: 'Why can’t I select certain sizes?', a: 'Each image has a maximum print size at which it can maintain its sharpness and quality. Larger sizes are automatically disabled if the image cannot support them, ensuring that every print comes out clear, sharp and beautiful.' },
     ...(sellsCanvas(custom) ? [{ q: 'Can I order the print without a frame?', a: 'Yes. Select "Print only" above and we print your picture on canvas, without a frame.' }] : []),
-    { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order. Production begins once payment is confirmed.' },
+    { q: 'How does payment work?', a: 'Pay in full securely by card or bank transfer after placing your order, and production begins once payment is confirmed. If you pick up at the studio, you can choose to pay there instead: send your order to us on WhatsApp, we confirm it before we make it, and you pay when you collect it.' },
   ];
 
   return (

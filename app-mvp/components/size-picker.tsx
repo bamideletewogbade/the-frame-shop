@@ -6,7 +6,7 @@ import { money } from '@/data/catalogue';
  * Choosing a size: one list, smallest to biggest, each line with its price.
  * It is a plain dropdown on purpose. On a phone it opens the system's own
  * picker, which every customer already knows how to use, and a list of 27
- * sizes takes one row on the page. Under it, two buttons say which way up.
+ * sizes takes one row on the page. Under it, Portrait or Landscape.
  */
 export function SizePicker({ sizes, prices, tooBig, preset, landscape, onPreset, onOwn, onLandscape }: {
   /** The offered sizes, short side first. */
@@ -46,12 +46,12 @@ export function SizePicker({ sizes, prices, tooBig, preset, landscape, onPreset,
       </label>
 
       {own || square ? null : (
-        <div className="szp-way" role="group" aria-label="Which way up">
+        <div className="szp-way" role="group" aria-label="Orientation">
           <button type="button" aria-pressed={!landscape} onClick={() => onLandscape(false)}>
-            <i className="is-tall" aria-hidden="true" /> Tall
+            <i className="is-tall" aria-hidden="true" /> Portrait
           </button>
           <button type="button" aria-pressed={landscape} onClick={() => onLandscape(true)}>
-            <i className="is-wide" aria-hidden="true" /> Wide
+            <i className="is-wide" aria-hidden="true" /> Landscape
           </button>
         </div>
       )}

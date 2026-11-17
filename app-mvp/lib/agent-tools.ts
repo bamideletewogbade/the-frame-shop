@@ -43,7 +43,7 @@ import { compositeAvailable } from '@/lib/composite';
 import type { Conversation } from '@/lib/conversations';
 import { setHandledBy, setState } from '@/lib/conversations';
 import { getSettings } from '@/lib/settings';
-import { dayRange, matchZone } from '@/data/settings';
+import { lagosTime, matchZone, outsideTime } from '@/data/settings';
 
 type Row = Record<string, unknown>;
 const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
@@ -150,9 +150,9 @@ export async function pieceDetail(slug: string): Promise<ToolResult> {
 export async function shopFacts(topic: string): Promise<ToolResult> {
   // The address, hours and delivery prices come from Settings, so the shop can
   // change them without a deploy. Everything else is still written here.
-  const { business, zones, delivery } = await getSettings();
-  const times = `Lagos: ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days. `
-    + `Outside Lagos: usually ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} working days, by courier.`;
+  const { business, zones, delivery, custom } = await getSettings();
+  const times = `Lagos: ${lagosTime(delivery)}. `
+    + `Outside Lagos: ${outsideTime(delivery)} depending on distance, by courier. Custom framing is made first, which takes ${custom.leadDays} working days, and delivery times count from then.`;
   const FACTS: Record<string, string> = {
     delivery: zones.length
       ? zones.map((zone) => `${zone.name}${zone.places ? ` (${zone.places})` : ''}: ${money(zone.feeMinor)}${zone.days ? `, ${zone.days}` : ''}.`).join(' ')

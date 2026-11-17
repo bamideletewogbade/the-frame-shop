@@ -8,7 +8,7 @@ import { isCustomerNumber } from '@/lib/phone';
 import { captureLead } from '@/lib/repo';
 import { dbConfigured } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
-import { dayRange, type Settings } from '@/data/settings';
+import { lagosTime, outsideTime, type Settings } from '@/data/settings';
 
 /**
  * The customer facing agent.
@@ -28,8 +28,8 @@ import { dayRange, type Settings } from '@/data/settings';
 function deliveryText({ delivery, zones }: Settings) {
   return [
     ...zones.filter((zone) => zone.days).map((zone) => `${zone.name}${zone.places ? ` (${zone.places})` : ''}: ${zone.days}`),
-    `Lagos: ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days`,
-    `Outside Lagos: quoted per order before payment, usually ${dayRange(delivery.nationwideMin, delivery.nationwideMax)} working days`,
+    `Lagos: ${lagosTime(delivery)}`,
+    `Outside Lagos: quoted per order before payment, ${outsideTime(delivery)} depending on distance`,
   ].join('\n');
 }
 

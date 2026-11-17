@@ -6,7 +6,7 @@ import { featuredFor, productsFor, soldOut, type Product } from '@/data/catalogu
 import { liveProducts } from '@/lib/products';
 import { CustomerReviews } from '@/components/customer-reviews';
 import { getSettings } from '@/lib/settings';
-import { dayRange } from '@/data/settings';
+import { lagosTime, outsideTime } from '@/data/settings';
 import { CampaignFeature } from '@/components/campaign';
 
 // Read on every request (through a twenty second cache), because the catalogue
@@ -114,7 +114,7 @@ export default async function Home() {
       </section>
 
       <section className="shell home-trust" aria-label="Buying from us">
-        <span><Truck size={18} /> Lagos in {dayRange(delivery.lagosMin, delivery.lagosMax)} days, nationwide delivery</span>
+        <span><Truck size={18} /> Lagos delivery {lagosTime(delivery)}, nationwide in {outsideTime(delivery)}</span>
         <span><ShieldCheck size={18} /> Help choosing the right size and frame</span>
         <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer"><MessageCircle size={18} /> Questions? WhatsApp us</a>
       </section>

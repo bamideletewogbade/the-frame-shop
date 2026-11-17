@@ -131,7 +131,8 @@ export const DEFAULT_CUSTOM: CustomPricing = {
   ],
   printRateMinor: 2_000,
   minimumMinor: 1_500_000,
-  leadDays: 7,
+  // Production takes 2 working days (the shop, 17 Nov 2026).
+  leadDays: 2,
   minInches: 8,
   maxInches: 72,
 };

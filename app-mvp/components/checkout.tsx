@@ -8,7 +8,7 @@ import { useAccount } from '@/components/account';
 import { useCart } from '@/components/cart';
 import { useCatalogue } from '@/components/catalogue';
 import { money, soldOut } from '@/data/catalogue';
-import { DEFAULT_SETTINGS, dayRange, deliveryFee, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
+import { DEFAULT_SETTINGS, deliveryLine, deliveryFee, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
 import { rememberOrder } from '@/lib/device-orders';
 
 const DEFAULT_WHATSAPP = '2348168572880';
@@ -225,7 +225,7 @@ export function Checkout({
           <fieldset>
             <legend>How should we get this to you?</legend>
             <FulfilmentPicker zones={zones} shopAddress={shopAddress}
-              deliveryHint={`Lagos in ${dayRange(delivery.lagosMin, delivery.lagosMax)} working days, nationwide in ${dayRange(delivery.nationwideMin, delivery.nationwideMax)}`}
+              deliveryHint={`${deliveryLine(delivery)}`}
               fulfilment={fulfilment} onFulfilment={setFulfilment} payAt={payAt} onPayAt={setPayAt}
               area={area} onArea={setArea} address={address} onAddress={setAddress} onPhone={setPhone}
               zone={matchedZone} feeMinor={deliveryMinor} van={van} />

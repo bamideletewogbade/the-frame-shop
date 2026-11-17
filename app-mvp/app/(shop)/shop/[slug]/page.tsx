@@ -102,7 +102,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   : fewLeft(product) ? `Only ${fewLeft(product)} left, ready to ship`
                     : 'In stock, ready to ship'
             }</dd></div>
-            <div><dt>Delivery</dt><dd>{deliveryLine(delivery)}{product.madeToOrder ? ', once it is made' : ''}</dd></div>
+            <div><dt>Delivery</dt><dd>{product.madeToOrder ? 'Once it is made: ' : ''}{deliveryLine(delivery)}</dd></div>
           </dl>
 
           <p style={{ color: 'var(--warm)' }}>{product.blurb}</p>
