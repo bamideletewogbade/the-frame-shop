@@ -8,7 +8,7 @@ import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
 import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
-import { customLabel, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
+import { offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 import { galleryPreviewUrl, isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 
 const WHATSAPP = '2348168572880';
@@ -227,18 +227,6 @@ export function CustomFrame({
       setBusy(false);
     }
   }
-
-  const pictureNote = picked ? `, picture "${picked.title}" from your collection` : '';
-  const summary = canvas
-    ? `${qty} × print only (no frame), ${customLabel({ width, height, print: true, canvas })}${pictureNote}`
-    : `${qty} × print & frame, ${customLabel({ width, height, print: true })}${pictureNote}`;
-  const confirmLink = `https://wa.me/${whatsapp}?text=${encodeURIComponent([
-    canvas ? 'Hello! I would like to confirm a print-only order (no frame).' : 'Hello! I would like to confirm a print and frame order.',
-    summary,
-    price.ok ? `${canvas ? 'Print' : 'Frame'} total: ${money(price.totalMinor)} (delivery to be confirmed).` : 'Please confirm the price for this size.',
-    picked ? `Picture: "${picked.title}" from your collection.` : 'I have not chosen a picture yet.',
-    'Please confirm the details, final price and turnaround before we proceed.',
-  ].join('\n'))}`;
 
   if (!pricing.enabled) {
     return (
@@ -474,11 +462,6 @@ export function CustomFrame({
             )}
           </form>
         ) : null}
-
-        <p className="cf-hint">
-          Rather order by chat, or framing a jersey, mirror or something oversized?{' '}
-          <a href={confirmLink} target="_blank" rel="noreferrer">Send these details on WhatsApp</a>.
-        </p>
       </div>
     </div>
   );
