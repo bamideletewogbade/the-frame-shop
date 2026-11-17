@@ -6,7 +6,7 @@ import { SearchPanel } from '@/components/search-panel';
 import { useAccount } from '@/components/account';
 import { MapPin, Menu, MessageCircle, Phone, Search, UserRound, X } from '@/lib/icons';
 import { brands } from '@/data/catalogue';
-import { Logo, LogoMark } from '@/components/logo';
+import { Logo, LogoLockup } from '@/components/logo';
 
 /**
  * Renders nothing until the session is known.
@@ -75,8 +75,7 @@ export function Masthead() {
         </button>
 
         <a className="sh-mark" href="/" aria-label="The Frame Shop, home">
-          <LogoMark size={40} />
-          <span aria-hidden="true">The Frame Shop</span>
+          <LogoLockup />
         </a>
 
         <nav id="site-nav" className="sh-nav" aria-label="Shop">
@@ -144,7 +143,7 @@ export function SiteFooter() {
 
         <div className="foot-grid">
           <div>
-            <div className="foot-logo"><Logo width={150} /></div>
+            <div className="foot-logo"><Logo width={190} /></div>
             {/* Her own line, from her own graphics, rather than one we wrote. */}
             <p className="foot-tagline">Art that feels like home.</p>
             <p>Wall frames for homes and hotels. Premium finish, nationwide delivery.</p>

@@ -33,6 +33,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..500&display=swap"
         />
+        {/*
+          The logo's two fonts (components/logo.tsx), cut down to only the
+          letters in "THE FRAME SHOP" and "Luxury wall decor", so they cost
+          a few kilobytes. Change the text= list if the logo's words change.
+        */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=Quicksand:wght@500&display=block&text=THEFRAMSOPLuxrywaldeco%20"
+        />
       </head>
       <body>{children}</body>
     </html>

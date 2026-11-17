@@ -637,7 +637,6 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
 .ad-login-logo svg { display: block; }
 .ad-login p { margin: 0 0 4px; font-size: .875rem; color: #A9A093; display: flex; align-items: center; justify-content: center; gap: 6px; }
 /* The logo's frame on the dark back office is the lighter brass. */
-.ad, .ad-login { --logo-frame: var(--brass-lit); }
 .ad-pin { display: grid; place-items: center; padding: 0; color: #FFFFFF; }
 .ad-login input {
   min-height: 46px; padding: 0 13px; font-size: 1rem; color: var(--bone);

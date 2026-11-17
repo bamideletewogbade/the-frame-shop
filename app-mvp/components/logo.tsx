@@ -1,46 +1,96 @@
 /**
- * The Frame Shop logo: TFS hung inside a frame with a mount line, the full
- * name beneath. Chosen 2026-11 from four directions ("framed monogram").
+ * The Frame Shop logo, redrawn as vector from the shop's own logo (the white
+ * PNG on the price list and Instagram, Nov 2026): an angled double frame,
+ * THE FRAME SHOP stacked in a heavy geometric sans, "Luxury wall decor" under it.
  *
- * Drawn as inline SVG rather than an image so the letters use the site's own
- * Fraunces and DM Sans, and so one component can sit on the cream shop and the
- * dark back office. Letters take `currentColor`; the frame takes `--logo-frame`
- * (brass on cream, the lighter brass on dark), set per surface in CSS.
+ * Every coordinate below is measured from that 1024 px file, so the drawing
+ * keeps its proportions; the frame corners were fitted to its edges to a tenth
+ * of a pixel. The letters are live text in Montserrat (bold) and Quicksand,
+ * the closest open fonts to the original, each stretched to the measured line
+ * width so the block keeps its shape while the fonts load.
  *
- * Two drawings, not one scaled: at header and icon size the stacked name would
- * be unreadable, so the small mark is the frame and TFS alone, with heavier
- * strokes so the mount line does not vanish at 30px.
+ * One colour, `currentColor`: dark on the white header, white on the footer
+ * and the back office, set by the surrounding CSS. Three cuts for three sizes:
+ *
+ *   Logo        everything, for the footer, sign-in and anywhere roomy
+ *   LogoLockup  frame and name on one line: the header, where the stacked
+ *               logo would be too small to read on a phone
+ *   LogoMark    the frame alone: the back office menu and the browser tab
  */
 
-const DISPLAY = { fontFamily: 'var(--display, Fraunces, Georgia, serif)' };
-const BODY = { fontFamily: 'var(--body, "DM Sans", Arial, sans-serif)' };
-const FRAME = 'var(--logo-frame, #9A7433)';
+/** The two frame bands, as four nested outlines filled even-odd. */
+const FRAME = [
+  'M138.7 314.2 L542.6 339 L547.8 598.9 L174.3 708.8 Z',
+  'M189.1 354.5 L516.7 364.5 L522.5 581.3 L215.3 663.1 Z',
+  'M258.5 372.3 L485.3 374.4 L470 584.6 L253.5 535.7 Z',
+  'M273.7 392.5 L449.6 398.9 L439.7 554.4 L280.2 522.5 Z',
+].join(' ');
 
-/** Frame and TFS only. For the header, the back office and the browser tab. */
-export function LogoMark({ size = 32, title }: { size?: number; title?: string }) {
+const NAME = { fontFamily: 'Montserrat, "Arial Black", Arial, sans-serif', fontWeight: 700, fontSize: 83 };
+const TAG = { fontFamily: 'Quicksand, "Trebuchet MS", Arial, sans-serif', fontWeight: 500, fontSize: 31 };
+
+/** Each line: where it starts, its baseline, and the width it fills. */
+const LINES = [
+  { text: 'THE', x: 576, y: 401, width: 176 },
+  { text: 'FRAME', x: 574.9, y: 478, width: 316.2 },
+  { text: 'SHOP', x: 575, y: 557, width: 253 },
+];
+// Checked by drawing each line in the real fonts and comparing ink edges with the original: within 1 px.
+const TAGLINE = { text: 'Luxury wall decor', x: 573, y: 595, width: 233 };
+
+function Frame() {
+  return <path d={FRAME} fill="currentColor" fillRule="evenodd" />;
+}
+
+function Name() {
   return (
-    <svg className="logo-mark" width={size} height={Math.round(size * 38 / 48)} viewBox="0 0 48 38"
-      role={title ? 'img' : undefined} aria-hidden={title ? undefined : true}>
-      {title ? <title>{title}</title> : null}
-      <rect x="1.25" y="1.25" width="45.5" height="35.5" fill="none" stroke={FRAME} strokeWidth="2.5" />
-      <rect x="5.5" y="5.5" width="37" height="27" fill="none" stroke={FRAME} strokeWidth="0.9" />
-      <text x="24" y="24.6" textAnchor="middle" fill="currentColor"
-        style={{ ...DISPLAY, fontSize: 14.5, fontWeight: 400, letterSpacing: '0.5px' }}>TFS</text>
+    <>
+      {LINES.map((line) => (
+        <text key={line.text} x={line.x} y={line.y} textLength={line.width} lengthAdjust="spacingAndGlyphs" fill="currentColor" style={NAME}>
+          {line.text}
+        </text>
+      ))}
+    </>
+  );
+}
+
+/** The whole logo, tagline included. Width in px; height follows. */
+export function Logo({ width = 180, title = 'The Frame Shop' }: { width?: number; title?: string }) {
+  return (
+    <svg className="logo-full" width={width} height={Math.round(width * 418 / 772)} viewBox="130 304 772 418" role="img">
+      <title>{title}</title>
+      <Frame />
+      <Name />
+      <text x={TAGLINE.x} y={TAGLINE.y} textLength={TAGLINE.width} lengthAdjust="spacingAndGlyphs" fill="currentColor" style={TAG}>
+        {TAGLINE.text}
+      </text>
     </svg>
   );
 }
 
-/** The whole logo: framed TFS, the name spaced out beneath. */
-export function Logo({ width = 160, title = 'The Frame Shop' }: { width?: number; title?: string }) {
+/**
+ * The header version: the frame with the name on one line beside it. The
+ * stacked logo shrunk to header height makes each word about 6 px tall, too
+ * small to read on a phone; one line in the same bold face reads at a glance.
+ * Sized by the CSS font-size of `.logo-lockup`.
+ */
+export function LogoLockup() {
   return (
-    <svg className="logo-full" width={width} height={Math.round(width * 100 / 144)} viewBox="28 10 144 100" role="img">
-      <title>{title}</title>
-      <rect x="56" y="14" width="88" height="68" fill="none" stroke={FRAME} strokeWidth="2.5" />
-      <rect x="63" y="21" width="74" height="54" fill="none" stroke={FRAME} strokeWidth="0.75" />
-      <text x="100" y="60" textAnchor="middle" fill="currentColor"
-        style={{ ...DISPLAY, fontSize: 30, fontWeight: 400, letterSpacing: '2px' }}>TFS</text>
-      <text x="100" y="104" textAnchor="middle" fill="currentColor"
-        style={{ ...BODY, fontSize: 10.5, fontWeight: 500, letterSpacing: '3.4px' }}>THE FRAME SHOP</text>
+    <span className="logo-lockup">
+      <LogoMark size={36} />
+      {/* One line on a wide screen; stacked like the original logo on a phone. */}
+      <span className="logo-word"><span>The</span> <span>Frame</span> <span>Shop</span></span>
+    </span>
+  );
+}
+
+/** The frame alone. Size is its height in px. */
+export function LogoMark({ size = 32, title }: { size?: number; title?: string }) {
+  return (
+    <svg className="logo-mark" height={size} width={Math.round(size * 422 / 408)} viewBox="132 307 422 408"
+      role={title ? 'img' : undefined} aria-hidden={title ? undefined : true}>
+      {title ? <title>{title}</title> : null}
+      <Frame />
     </svg>
   );
 }

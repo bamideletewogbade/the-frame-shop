@@ -44,7 +44,7 @@ export default function AdminLogin() {
   return (
     <main className="ad-login">
       <form onSubmit={submit}>
-        <span className="ad-login-logo"><Logo width={132} /></span>
+        <span className="ad-login-logo"><Logo width={180} /></span>
         <h1 className="sr-only">The Frame Shop back office</h1>
         <p><Lock size={13} /> Back office. Enter the shop passcode.</p>
 

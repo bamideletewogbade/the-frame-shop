@@ -76,7 +76,7 @@ export function AdminShell({ current, title, lead, children }: {
       <aside className="ad-side" data-open={open ? 'true' : 'false'} data-pinned={pinned ? 'true' : 'false'}>
         <div className="ad-brand">
           <button type="button" className="ad-pin" aria-label="Keep navigation expanded" aria-pressed={pinned}
-            title={pinned ? 'Unpin navigation' : 'Keep navigation expanded'} onClick={() => setPinned((value) => !value)}><LogoMark size={30} /></button>
+            title={pinned ? 'Unpin navigation' : 'Keep navigation expanded'} onClick={() => setPinned((value) => !value)}><LogoMark size={26} /></button>
           <div className="ad-brand-copy"><b>The Frame Shop</b><span>Back office</span></div>
           <button ref={toggle} type="button" className="ad-burger" onClick={() => setOpen((value) => !value)}
             aria-controls="admin-navigation" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'}>

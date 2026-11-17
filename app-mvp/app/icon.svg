@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#141310"/>
-  <rect x="9" y="13" width="46" height="38" fill="none" stroke="#C9A961" stroke-width="3.2"/>
-  <rect x="14.5" y="18.5" width="35" height="27" fill="none" stroke="#C9A961" stroke-width="1.2"/>
-  <text x="32" y="38.4" text-anchor="middle" font-family="Fraunces, Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="0.5" fill="#FFFFFF">TFS</text>
+  <!-- The shop's angled double frame (components/logo.tsx), white on charcoal. -->
+  <rect width="64" height="64" rx="14" fill="#1C1A17"/>
+  <g transform="translate(9.5 10.3) scale(0.11) translate(-138.7 -314.2)">
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M138.7 314.2 L542.6 339 L547.8 598.9 L174.3 708.8 Z M189.1 354.5 L516.7 364.5 L522.5 581.3 L215.3 663.1 Z M258.5 372.3 L485.3 374.4 L470 584.6 L253.5 535.7 Z M273.7 392.5 L449.6 398.9 L439.7 554.4 L280.2 522.5 Z"/>
+  </g>
 </svg>
