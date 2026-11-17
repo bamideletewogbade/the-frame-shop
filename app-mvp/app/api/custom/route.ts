@@ -32,6 +32,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     width: Number(input.width),
     height: Number(input.height),
     // The website sells two things: print & frame, or print only. We always print.
+    finishId: text(input.finishId, 30) || undefined,
     print: true,
     canvas: input.canvas === true,
     qty: Number(input.qty) || 1,
@@ -79,7 +80,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const userNote = text(input.note, 400);
 
   const note = [
-    canvas ? 'PRINT ONLY. Print on canvas; do not frame or mount.' : 'Frame colour was not chosen online. Confirm it with the customer.',
+    canvas ? 'PRINT ONLY. Print on canvas; do not frame or mount.' : choice.finishId ? `Frame colour: ${price.finish.name}.` : 'Frame colour was not chosen online. Confirm it with the customer.',
     picture?.sample ? `SAMPLE picture: "${picture.title}" (${picture.originalUrl}). A test picture, not a print-quality file.` : '',
     picture && !picture.sample ? `Collection picture: "${picture.title}" (${picture.widthPx} x ${picture.heightPx} px). Original: Admin, Image collection, download.` : '',
     canvas && !picture ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
@@ -105,7 +106,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
         productSlug: 'custom-frame',
         name: lineName,
         sizeLabel,
-        finish: canvas ? price.finish.name : 'Colour to confirm',
+        finish: canvas || choice.finishId ? price.finish.name : 'Colour to confirm',
         qty,
         unitMinor: price.unitMinor,
       }],
@@ -121,7 +122,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
       order: saved ?? order,
       claimToken: customer ? undefined : await guestClaim(order.id),
       whatsapp: `Hello! I have ordered a ${canvas ? 'print' : 'custom frame'} on the website, order ${order.reference}.\n\n`
-        + `${qty} x ${lineName} — ${sizeLabel}\n`
+        + `${qty} x ${lineName} — ${sizeLabel}${!canvas && choice.finishId ? `, ${price.finish.name} frame` : ''}\n`
         + `Total: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}\n`
         + (picture ? `Picture: "${picture.title}" from your collection.\n` : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
         + `${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,

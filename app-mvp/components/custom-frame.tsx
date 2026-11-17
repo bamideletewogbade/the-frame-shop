@@ -1,19 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, MessageCircle, Minus, Plus } from '@/lib/icons';
+import { Check, MessageCircle, Minus, Plus } from '@/lib/icons'; // Check: the order-saved tick
 import { SavedAddressPicker } from '@/components/saved-address-picker';
 import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
 import { DEFAULT_SETTINGS, dayRange, matchZone, type Delivery, type Zone } from '@/data/settings';
-import { offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
-import { galleryPreviewUrl, isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
+import { finishColor, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
+import { isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
+import { PicturePicker } from '@/components/picture-picker';
+import { SizePicker } from '@/components/size-picker';
 
 const WHATSAPP = '2348168572880';
-/** Size buttons shown before "All sizes" is opened. */
-const FIRST_SIZES = 7;
 
 type Placed = { id: string; reference: string; whatsapp: string };
 
@@ -43,21 +43,23 @@ export function CustomFrame({
   const canvas = kind === 'canvas';
   const canvasOnline = sellsCanvas(pricing);
   const sizeList = useMemo(() => offeredSizes(pricing, canvas), [pricing, canvas]);
-  const [preset, setPreset] = useState<number | 'own'>(Math.min(1, sizeList.length - 1));
+  // Start on 16 x 20, the size most people ask for, when the list has it.
+  const [preset, setPreset] = useState<number | 'own'>(() => {
+    const usual = sizeList.findIndex(([w, h]) => w === 16 && h === 20);
+    return usual >= 0 ? usual : Math.min(1, sizeList.length - 1);
+  });
   const firstPick = gallery.find((image) => image.id === initialImage);
   const [landscape, setLandscape] = useState(firstPick ? isLandscape(firstPick) : false);
   const [ownW, setOwnW] = useState('12');
   const [ownH, setOwnH] = useState('16');
   const [qty, setQty] = useState(1);
-  // A long price list starts with the sizes most people order; the rest open on request.
-  const [allSizes, setAllSizes] = useState(false);
+  // The frame colours on the shop's price list. No effect on a print with no frame.
+  const [finishId, setFinishId] = useState(pricing.finishes[0]?.id ?? '');
 
   // The picture is one from the shop's collection, framed or print only.
   // Customers uploading their own photo is switched off for now.
   const [pickedId, setPickedId] = useState(firstPick?.id ?? '');
-  const [shelf, setShelf] = useState('all');
   const picked = gallery.find((image) => image.id === pickedId);
-  const shelves = useMemo(() => [...new Set(gallery.map((image) => image.category).filter(Boolean))], [gallery]);
 
   const [ordering, setOrdering] = useState(false);
   const [fulfilment, setFulfilment] = useState<'delivery' | 'collection'>('delivery');
@@ -138,16 +140,23 @@ export function CustomFrame({
   const limit = picked ? sharpLimit(picked) : null;
 
   const price = useMemo(
-    () => priceCustom(pricing, { width, height, print: true, canvas, qty }),
-    [pricing, width, height, canvas, qty],
+    () => priceCustom(pricing, { width, height, finishId, print: true, canvas, qty }),
+    [pricing, width, height, finishId, canvas, qty],
   );
   const listed = usesTable(pricing);
-  // The price on each size button, for the option already chosen,
+  // The price on each size button, in the colour and option already chosen,
   // so the customer can see what a step up costs before tapping it.
   const sizePrices = useMemo(() => sizeList.map(([w, h]) => {
-    const result = priceCustom(pricing, { width: w, height: h, print: true, canvas, qty: 1 });
+    const result = priceCustom(pricing, { width: w, height: h, finishId, print: true, canvas, qty: 1 });
     return result.ok ? result.unitMinor : 0;
-  }), [pricing, sizeList, canvas]);
+  }), [pricing, sizeList, finishId, canvas]);
+  const finish = pricing.finishes.find((entry) => entry.id === finishId);
+  // On the price list a colour can be left out at some sizes; the button says so.
+  const finishMade = (id: string) => {
+    if (!listed) return true;
+    const result = priceCustom(pricing, { width, height, finishId: id, print: true, qty: 1 });
+    return result.ok || !result.error.includes('is not made');
+  };
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
   const deliveryMinor = fulfilment === 'collection' ? 0 : matchedZone ? matchedZone.feeMinor : 0;
   const grandTotal = price.ok ? price.totalMinor + deliveryMinor : 0;
@@ -186,6 +195,7 @@ export function CustomFrame({
         body: JSON.stringify({
           width,
           height,
+          finishId: canvas ? undefined : finishId,
           print: true,
           canvas,
           qty,
@@ -278,58 +288,23 @@ export function CustomFrame({
         <fieldset className="cf-step">
           <legend><span>2</span> Choose a picture</legend>
           {gallery.length ? (
-            <div className="cf-shelf">
-              {shelves.length > 1 ? (
-                <div className="cf-shelf-tabs" role="group" aria-label="Collection category">
-                  {['all', ...shelves].map((name) => (
-                    <button type="button" key={name} aria-pressed={shelf === name} onClick={() => setShelf(name)}>{name === 'all' ? 'All' : name}</button>
-                  ))}
-                </div>
-              ) : null}
-              <ul className="cf-shelf-grid">
-                {gallery.filter((image) => shelf === 'all' || image.category === shelf).map((image) => (
-                  <li key={image.id}>
-                    <button type="button" aria-pressed={pickedId === image.id} onClick={() => pickImage(image)} aria-label={image.title}>
-                      <img src={galleryPreviewUrl(image.id)} alt="" loading="lazy" />
-                      {pickedId === image.id ? <span className="cf-shelf-tick" aria-hidden="true"><Check size={14} /></span> : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="cf-shelf-note" aria-live="polite">
-                {picked && limit
-                  ? <><b>{picked.title}</b> · prints sharp up to {limit.width} × {limit.height}"</>
-                  : 'Tap a picture to choose it.'}
-              </p>
-            </div>
+            <PicturePicker gallery={gallery} pickedId={pickedId} onPick={pickImage} />
           ) : (
             <p className="cf-shelf-note">Our pictures are being added. <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">Message us on WhatsApp</a> to order.</p>
           )}
         </fieldset>
 
         <fieldset className="cf-step">
-          <legend><span>3</span> Size (in inches)</legend>
-          <div className="cf-choices is-sizes">
-            {sizeList.map(([w, h], index) => (allSizes || index < FIRST_SIZES || preset === index) && (
-              <button type="button" key={`${w}x${h}`} aria-pressed={preset === index} disabled={tooBig(w, h)}
-                title={tooBig(w, h) ? 'This picture is not sharp enough to print this big' : undefined} onClick={() => setPreset(index)}>
-                <b>{landscape ? `${h} × ${w}"` : `${w} × ${h}"`}</b>
-                <small>{tooBig(w, h) ? 'Too big for this picture' : sizePrices[index] ? money(sizePrices[index]) : 'Ask us'}</small>
-              </button>
-            ))}
-            {sizeList.length > FIRST_SIZES ? (
-              <button type="button" className="is-own" aria-expanded={allSizes} onClick={() => setAllSizes((open) => !open)}>
-                {allSizes ? 'Fewer sizes' : `All ${sizeList.length} sizes`}
-              </button>
-            ) : null}
-            <button type="button" className="is-own" aria-pressed={preset === 'own'} onClick={() => {
+          <legend><span>3</span> Choose a size</legend>
+          <SizePicker sizes={sizeList} prices={sizePrices} tooBig={tooBig} preset={preset} landscape={landscape}
+            onPreset={setPreset} onLandscape={setLandscape}
+            onOwn={() => {
               if (preset !== 'own') {
                 setOwnW(String(width || 12));
                 setOwnH(String(height || 16));
               }
               setPreset('own');
-            }}>My own size</button>
-          </div>
+            }} />
           {preset === 'own' ? (<>
             <div className="cf-own">
               <label>Width (in)<input className="acc-input" inputMode="decimal" value={ownW} placeholder="16" onChange={(event) => setOwnW(event.target.value.replace(/[^\d.]/g, ''))} /></label>
@@ -339,15 +314,26 @@ export function CustomFrame({
             {price.ok && price.upsized && price.size ? (
               <p className="cf-own-note">Priced as our {sizeName(price.size).replace(' x ', ' × ')}" size, the next one up. We make it to your exact size.</p>
             ) : null}
-          </>) : (
-            <button type="button" className="cf-turn" onClick={() => setLandscape((value) => !value)}>
-              Orientation: <b>{landscape ? 'Landscape (horizontal)' : 'Portrait (vertical)'}</b> · Switch
-            </button>
-          )}
+          </>) : null}
           {blurry && limit ? (
             <p className="cf-err" role="alert">This picture prints sharply up to {limit.width} × {limit.height}". Choose a smaller size, or message us about a bigger one.</p>
           ) : null}
         </fieldset>
+
+        {canvas ? null : (
+          <fieldset className="cf-step">
+            <legend><span>4</span> Frame colour</legend>
+            <div className="cf-colours">
+              {pricing.finishes.map((finish) => (
+                <button type="button" key={finish.id} aria-pressed={finishId === finish.id} data-off={finishMade(finish.id) ? undefined : ''}
+                  title={finishMade(finish.id) ? undefined : 'Not made at this size'} onClick={() => setFinishId(finish.id)}>
+                  <i style={{ borderColor: finishColor(finish) }} aria-hidden="true" />
+                  {finish.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="cf-qty-row">
           <span id="cf-qty-label">How many?</span>
@@ -365,7 +351,7 @@ export function CustomFrame({
                 <strong>{money(grandTotal)}</strong>
                 <small className="cf-total-what">
                   {qty > 1 ? `${money(price.unitMinor)} each · ` : ''}
-                  {canvas ? 'Print only, no frame' : 'Print & frame'}
+                  {canvas ? 'Print only, no frame' : `Print & frame${finish ? ` · ${finish.name}` : ''}`}
                   {deliveryMinor > 0 ? ` · Includes ${money(deliveryMinor)} delivery` : ''}
                 </small>
                 <small><span className="cf-ready-long">Ready in ~{pricing.leadDays} working days.</span><span className="cf-ready-short">Ready in ~{pricing.leadDays} days</span></small>
