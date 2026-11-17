@@ -1301,7 +1301,15 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
 /* ---- Image collection ----------------------------------------------------- */
 .gc-setup .row p { margin: 0; line-height: 1.6; color: var(--charcoal); }
-.gc-add { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.gc-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 18px; align-items: center; }
+.gc-pick { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 22px; font-size: 1rem; }
+.gc-drop .gc-pick svg { color: inherit; }
+.gc-show { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.gc-show[aria-pressed="true"] { border-color: var(--charcoal); }
+.gc-show[aria-pressed="false"] { color: var(--warm); border-style: dashed; }
+.gc-more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; color: var(--brass); font-size: .875rem; font-weight: 600; cursor: pointer; }
+.gc-more[open] { display: grid; gap: 10px; }
+.gc-delete { color: #b3261e; }
 .gc-category { display: grid; gap: 6px; align-content: start; font-size: .8125rem; color: var(--warm); }
 .gc-category small { color: var(--faint); }
 .gc-drop {
@@ -1342,15 +1350,25 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .gc-sharp { color: var(--warm); }
 .gc-sharp.is-low { color: #b3261e; }
 .gc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.gc-actions .ad-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 10px; font-size: .8125rem; }
-.gc-actions .ad-btn[aria-pressed="true"] { border-color: var(--charcoal); }
-.gc-move { display: inline-flex; gap: 4px; margin-left: auto; }
+.gc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gc-actions .ad-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 10px; font-size: .875rem; }
 
+/* On a phone: one picture per row, thumbnail on the left, thumb-sized
+   controls, and a full-width button that opens the photo library. */
 @media (max-width: 700px) {
-  .gc-add { grid-template-columns: minmax(0, 1fr); }
-  .gc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
-  .gc-body { padding: 10px; }
-  .gc-actions .ad-btn { min-height: 40px; }
-  .gc-move { margin-left: 0; }
+  .gc-add { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .gc-drop { min-height: 0; padding: 0; border: 0; background: none; }
+  .gc-pick { width: 100%; min-height: 56px; }
+  .gc-drop-hint { display: none; }
+  .gc-jobs { padding: 0 12px 12px; }
+  .gc-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .gc-filters button { min-height: 40px; flex: none; }
+  .gc-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .gc-card { grid-template-rows: none; grid-template-columns: 104px minmax(0, 1fr); align-items: start; }
+  .gc-thumb { aspect-ratio: 1; }
+  .gc-thumb img { inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); }
+  .gc-flag { top: 4px; left: 4px; font-size: .625rem; }
+  .gc-body { padding: 10px; gap: 6px; }
+  /* 16px stops iPhone Safari zooming in when a field is tapped. */
+  .gc-body .ad-input, .gc-category .ad-input { font-size: 1rem; min-height: 44px; }
 }
-@media (max-width: 380px) { .gc-grid { grid-template-columns: minmax(0, 1fr); } }

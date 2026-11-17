@@ -173,7 +173,6 @@ export default function Collection() {
   const live = (images ?? []).filter((image) => image.published).length;
   return (
     <AdminShell current="/admin/collection" title="Image collection" lead="Pictures customers can choose in custom framing, printed and framed or on canvas.">
-      <p><a className="st-preview-link" href="/custom?from=collection" target="_blank" rel="noreferrer">See it in the customer studio <ExternalLink size={14} aria-hidden="true" /></a></p>
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
 
       {!storage ? (
@@ -186,24 +185,24 @@ export default function Collection() {
       ) : null}
 
       <div className="ad-panel">
-        <header><h2>Add pictures</h2><small>JPG, PNG or WebP, up to 100 MB each. Send the full-size original, not a WhatsApp copy.</small></header>
+        <header><h2>Add pictures</h2></header>
         <div className="row gc-add">
-          <label className="gc-category">
-            <span>Category for this upload <small>(optional)</small></span>
-            <input className="ad-input" list="gc-categories" value={category} maxLength={40} placeholder="For example: Abstract, Lagos, Faith"
-              onChange={(e) => setCategory(e.target.value)} />
-            <datalist id="gc-categories">{categories.map((name) => <option key={name} value={name} />)}</datalist>
-          </label>
           <div className={dragging ? 'gc-drop is-over' : 'gc-drop'} aria-disabled={!storage}
             onDragOver={(e) => { e.preventDefault(); if (storage) setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); if (storage) add(e.dataTransfer.files); }}>
-            <ImagePlus size={26} aria-hidden="true" />
-            <b>Drop pictures here</b>
-            <span>or</span>
-            <button type="button" className="ad-btn ad-btn-primary" disabled={!storage} onClick={() => input.current?.click()}>Choose files</button>
+            <button type="button" className="ad-btn ad-btn-primary gc-pick" disabled={!storage} onClick={() => input.current?.click()}>
+              <ImagePlus size={20} aria-hidden="true" /> Add pictures
+            </button>
+            <span className="gc-drop-hint">or drop them here</span>
             <input ref={input} type="file" hidden multiple accept={ACCEPT.join(',')} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </div>
+          <label className="gc-category">
+            <span>Group for these pictures <small>(optional)</small></span>
+            <input className="ad-input" list="gc-categories" value={category} maxLength={40} placeholder="Abstract, Lagos, Faith…"
+              onChange={(e) => setCategory(e.target.value)} />
+            <datalist id="gc-categories">{categories.map((name) => <option key={name} value={name} />)}</datalist>
+          </label>
         </div>
         {jobs.length ? (
           <ul className="gc-jobs" aria-live="polite">
@@ -224,7 +223,10 @@ export default function Collection() {
       <div className="ad-panel">
         <header>
           <h2>The collection</h2>
-          <small>{images ? `${live} on the website${images.length > live ? `, ${images.length - live} hidden` : ''}` : 'Loading…'}</small>
+          <small>
+            {images ? `${live} on the website${images.length > live ? `, ${images.length - live} hidden` : ''}` : 'Loading…'}
+            {images?.length ? <> · <a href="/custom" target="_blank" rel="noreferrer">See it as a customer <ExternalLink size={12} aria-hidden="true" /></a></> : null}
+          </small>
         </header>
         {images?.length ? (
           <div className="row gc-filters" role="group" aria-label="Show">
@@ -235,7 +237,7 @@ export default function Collection() {
             ))}
           </div>
         ) : null}
-        {images && !images.length ? <p className="row muted">No pictures yet. Add the first ones above and they appear in custom framing straight away.</p> : null}
+        {images && !images.length && !error ? <p className="row muted">No pictures yet. Add the first ones above and they appear in custom framing straight away.</p> : null}
         <ul className="gc-grid">
           {shown.map((image) => {
             const limit = sharpLimit(image);
@@ -251,27 +253,27 @@ export default function Collection() {
                     <input className="ad-input gc-title" defaultValue={image.title} maxLength={80} aria-label="Title"
                       onBlur={(e) => { const value = e.target.value.trim(); if (value && value !== image.title) void patch(image, { title: value }); }} />
                   </label>
-                  <label><span className="sr-only">Category</span>
-                    <input className="ad-input" list="gc-categories" defaultValue={image.category} maxLength={40} placeholder="Category" aria-label="Category"
-                      onBlur={(e) => { const value = e.target.value.trim(); if (value !== image.category) void patch(image, { category: value }); }} />
-                  </label>
                   <p className="gc-meta">
-                    <span>{image.widthPx.toLocaleString()} × {image.heightPx.toLocaleString()} px · {megabytes(image.originalBytes)}</span>
                     <span className={limit.width >= 8 ? 'gc-sharp' : 'gc-sharp is-low'}>
                       {limit.width >= 4 ? `Prints sharp up to ${limit.width} × ${limit.height}"` : 'Too small to print well'}
                     </span>
                   </p>
-                  <div className="gc-actions">
-                    <button type="button" className="ad-btn" aria-pressed={image.published} onClick={() => void patch(image, { published: !image.published })}>
-                      {image.published ? <><Eye size={14} aria-hidden="true" /> On the website</> : <><EyeOff size={14} aria-hidden="true" /> Hidden</>}
-                    </button>
-                    <span className="gc-move">
-                      <button type="button" className="ad-btn" aria-label={`Move ${image.title} earlier`} disabled={index <= 0} onClick={() => void move(image, -1)}><ChevronLeft size={15} /></button>
-                      <button type="button" className="ad-btn" aria-label={`Move ${image.title} later`} disabled={index >= (images ?? []).length - 1} onClick={() => void move(image, 1)}><ChevronRight size={15} /></button>
-                    </span>
-                    <a className="ad-btn" href={`/api/admin/gallery/${image.id}/original`} aria-label={`Download the original of ${image.title}`}><Download size={14} /></a>
-                    <button type="button" className="ad-btn" aria-label={`Delete ${image.title}`} onClick={() => void remove(image)}><Trash2 size={14} /></button>
-                  </div>
+                  <button type="button" className="ad-btn gc-show" aria-pressed={image.published} onClick={() => void patch(image, { published: !image.published })}>
+                    {image.published ? <><Eye size={16} aria-hidden="true" /> On the website</> : <><EyeOff size={16} aria-hidden="true" /> Hidden. Tap to show</>}
+                  </button>
+                  <details className="gc-more">
+                    <summary>More</summary>
+                    <label className="gc-category">Group
+                      <input className="ad-input" list="gc-categories" defaultValue={image.category} maxLength={40} placeholder="None"
+                        onBlur={(e) => { const value = e.target.value.trim(); if (value !== image.category) void patch(image, { category: value }); }} />
+                    </label>
+                    <div className="gc-actions">
+                      <button type="button" className="ad-btn" aria-label={`Move ${image.title} earlier`} disabled={index <= 0} onClick={() => void move(image, -1)}><ChevronLeft size={16} aria-hidden="true" /> Earlier</button>
+                      <button type="button" className="ad-btn" aria-label={`Move ${image.title} later`} disabled={index >= (images ?? []).length - 1} onClick={() => void move(image, 1)}>Later <ChevronRight size={16} aria-hidden="true" /></button>
+                      <a className="ad-btn" href={`/api/admin/gallery/${image.id}/original`} aria-label={`Download the original of ${image.title}`}><Download size={16} aria-hidden="true" /> Original ({megabytes(image.originalBytes)})</a>
+                      <button type="button" className="ad-btn gc-delete" aria-label={`Delete ${image.title}`} onClick={() => void remove(image)}><Trash2 size={16} aria-hidden="true" /> Delete</button>
+                    </div>
+                  </details>
                 </div>
               </li>
             );
