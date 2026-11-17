@@ -90,6 +90,14 @@ export const SHOP_PRICE_LIST: Array<[number, number, number]> = [
   [24, 60, 65_000], [24, 70, 80_000], [30, 70, 85_000],
 ];
 
+/**
+ * PLACEHOLDER print-only prices: half the framed price, rounded up to ₦500.
+ * The shop has not given its print-only prices yet; these exist only so the
+ * "Print only" option can be tested. Replace them with the real ones in
+ * Admin, Framing studio (the canvas price column), or here.
+ */
+export const placeholderPrintOnly = (framedNaira: number) => Math.ceil(framedNaira / 2 / 500) * 500;
+
 /** The printed price list as rows, the same price for each of the given finishes. */
 export function shopPriceList(finishIds: string[]): CustomSize[] {
   return SHOP_PRICE_LIST.map(([width, height, naira]) => ({
@@ -97,7 +105,7 @@ export function shopPriceList(finishIds: string[]): CustomSize[] {
     width,
     height,
     framedMinor: Object.fromEntries(finishIds.map((id) => [id, naira * 100])),
-    canvasMinor: 0,
+    canvasMinor: placeholderPrintOnly(naira) * 100,
     carrier: Math.max(width, height) >= 40 ? 'van' as const : 'bike' as const,
   }));
 }
