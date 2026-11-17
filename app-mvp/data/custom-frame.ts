@@ -113,7 +113,7 @@ export const DEFAULT_CUSTOM: CustomPricing = {
   sizes: shopPriceList(['black', 'white', 'gold', 'brown']),
   ownArtworkOffPct: 0,
   studioTitle: "The framing studio",
-  studioIntro: "Make it yours. Bring your artwork, choose a size and finish, and watch your frame take shape.",
+  studioIntro: "Make it yours. Pick one of our pictures, choose a size, and see the price straight away.",
   allowSpacePreview: true,
   finishes: [
     { id: 'black', name: 'Black', rateMinor: 3_200 },
@@ -136,7 +136,8 @@ export const CUSTOM_SIZES: Array<[number, number]> = [
 export type CustomChoice = {
   width: number;
   height: number;
-  finishId: string;
+  /** Left out on the website, where the customer does not choose a frame colour. */
+  finishId?: string;
   /** True when the shop prints the photo; false when the customer brings the artwork. */
   print: boolean;
   /** Canvas print only: we print on canvas, the customer frames it. No finish, no mount. */
@@ -217,8 +218,10 @@ export function priceCustom(pricing: CustomPricing, choice: CustomChoice): Custo
     return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish: CANVAS_FINISH, areaSqIn, atMinimum: false, size: found.size, upsized: !found.exact };
   }
 
-  const finish = pricing.finishes.find((entry) => entry.id === choice.finishId);
-  if (!finish) return { ok: false, error: 'Choose a finish.' };
+  // The customer no longer picks a frame colour online. With no finish named,
+  // the price is the first finish on the list (the first one made at that size).
+  const named = pricing.finishes.find((entry) => entry.id === choice.finishId);
+  if (choice.finishId && !named) return { ok: false, error: 'Choose a finish.' };
 
   if (usesTable(pricing)) {
     const found = sizeFor(pricing.sizes, width, height);
@@ -226,6 +229,8 @@ export function priceCustom(pricing: CustomPricing, choice: CustomChoice): Custo
       const largest = [...pricing.sizes].sort((a, b) => b.width * b.height - a.width * a.height)[0];
       return { ok: false, error: `Our largest listed size is ${sizeName(largest)} in. Message us and we will quote yours.` };
     }
+    const finish = named ?? pricing.finishes.find((entry) => (found.size.framedMinor[entry.id] ?? 0) > 0);
+    if (!finish) return { ok: false, error: `${sizeName(found.size)} in is not priced yet. Message us and we will quote yours.` };
     const listMinor = found.size.framedMinor[finish.id] ?? 0;
     if (listMinor <= 0) return { ok: false, error: `${finish.name} is not made at ${sizeName(found.size)} in. Choose another finish.` };
     const off = Math.min(90, Math.max(0, pricing.ownArtworkOffPct || 0));
@@ -233,6 +238,8 @@ export function priceCustom(pricing: CustomPricing, choice: CustomChoice): Custo
     return { ok: true, unitMinor, totalMinor: unitMinor * qty, finish, areaSqIn, atMinimum: false, size: found.size, upsized: !found.exact };
   }
 
+  const finish = named ?? pricing.finishes[0];
+  if (!finish) return { ok: false, error: 'Choose a finish.' };
   if (width > pricing.maxInches || height > pricing.maxInches) return { ok: false, error: `For anything over ${pricing.maxInches} inches, message us and we will quote it.` };
   const raw = areaSqIn * (finish.rateMinor + (choice.print ? pricing.printRateMinor : 0));
   const atMinimum = raw < pricing.minimumMinor;

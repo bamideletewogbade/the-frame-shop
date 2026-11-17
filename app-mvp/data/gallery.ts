@@ -30,8 +30,32 @@ export type GalleryAdminImage = GalleryImage & {
 export const PRINT_PPI = 150;
 const ALLOWANCE = 0.95;
 
-/** The web copy, served from the database. A fresh id per upload, so it can be cached for good. */
-export const galleryPreviewUrl = (id: string) => `/api/gallery/${id}/image`;
+/**
+ * Ten stand-in pictures, so the picker can be tried before the shop uploads
+ * its own in Admin, Image collection. They are shown ONLY while the real
+ * collection is empty; the first published upload replaces them all.
+ *
+ * The files are small web images from public/artwork. The pixel sizes here are
+ * pretend print-quality sizes in the same shape, so most sizes can be ordered;
+ * two are kept smaller on purpose to show the "too big for this picture" rule.
+ */
+export const SAMPLE_GALLERY: Array<GalleryImage & { src: string }> = [
+  { id: 'sample-lion', title: 'Lion', category: 'Animals', widthPx: 4140, heightPx: 7200, src: '/artwork/art-lion.jpg' },
+  { id: 'sample-blue-horse', title: 'Blue Horse', category: 'Animals', widthPx: 5400, heightPx: 7200, src: '/artwork/ig-blue-horse.jpg' },
+  { id: 'sample-horse-cape', title: 'Horse and Cape', category: 'Animals', widthPx: 5400, heightPx: 7200, src: '/artwork/ig-horse-cape.jpg' },
+  { id: 'sample-queen-gold', title: 'Queen in Gold', category: 'Portraits', widthPx: 3456, heightPx: 7200, src: '/artwork/art-queen-gold.jpg' },
+  { id: 'sample-braided-portrait', title: 'Braided Portrait', category: 'Portraits', widthPx: 5400, heightPx: 7200, src: '/artwork/ig-braided-portrait.jpg' },
+  { id: 'sample-mother-child', title: 'Mother and Child', category: 'Portraits', widthPx: 5400, heightPx: 7200, src: '/artwork/ig-mother-child.jpg' },
+  { id: 'sample-tree-gold', title: 'Golden Tree', category: 'Nature', widthPx: 7200, heightPx: 5112, src: '/artwork/art-tree-gold.jpg' },
+  { id: 'sample-coastal-view', title: 'Coastal View', category: 'Nature', widthPx: 5400, heightPx: 7200, src: '/artwork/ig-coastal-view.jpg' },
+  { id: 'sample-yellow-blossom', title: 'Yellow Blossom', category: 'Nature', widthPx: 2700, heightPx: 3600, src: '/artwork/ig-yellow-blossom.jpg' },
+  { id: 'sample-balanced-stones', title: 'Balanced Stones', category: 'Nature', widthPx: 2700, heightPx: 3600, src: '/artwork/ig-balanced-stones.jpg' },
+];
+
+export const sampleImage = (id: string) => SAMPLE_GALLERY.find((image) => image.id === id);
+
+/** The web copy: a sample's file, or the copy served from the database (a fresh id per upload, so it caches for good). */
+export const galleryPreviewUrl = (id: string) => sampleImage(id)?.src ?? `/api/gallery/${id}/image`;
 
 /** True when the picture has enough pixels for a print this size, either way up. */
 export function printsSharp(image: Pick<GalleryImage, 'widthPx' | 'heightPx'>, width: number, height: number) {

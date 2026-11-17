@@ -187,14 +187,9 @@ export default function FramingStudio() {
           <>
             <SizeTable rows={custom.sizes} finishes={custom.finishes} samePrice={custom.samePrice}
               onRows={setSizes} onSamePrice={setSamePrice} onStartFromRates={startFromRates} onLoadShopList={loadShopList} />
-            <div className="row no-grid">
-              <label>Own artwork, % off<input className="ad-input" value={custom.ownOff} inputMode="numeric" placeholder="0"
-                onChange={(e) => setCustom({ ...custom, ownOff: e.target.value.replace(/[^\d]/g, '') })} /></label>
-              <p className="no-wide">List prices include printing. When a customer brings a print, canvas or certificate for us to frame, this much comes off. Leave it empty to charge the list price.</p>
-            </div>
             {shelf.length ? (
               <div className="row sz-shelf" aria-label="What customers see">
-                <small>What customers see{shelf.some((item) => item.canvas) ? ' · Canvas print only is offered at the sizes with a canvas price' : ''}</small>
+                <small>What customers see{shelf.some((item) => item.canvas) ? ' · Print only (no frame) is offered at the sizes with a canvas price' : ''}</small>
                 <ul>
                   {shelf.map((item) => (
                     <li key={item.label}>

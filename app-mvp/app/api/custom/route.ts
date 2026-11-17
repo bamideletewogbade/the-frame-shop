@@ -9,7 +9,7 @@ import { money } from '@/data/catalogue';
 import { matchZone } from '@/data/settings';
 import { customLabel, priceCustom, sizeName } from '@/data/custom-frame';
 import { printsSharp, sharpLimit } from '@/data/gallery';
-import { shopGalleryImage } from '@/lib/gallery';
+import { orderableGalleryImage } from '@/lib/gallery';
 
 export async function GET() {
   try {
@@ -31,21 +31,19 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const choice = {
     width: Number(input.width),
     height: Number(input.height),
-    finishId: text(input.finishId, 30),
-    print: input.print !== false || input.canvas === true,
+    // The website sells two things: print & frame, or print only. We always print.
+    print: true,
     canvas: input.canvas === true,
     qty: Number(input.qty) || 1,
   };
   const canvas = choice.canvas;
-  const mount = input.mount === 'none' ? 'none' : 'mat';
-  const handover = input.handover === 'pickup' ? 'pickup' : 'dropoff';
   const price = priceCustom(custom, choice);
   if (!price.ok) return fail(price.error);
 
   // A picture from the shop's collection replaces the customer's photo. It must
   // still be published, and big enough to print sharply at this size.
-  const galleryId = choice.print ? text(input.galleryId, 64) : '';
-  const picture = galleryId ? await shopGalleryImage(galleryId).catch(() => null) : null;
+  const galleryId = text(input.galleryId, 64);
+  const picture = galleryId ? await orderableGalleryImage(galleryId) : null;
   if (galleryId && !picture) return fail('That picture is no longer in our collection. Choose another one.');
   if (picture && !printsSharp(picture, choice.width, choice.height)) {
     const limit = sharpLimit(picture);
@@ -76,17 +74,16 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const qty = Math.min(20, Math.max(1, Math.round(choice.qty) || 1));
   const sizeLabel = customLabel(choice);
   const due = new Date(Date.now() + (custom.leadDays + 2) * 86_400_000).toISOString().slice(0, 10);
-  const baseName = canvas ? 'Canvas print (unframed)' : `${choice.print ? 'Custom frame & print' : 'Custom frame'} (${mount === 'mat' ? 'with mat' : 'edge to edge'})`;
+  const baseName = canvas ? 'Print only, on canvas (no frame)' : 'Custom frame & print';
   const lineName = picture ? `${baseName}: ${picture.title}` : baseName;
   const userNote = text(input.note, 400);
 
   const note = [
-    canvas ? 'CANVAS PRINT ONLY. Print on canvas; do not frame or mount.' : `Mount: ${mount === 'mat' ? 'White mat board' : 'Edge to edge (no mat)'}.`,
-    picture ? `Collection picture: "${picture.title}" (${picture.widthPx} x ${picture.heightPx} px). Original: Admin, Image collection, download.` : '',
+    canvas ? 'PRINT ONLY. Print on canvas; do not frame or mount.' : 'Frame colour was not chosen online. Confirm it with the customer.',
+    picture?.sample ? `SAMPLE picture: "${picture.title}" (${picture.originalUrl}). A test picture, not a print-quality file.` : '',
+    picture && !picture.sample ? `Collection picture: "${picture.title}" (${picture.widthPx} x ${picture.heightPx} px). Original: Admin, Image collection, download.` : '',
     canvas && !picture ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
-    canvas || picture ? '' : choice.print
-      ? (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.')
-      : (handover === 'pickup' ? 'Customer has artwork — requested pickup from their address.' : 'Customer has artwork — will drop off at Palmgrove studio.'),
+    canvas || picture ? '' : (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.'),
     price.size && price.upsized ? `Priced as the ${sizeName(price.size)} in list size; make it to ${customLabel(choice).split(',')[0]}.` : '',
     price.size?.carrier === 'van' ? 'Large size: goes out by van, not bike.' : '',
     userNote ? `Note: ${userNote}` : '',
@@ -108,7 +105,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
         productSlug: 'custom-frame',
         name: lineName,
         sizeLabel,
-        finish: price.finish.name,
+        finish: canvas ? price.finish.name : 'Colour to confirm',
         qty,
         unitMinor: price.unitMinor,
       }],
@@ -123,12 +120,10 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     return json({
       order: saved ?? order,
       claimToken: customer ? undefined : await guestClaim(order.id),
-      whatsapp: `Hello! I have ordered a custom frame on the website, order ${order.reference}.\n\n`
-        + `${qty} x ${lineName} — ${sizeLabel}, ${price.finish.name}\n`
+      whatsapp: `Hello! I have ordered a ${canvas ? 'print' : 'custom frame'} on the website, order ${order.reference}.\n\n`
+        + `${qty} x ${lineName} — ${sizeLabel}\n`
         + `Total: ${money(total)}${fulfilment === 'collection' ? ' (Studio pickup)' : deliveryMinor > 0 ? ` (includes ${money(deliveryMinor)} delivery)` : ' (before delivery)'}\n`
-        + (!choice.print
-          ? (handover === 'pickup' ? 'I have the artwork and requested pickup.\n' : 'I will drop off the artwork at the studio.\n')
-          : picture ? `Picture: "${picture.title}" from your collection.\n` : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
+        + (picture ? `Picture: "${picture.title}" from your collection.\n` : photo ? 'I uploaded my photo with the order.\n' : 'I will send my photo here.\n')
         + `${fulfilment === 'collection' ? 'Fulfilment: Studio pickup' : `Deliver to: ${[address, area].filter(Boolean).join(', ')}`}\nName: ${name}`,
     }, { status: 201 });
   } catch (error) {

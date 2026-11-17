@@ -9,7 +9,7 @@
 
 import { del, get } from '@vercel/blob';
 import { db } from '@/lib/db';
-import type { GalleryAdminImage, GalleryImage } from '@/data/gallery';
+import { SAMPLE_GALLERY, sampleImage, type GalleryAdminImage, type GalleryImage } from '@/data/gallery';
 
 type Row = Record<string, unknown>;
 
@@ -38,6 +38,21 @@ export async function listShopGallery(): Promise<GalleryImage[]> {
     select id, title, category, width_px, height_px from gallery_images
     where published order by sort, created_at` as Row[];
   return rows.map(shopImage);
+}
+
+/** What the shop page offers: the published collection, or the ten samples while it is empty or unreachable. */
+export async function shopGalleryOrSamples(): Promise<GalleryImage[]> {
+  const real = await listShopGallery().catch(() => []);
+  return real.length ? real : SAMPLE_GALLERY.map(({ src: _src, ...image }) => image);
+}
+
+/** The picture an order may name: a published one, or a sample while samples are what the shop shows. */
+export async function orderableGalleryImage(id: string): Promise<(GalleryImage & { originalUrl: string; sample?: boolean }) | null> {
+  const sample = sampleImage(id);
+  if (!sample) return shopGalleryImage(id).catch(() => null);
+  if ((await listShopGallery().catch(() => [])).length) return null;
+  const { src, ...image } = sample;
+  return { ...image, originalUrl: src, sample: true };
 }
 
 export async function listAdminGallery(): Promise<GalleryAdminImage[]> {
