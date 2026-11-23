@@ -1,4 +1,11 @@
-export const metadata = { title: 'The frame journal | The Frame Shop' };
+import { pageMeta } from '@/lib/seo';
+
+export const metadata = pageMeta({
+  title: 'The frame journal | The Frame Shop',
+  description: 'How to choose wall art for each room, what a good frame is made of, and real customer walls. A short guide before you buy.',
+  path: '/inspiration',
+  image: '/artwork/wall-art-guide.jpg',
+});
 export default function InspirationPage() {
   return <main className="shell frame-journal home-section">
     <span className="campaign-kicker">The frame journal</span><h1>A home that feels like you.</h1><p>Good art starts with a feeling. A little guidance helps you find its place.</p>

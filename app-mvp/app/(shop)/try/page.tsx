@@ -1,13 +1,15 @@
 import { TryIt } from '@/components/try-it';
 import { money } from '@/data/catalogue';
 import { liveProducts } from '@/lib/products';
+import { pageMeta } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = {
+export const metadata = pageMeta({
   title: 'See it on your wall | The Frame Shop',
   description: 'Put a piece on your own wall, to explore the arrangement before you buy it.',
-};
+  path: '/try',
+});
 
 /**
  * The size question, answered before the order rather than after it.

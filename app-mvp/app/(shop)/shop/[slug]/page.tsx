@@ -10,6 +10,7 @@ const saleEnd = (iso: string) =>
 import { liveProduct, liveProducts } from '@/lib/products';
 import { getSettings } from '@/lib/settings';
 import { deliveryLine } from '@/data/settings';
+import { jsonLd, pageMeta, productImageUrl, productSchema } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,12 +24,14 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = await liveProduct(slug);
-  if (!product) return { title: 'Piece not found | The Frame Shop' };
+  if (!product) return { title: 'Piece not found | The Frame Shop', robots: { index: false } };
 
-  return {
+  return pageMeta({
     title: `${product.name}, ${product.sizeLabel} | The Frame Shop`,
     description: `${product.name} in ${product.finish}, ${product.sizeLabel}, ${money(product.priceMinor)}. ${product.blurb}`,
-  };
+    path: `/shop/${product.slug}`,
+    image: product.image ? productImageUrl(product.image) : undefined,
+  });
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -53,6 +56,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <main className="product-page-pad">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(productSchema(product, soldOut(product))) }} />
       <div className="shell product">
         {/*
           Uncropped, and loaded first.

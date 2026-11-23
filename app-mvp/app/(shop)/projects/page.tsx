@@ -1,13 +1,15 @@
 import { ArrowRight } from '@/lib/icons';
 import { Artwork } from '@/components/artwork';
 import { ProjectRun } from '@/components/project-run';
+import { pageMeta } from '@/lib/seo';
 
 const WHATSAPP = '2348168572880';
 
-export const metadata = {
+export const metadata = pageMeta({
   title: 'Projects | The Frame Shop',
   description: 'Hotels, short-lets, restaurants and interior designers. Quoted per room, one specification across a floor, installed to your handover date.',
-};
+  path: '/projects',
+});
 
 /**
  * The kinds of space she works in, not a list of past jobs.

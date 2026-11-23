@@ -4,13 +4,15 @@ import { lagosTime, outsideTime } from '@/data/settings';
 import { shopGalleryOrSamples } from '@/lib/gallery';
 import type { GalleryImage } from '@/data/gallery';
 import { sellsCanvas } from '@/data/custom-frame';
+import { pageMeta } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = {
-  title: 'Custom framing | The Frame Shop',
+export const metadata = pageMeta({
+  title: 'Custom framing in Lagos | The Frame Shop',
   description: 'Pick one of our pictures, printed and framed or as a print only. Choose a size and see the price straight away. Delivered nationwide from Lagos.',
-};
+  path: '/custom',
+});
 
 export default async function CustomPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { custom, zones, business, delivery } = await getSettings();

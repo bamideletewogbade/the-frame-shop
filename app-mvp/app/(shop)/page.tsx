@@ -8,6 +8,14 @@ import { CustomerReviews } from '@/components/customer-reviews';
 import { getSettings } from '@/lib/settings';
 import { lagosTime, outsideTime } from '@/data/settings';
 import { CampaignFeature } from '@/components/campaign';
+import { jsonLd, pageMeta, storeSchema } from '@/lib/seo';
+
+export const metadata = pageMeta({
+  title: 'The Frame Shop | Wall frames and decor in Lagos, delivered nationwide',
+  description:
+    'Ready-to-hang wall frames, statement art and home decor from our Lagos studio. Custom framing for your own photos, delivered across Nigeria. Order online or on WhatsApp.',
+  path: '/',
+});
 
 // Read on every request (through a twenty second cache), because the catalogue
 // is edited in the back office now and a page frozen at build time would keep
@@ -59,7 +67,7 @@ const SLIDES: Slide[] = [
 
 export default async function Home() {
   const list = await liveProducts();
-  const { campaign, delivery } = await getSettings();
+  const { campaign, delivery, business } = await getSettings();
   const all = productsFor(list, BRAND);
   const featured = featuredFor(list, BRAND);
   // Selling now: featured first, then the rest, sold out pieces last.
@@ -75,6 +83,7 @@ export default async function Home() {
 
   return (
     <main className="home">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(storeSchema(business)) }} />
       <HeroCarousel slides={SLIDES} />
       <div className="shell"><CampaignFeature campaign={campaign} now={Date.now()} /></div>
 

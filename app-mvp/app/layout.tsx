@@ -1,10 +1,22 @@
 import './wall-design.css';
 import './globals.css';
+import type { Metadata } from 'next';
+import { SITE_NAME, SITE_URL } from '@/lib/seo';
 
-export const metadata = {
+/**
+ * Defaults for every page. metadataBase turns the relative canonical and image
+ * links each page sets into full theframestore.com.ng addresses. There is no
+ * canonical here on purpose: set at the root it would be inherited by every
+ * page and tell Google they are all the home page.
+ */
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'The Frame Shop | Wall frames for elegant homes and hotels',
   description:
     'Wall frames, gallery walls and statement pieces, sized for your wall and delivered nationwide. Order online or on WhatsApp.',
+  applicationName: SITE_NAME,
+  openGraph: { siteName: SITE_NAME, locale: 'en_NG', type: 'website', images: [{ url: '/artwork/hero-large-frames.jpg' }] },
+  twitter: { card: 'summary_large_image' },
 };
 
 /** Only the document shell. The shop and the back office bring their own chrome. */

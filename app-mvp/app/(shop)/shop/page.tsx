@@ -2,13 +2,16 @@ import { ShopBrowser } from '@/components/shop-browser';
 import { AISLES, categoryById } from '@/data/catalogue';
 import { filtersFromParams } from '@/data/shop-filters';
 import { liveProducts } from '@/lib/products';
+import { pageMeta } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = {
+// Filtered views (?aisle=, ?cats=) all point Google at the one shop page.
+export const metadata = pageMeta({
   title: 'Shop frames and decor | The Frame Shop',
   description: 'Wall frames and home decor, ready to hang and delivered nationwide from Lagos. Filter by price, size and frame colour, or design your own custom frame.',
-};
+  path: '/shop',
+});
 
 /**
  * The shop. The server reads the catalogue and the address bar once; the

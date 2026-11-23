@@ -3,9 +3,14 @@ import { liveProducts } from '@/lib/products';
 import { campaignPhase } from '@/data/campaign';
 import { CampaignFeature } from '@/components/campaign';
 import { ProductCard } from '@/components/product-card';
+import { pageMeta } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'The collection | The Frame Shop' };
+export const metadata = pageMeta({
+  title: 'The collection | The Frame Shop',
+  description: 'Our latest collection of wall art and frames, chosen for Nigerian homes. See the pieces, sizes and prices, delivered from Lagos.',
+  path: '/collection',
+});
 
 export default async function CollectionPage() {
   const [{ campaign, business }, products] = await Promise.all([getSettings(), liveProducts()]);
