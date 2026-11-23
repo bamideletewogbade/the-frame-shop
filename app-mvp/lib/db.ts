@@ -51,6 +51,8 @@ const MIGRATIONS: Record<string, string> = {
   gallery_images: 'migrate-gallery.mjs',
   customer_addresses: 'migrate-customer-addresses.mjs',
   guest_order_claims: 'migrate-customer-addresses.mjs',
+  reviews: 'migrate-reviews.mjs',
+  review_invites: 'migrate-reviews.mjs',
 };
 
 export function dbError(error: unknown) {

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { Business } from '@/data/settings';
 import { artworkUrl, type Product } from '@/data/catalogue';
+import { summarise, type Review } from '@/data/reviews';
 
 /**
  * The address search engines should know the shop by. Production sets
@@ -72,12 +73,23 @@ export function storeSchema(business: Business) {
 }
 
 /**
- * One piece, with its price and whether it can be bought. There are no
- * ratings here on purpose: Google only allows review stars that come from
- * real reviews shown on the page.
+ * One piece, with its price and whether it can be bought. Stars are added only
+ * from approved customer reviews that are also shown on the same page, which
+ * is what Google requires.
  */
-export function productSchema(product: Product, soldOut: boolean) {
+export function productSchema(product: Product, soldOut: boolean, reviews: Review[] = []) {
+  const summary = summarise(reviews);
   return {
+    ...(summary ? {
+      aggregateRating: { '@type': 'AggregateRating', ratingValue: summary.average, reviewCount: summary.count, bestRating: 5, worstRating: 1 },
+      review: reviews.slice(0, 10).map((review) => ({
+        '@type': 'Review',
+        author: { '@type': 'Person', name: review.name },
+        datePublished: review.createdAt.slice(0, 10),
+        reviewBody: review.body || undefined,
+        reviewRating: { '@type': 'Rating', ratingValue: review.rating, bestRating: 5, worstRating: 1 },
+      })),
+    } : {}),
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,

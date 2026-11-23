@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Boxes, Hammer, House, MessageSquare, Menu, MoreHorizontal, Package,
-  ArrowRight, Images, Lock, Megaphone, Ruler, Settings, Truck, Users, Wallet, X,
+  ArrowRight, Images, Lock, Megaphone, Ruler, Settings, Star, Truck, Users, Wallet, X,
 } from '@/lib/icons';
 import { LogoMark } from '@/components/logo';
 
@@ -39,6 +39,7 @@ export const MODULES = [
     { href: '/admin/production', label: 'Workshop', icon: Hammer, built: true },
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: true },
     { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
+    { href: '/admin/reviews', label: 'Reviews', icon: Star, built: true },
     { href: '/admin/settings', label: 'Settings', icon: Settings, built: true },
   ]},
 ];

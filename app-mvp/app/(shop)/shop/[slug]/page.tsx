@@ -11,6 +11,8 @@ import { liveProduct, liveProducts } from '@/lib/products';
 import { getSettings } from '@/lib/settings';
 import { deliveryLine } from '@/data/settings';
 import { jsonLd, pageMeta, productImageUrl, productSchema } from '@/lib/seo';
+import { reviewsForProduct } from '@/lib/reviews';
+import { ReviewList, ReviewSummary } from '@/components/review-list';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +40,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   // Drafts and hidden pieces answer "not here", the same as a piece that never
   // existed. A draft is not public until Ope says it is.
-  const [list, { delivery }] = await Promise.all([liveProducts(), getSettings()]);
+  const [list, { delivery }, reviews] = await Promise.all([liveProducts(), getSettings(), reviewsForProduct(slug)]);
   const product = list.find((item) => item.slug === slug);
 
   if (!product) {
@@ -56,7 +58,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <main className="product-page-pad">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(productSchema(product, soldOut(product))) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(productSchema(product, soldOut(product), reviews)) }} />
       <div className="shell product">
         {/*
           Uncropped, and loaded first.
@@ -88,6 +90,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <ArrowLeft size={14} aria-hidden="true" />Back to the shop
           </a>
           <h1 style={{ marginTop: 14 }}>{product.name}</h1>
+          {reviews.length ? <a href="#reviews-heading" className="rv-jump"><ReviewSummary reviews={reviews} /></a> : null}
           <p className={off ? 'product-price is-sale' : 'product-price'}>{money(product.priceMinor)}</p>
           {off && product.wasMinor ? (
             <p className="product-sale">
@@ -148,6 +151,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           </div>
         </div>
       </div>
+
+      <ReviewList reviews={reviews} title="What customers say" />
 
       {related.length > 0 ? (
         <section className="shell section">

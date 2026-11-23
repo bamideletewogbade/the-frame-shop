@@ -5,6 +5,8 @@ import { shopGalleryOrSamples } from '@/lib/gallery';
 import type { GalleryImage } from '@/data/gallery';
 import { sellsCanvas } from '@/data/custom-frame';
 import { pageMeta } from '@/lib/seo';
+import { reviewsForProduct } from '@/lib/reviews';
+import { ReviewList } from '@/components/review-list';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +20,7 @@ export default async function CustomPage({ searchParams }: { searchParams: Promi
   const { custom, zones, business, delivery } = await getSettings();
   const query = await searchParams;
   // The shop's published pictures, or the ten samples until some are uploaded.
-  const gallery: GalleryImage[] = await shopGalleryOrSamples();
+  const [gallery, reviews]: [GalleryImage[], Awaited<ReturnType<typeof reviewsForProduct>>] = await Promise.all([shopGalleryOrSamples(), reviewsForProduct('custom-frame')]);
   const chosen = typeof query.image === 'string' ? query.image : '';
 
   const faq = [
@@ -51,6 +53,9 @@ export default async function CustomPage({ searchParams }: { searchParams: Promi
           ))}
         </section>
       </div>
+
+      {/* Reviews from orders that had a custom frame on them. */}
+      <ReviewList reviews={reviews} title="Custom framing reviews" />
     </main>
   );
 }

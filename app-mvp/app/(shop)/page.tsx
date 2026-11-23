@@ -9,6 +9,7 @@ import { getSettings } from '@/lib/settings';
 import { lagosTime, outsideTime } from '@/data/settings';
 import { CampaignFeature } from '@/components/campaign';
 import { jsonLd, pageMeta, storeSchema } from '@/lib/seo';
+import { approvedReviews } from '@/lib/reviews';
 
 export const metadata = pageMeta({
   title: 'The Frame Shop | Wall frames and decor in Lagos, delivered nationwide',
@@ -66,8 +67,7 @@ const SLIDES: Slide[] = [
 ];
 
 export default async function Home() {
-  const list = await liveProducts();
-  const { campaign, delivery, business } = await getSettings();
+  const [list, { campaign, delivery, business }, reviews] = await Promise.all([liveProducts(), getSettings(), approvedReviews()]);
   const all = productsFor(list, BRAND);
   const featured = featuredFor(list, BRAND);
   // Selling now: featured first, then the rest, sold out pieces last.
@@ -112,7 +112,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <CustomerReviews />
+      <CustomerReviews reviews={reviews} />
       <section className="shell home-section frame-journal">
         <div className="home-head"><h2>A little inspiration goes a long way</h2><a className="journal-link" href="/inspiration">The frame journal <ArrowRight size={14} aria-hidden="true" /></a></div>
         <div className="journal-grid">

@@ -1401,3 +1401,15 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   /* 16px stops iPhone Safari zooming in when a field is tapped. */
   .gc-body .ad-input, .gc-category .ad-input { font-size: 1rem; min-height: 44px; }
 }
+
+/* Reviews screen */
+.rv-admin, .rv-ask { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.rv-admin-photo img { width: 88px; height: 88px; object-fit: cover; border-radius: 6px; display: block; }
+.rv-admin-body, .rv-ask > div:first-child { flex: 1 1 260px; display: grid; gap: 4px; min-width: 0; }
+.rv-admin-body p { margin: 4px 0; white-space: pre-line; }
+.rv-admin-stars { color: #9A7433; letter-spacing: 1px; }
+.rv-admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .rv-admin-actions { width: 100%; }
+  .rv-admin-actions > * { flex: 1 1 auto; text-align: center; }
+}

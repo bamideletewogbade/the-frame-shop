@@ -14,7 +14,7 @@ Online shop and back office for Ope's frame and decor business in Lagos. The app
 - Browser checks: `node tests/decor-browser-check.mjs` and `tests/campaign-browser-check.mjs` need the dev server on :3000 and Chrome installed.
 - Database check: `npm run check:db`.
 - New database: `npm run db:setup` creates tables and may seed demo rows. It can be run again safely.
-- Migrations: `node --env-file=.env scripts/migrate-<name>.mjs` (gallery, wall-design, sale-prices, customer-addresses). They add to the schema and are never run by a build or deploy.
+- Migrations: `node --env-file=.env scripts/migrate-<name>.mjs` (gallery, wall-design, sale-prices, customer-addresses, reviews). They add to the schema and are never run by a build or deploy.
 
 ## Deploys
 
