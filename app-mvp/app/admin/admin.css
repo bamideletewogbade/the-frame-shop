@@ -1413,3 +1413,39 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
   .rv-admin-actions { width: 100%; }
   .rv-admin-actions > * { flex: 1 1 auto; text-align: center; }
 }
+/* Thank-you cards: four A6 cards on one A4 sheet (reviews/cards) */
+.tc-page { min-height: 100vh; background: #EDE9E1; padding: 20px; }
+.tc-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; max-width: 210mm; margin: 0 auto 18px; }
+.tc-tools p { flex-basis: 100%; margin: 0; }
+.tc-sheet { width: 210mm; max-width: 100%; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #fff; }
+.tc-card { aspect-ratio: 105 / 148.5; box-sizing: border-box; padding: 9mm 8mm 7mm; display: flex; flex-direction: column; gap: 3.5mm;
+  border: 1px dashed #D8D2C7; color: #1C1A17; background: #fff; text-align: center; break-inside: avoid; overflow: hidden; }
+.tc-card header { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 9.5pt; }
+.tc-card h2 { margin: 2mm 0 0; font-family: var(--display, Georgia, serif); font-weight: 400; font-size: 20pt; line-height: 1.1; }
+.tc-card p { margin: 0; font-size: 9.5pt; line-height: 1.45; color: #4A453E; }
+.tc-codes { display: flex; justify-content: center; gap: 7mm; margin: auto 0; }
+.tc-codes figure { margin: 0; display: grid; justify-items: center; gap: 2mm; }
+.tc-codes figcaption { font-size: 8.5pt; font-weight: 600; }
+.tc-card footer { display: grid; gap: 1mm; font-size: 7.5pt; color: #6E675E; }
+.qr { display: inline-block; line-height: 0; }
+.qr svg { width: 100%; height: 100%; }
+@media (max-width: 760px) {
+  .tc-page { padding: 12px; }
+  .tc-sheet { grid-template-columns: minmax(0, 1fr); }
+  .tc-card { aspect-ratio: auto; }
+}
+@media print {
+  @page { size: A4; margin: 0; }
+  .tc-page { padding: 0; background: #fff; }
+  .tc-tools { display: none; }
+  .tc-sheet, .tc-sheet * { visibility: visible; }
+  .tc-sheet { position: absolute; inset: 0 auto auto 0; width: 210mm; grid-template-columns: repeat(2, 105mm); }
+  .tc-card { width: 105mm; height: 148.5mm; aspect-ratio: auto; }
+}
+/* Show QR: fills the screen so a customer at the counter can scan it */
+.rv-scan { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(28, 26, 23, .72); }
+.rv-scan-box { display: grid; justify-items: center; gap: 12px; width: min(100%, 360px); padding: 24px 20px; border-radius: 12px; background: #fff; text-align: center; }
+.rv-scan-box h2 { margin: 0; }
+.rv-scan-box p { margin: 0; }
+.rv-scan-box .qr { max-width: 100%; height: auto !important; aspect-ratio: 1; }
+.rv-scan-box .ad-btn { width: 100%; justify-content: center; }

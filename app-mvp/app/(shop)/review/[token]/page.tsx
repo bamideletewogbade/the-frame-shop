@@ -1,5 +1,6 @@
 import { ReviewForm } from '@/components/review-form';
 import { orderForInvite } from '@/lib/reviews';
+import { getSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export const metadata = {
  */
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const order = await orderForInvite(token).catch(() => null);
+  const [order, { business }] = await Promise.all([orderForInvite(token).catch(() => null), getSettings()]);
 
   if (!order) {
     return (
@@ -39,7 +40,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
       ) : order.status !== 'delivered' ? (
         <p className="rv-note">You can review your order once it has reached you. Keep this link and come back then.</p>
       ) : (
-        <ReviewForm token={token} suggestedName={order.suggestedName} existing={order.review} />
+        <ReviewForm token={token} suggestedName={order.suggestedName} existing={order.review} googleUrl={business.googleReviewUrl} />
       )}
     </main>
   );

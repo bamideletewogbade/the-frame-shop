@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { AdminShell } from '@/components/admin-shell';
 import { daysUntil, type Order } from '@/data/admin-store';
 import { ASPECTS, firstName, reviewDate, summarise, type Review, type ReviewStatus } from '@/data/reviews';
-import { fetchStore } from '@/lib/admin-client';
+import { fetchSettings, fetchStore } from '@/lib/admin-client';
+import { QrCode } from '@/components/qr-code';
 import { waNumber } from '@/lib/phone';
 
 /**
@@ -26,9 +27,10 @@ async function call(method: string, body?: object, query = '') {
   return data;
 }
 
-const askText = (order: Order, url: string) =>
+const askText = (order: Order, url: string, google: string) =>
   `Hello ${firstName(order.customerName)}, thank you for your order ${order.reference} from The Frame Shop. `
-  + `We would love to hear how you like it. It takes a minute, and a photo of it on your wall is very welcome: ${url}`;
+  + `We would love to hear how you like it. It takes a minute, and a photo of it on your wall is very welcome: ${url}`
+  + (google ? `\n\nIf you have a moment, a Google review helps us a lot too: ${google}` : '');
 
 export default function AdminReviews() {
   const [reviews, setReviews] = useState<Review[] | null>(null);
@@ -36,10 +38,20 @@ export default function AdminReviews() {
   const [links, setLinks] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
+  const [scan, setScan] = useState<{ order: Order; url: string } | null>(null);
+  const [google, setGoogle] = useState('');
+
+  useEffect(() => {
+    if (!scan) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setScan(null); };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [scan]);
 
   useEffect(() => {
     call('GET').then((data) => setReviews(data.reviews as Review[])).catch((failure: Error) => { setReviews([]); setError(failure.message); });
     fetchStore().then((result) => { if (result.store) setOrders(result.store.orders); });
+    fetchSettings(false).then(({ settings }) => setGoogle(settings.business.googleReviewUrl ?? '')).catch(() => {});
   }, []);
 
   if (!reviews) return <AdminShell current="/admin/reviews" title="Reviews">Loading...</AdminShell>;
@@ -87,6 +99,18 @@ export default function AdminReviews() {
     }
   }
 
+  /** For a customer standing at the counter: the code fills the screen, they scan it with their own phone. */
+  async function showQr(order: Order) {
+    setError('');
+    try {
+      const url = links[order.id] ?? String((await call('POST', { orderId: order.id })).url);
+      setLinks((current) => ({ ...current, [order.id]: url }));
+      setScan({ order, url });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The QR code could not be made.');
+    }
+  }
+
   async function copy(id: string, text: string) {
     try { await navigator.clipboard.writeText(text); setCopied(id); window.setTimeout(() => setCopied(''), 2000); } catch { /* the link is on screen to copy by hand */ }
   }
@@ -118,6 +142,18 @@ export default function AdminReviews() {
     <AdminShell current="/admin/reviews" title="Reviews" lead="Ask customers for a review after delivery, then choose which ones go on the website.">
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
 
+      {scan ? (
+        <div className="rv-scan" role="dialog" aria-modal="true" aria-labelledby="rv-scan-title" onClick={() => setScan(null)}>
+          <div className="rv-scan-box" onClick={(event) => event.stopPropagation()}>
+            <h2 id="rv-scan-title">{firstName(scan.order.customerName) ? `${firstName(scan.order.customerName)}, scan to review` : 'Scan to review'}</h2>
+            <p className="muted">Open the camera on your phone and point it at the code.</p>
+            <QrCode value={scan.url} size={260} label={`QR code to review order ${scan.order.reference}`} />
+            <small className="muted">Order {scan.order.reference}</small>
+            <button type="button" className="ad-btn ad-btn-primary" autoFocus onClick={() => setScan(null)}>Done</button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="ad-tiles">
         <div className={waiting.length ? 'tile alert' : 'tile'}><span>Waiting for you</span><strong>{waiting.length}</strong><small>Not on the website yet</small></div>
         <div className="tile"><span>On the website</span><strong>{live.length}</strong><small>{summary ? `${summary.average.toFixed(1)} out of 5 on average` : 'None yet'}</small></div>
@@ -130,7 +166,13 @@ export default function AdminReviews() {
       </div>
 
       <div className="ad-panel">
-        <header><h2>Ask for a review</h2><small>Delivered in the last 60 days</small></header>
+        <header>
+          <h2>Ask for a review</h2>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <small>Delivered in the last 60 days</small>
+            {toAsk.length ? <a className="ad-btn" href={`/admin/reviews/cards?ids=${toAsk.map((order) => order.id).join(',')}`}>Print all cards</a> : null}
+          </div>
+        </header>
         {toAsk.length ? toAsk.map((order) => {
           const url = links[order.id];
           const number = waNumber(order.phone);
@@ -145,10 +187,12 @@ export default function AdminReviews() {
                   <button type="button" className="ad-btn" onClick={() => getLink(order)}>Get review link</button>
                 ) : (
                   <>
-                    {number ? <a className="ad-btn ad-btn-primary" href={`https://wa.me/${number}?text=${encodeURIComponent(askText(order, url))}`} target="_blank" rel="noreferrer">Send on WhatsApp</a> : null}
-                    <button type="button" className="ad-btn" onClick={() => copy(order.id, askText(order, url))}>{copied === order.id ? 'Copied' : 'Copy message'}</button>
+                    {number ? <a className="ad-btn ad-btn-primary" href={`https://wa.me/${number}?text=${encodeURIComponent(askText(order, url, google))}`} target="_blank" rel="noreferrer">Send on WhatsApp</a> : null}
+                    <button type="button" className="ad-btn" onClick={() => copy(order.id, askText(order, url, google))}>{copied === order.id ? 'Copied' : 'Copy message'}</button>
                   </>
                 )}
+                <button type="button" className="ad-btn" onClick={() => showQr(order)}>Show QR</button>
+                <a className="ad-btn" href={`/admin/reviews/cards?ids=${encodeURIComponent(order.id)}`}>Print card</a>
               </div>
             </div>
           );

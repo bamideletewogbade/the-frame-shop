@@ -43,7 +43,7 @@ async function shrink(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('photo'))), 'image/jpeg', 0.85));
 }
 
-export function ReviewForm({ token, suggestedName, existing }: { token: string; suggestedName: string; existing: Review | null }) {
+export function ReviewForm({ token, suggestedName, existing, googleUrl }: { token: string; suggestedName: string; existing: Review | null; googleUrl?: string }) {
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [aspects, setAspects] = useState<Record<string, number>>({
     productRating: existing?.productRating ?? 0,
@@ -102,6 +102,12 @@ export function ReviewForm({ token, suggestedName, existing }: { token: string; 
       <div className="rv-done" role="status">
         <h2>Thank you{name.trim() ? `, ${name.trim().split(/[\s,]+/)[0]}` : ''}.</h2>
         <p>We have your review. It will appear on the website once we have read it.</p>
+        {/* Offered to everyone, whatever they rated: Google does not allow asking only happy customers. */}
+        {googleUrl ? (
+          <p className="rv-google">Would you also share it on Google? It helps other people in Lagos find us.
+            <a className="btn btn-solid" href={googleUrl} target="_blank" rel="noreferrer">Review us on Google</a>
+          </p>
+        ) : null}
         <a className="btn btn-line" href="/shop">Back to the shop</a>
       </div>
     );

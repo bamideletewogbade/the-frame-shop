@@ -71,6 +71,11 @@ export default function AdminSettings() {
           <label>WhatsApp number<input className="ad-input" value={business.whatsapp} inputMode="tel" placeholder="08168572880" onChange={(e) => setB('whatsapp', e.target.value)} /></label>
           <label className="no-wide">Address<input className="ad-input" value={business.address} onChange={(e) => setB('address', e.target.value)} /></label>
           <label className="no-wide">Opening hours<input className="ad-input" value={business.hours} placeholder="Monday to Saturday, 9am to 6pm" onChange={(e) => setB('hours', e.target.value)} /></label>
+          <label className="no-wide">
+            Google review link <span className="muted">(from your Google Business Profile, &ldquo;Ask for reviews&rdquo;)</span>
+            <input className="ad-input" value={business.googleReviewUrl ?? ''} inputMode="url" placeholder="https://g.page/r/.../review" onChange={(e) => setB('googleReviewUrl', e.target.value)} />
+            <small className="muted">Printed as a second QR code on thank-you cards and added to review messages. Only a Google link is accepted.</small>
+          </label>
         </div>
         {foot('business', 'Save shop details')}
       </div>

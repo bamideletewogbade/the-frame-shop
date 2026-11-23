@@ -72,6 +72,22 @@ export async function saveSetting(key: Key, raw: unknown): Promise<Settings> {
 const record = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const text = (value: unknown, max: number, fallback = '') => (typeof value === 'string' ? value.trim().slice(0, max) : fallback);
 
+/**
+ * Only a Google address is kept, so a pasted link cannot send customers
+ * somewhere else from a printed card. "g.page/r/..." without https is fixed up.
+ */
+function googleLink(typed: string) {
+  if (!typed) return '';
+  try {
+    const url = new URL(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`);
+    const host = url.hostname.toLowerCase();
+    const google = host === 'g.page' || host === 'goo.gl' || host.endsWith('.goo.gl') || host === 'google.com' || host.endsWith('.google.com');
+    return google ? url.toString().replace(/^http:/, 'https:') : '';
+  } catch {
+    return '';
+  }
+}
+
 function cleanBusiness(raw: unknown): Business {
   const input = record(raw);
   const base = DEFAULT_SETTINGS.business;
@@ -85,6 +101,7 @@ function cleanBusiness(raw: unknown): Business {
     whatsapp: whatsapp.length >= 10 ? whatsapp : base.whatsapp,
     address: text(input.address, 200, base.address),
     hours: text(input.hours, 120),
+    googleReviewUrl: googleLink(text(input.googleReviewUrl, 300)),
     nairaPerDollar: Number.isFinite(rate) && rate >= 1 && rate <= 100_000 ? Math.round(rate) : base.nairaPerDollar,
   };
 }

@@ -21,6 +21,8 @@ export type Business = {
   whatsapp: string;
   address: string;
   hours: string;
+  /** The shop's Google review link (g.page/r/.../review), or '' until the Google profile is set up. */
+  googleReviewUrl: string;
   /** Naira to one US dollar, for showing what the AI cost. The AI is billed in dollars. */
   nairaPerDollar: number;
 };
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
     whatsapp: '2348168572880',
     address: '60 Shipeolu Street, Palmgrove, Lagos',
     hours: '',
+    googleReviewUrl: '',
     nairaPerDollar: 1550,
   },
   zones: [],

@@ -168,6 +168,7 @@ export default function AdminDeliveries() {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <small>{orders.length} order{orders.length === 1 ? '' : 's'}</small>
               <button type="button" className="ad-btn" onClick={() => setPrinting(area)}>Driver&apos;s sheet</button>
+              <a className="ad-btn" href={`/admin/reviews/cards?ids=${orders.map((order) => order.id).join(',')}`}>Thank-you cards</a>
             </div>
           </header>
           {orders.map((order) => row(order, 'ready'))}
@@ -178,7 +179,10 @@ export default function AdminDeliveries() {
         <div className="ad-panel">
           <header>
             <h2>Out for delivery</h2>
-            <button type="button" className="ad-btn" onClick={() => setPrinting('__out')}>Driver&apos;s sheet</button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button type="button" className="ad-btn" onClick={() => setPrinting('__out')}>Driver&apos;s sheet</button>
+              <a className="ad-btn" href={`/admin/reviews/cards?ids=${out.map((order) => order.id).join(',')}`}>Thank-you cards</a>
+            </div>
           </header>
           {out.map((order) => row(order, 'out'))}
         </div>
