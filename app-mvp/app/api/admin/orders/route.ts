@@ -114,6 +114,7 @@ export async function POST(request: Request) {
       note: text(draft.note, 500) ?? '',
       deliveryMinor,
       dueDate,
+      handedOver: draft.handedOver === true,
     });
     return Response.json({ order }, { status: 201, headers: { 'cache-control': 'no-store' } });
   } catch (error) {

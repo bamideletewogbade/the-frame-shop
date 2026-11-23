@@ -88,6 +88,8 @@ export async function createOrder(draft: {
   fulfilment?: Order['fulfilment'];
   address?: string;
   install?: boolean;
+  /** Paid for and taken away at the counter: saved as already picked up. */
+  handedOver?: boolean;
 }): Promise<Order> {
   const data = await send('/api/admin/orders', {
     method: 'POST',

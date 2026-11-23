@@ -258,6 +258,8 @@ export async function createOrder(draft: {
    * See takeStock.
    */
   stock?: 'strict' | 'lenient';
+  /** Sold over the counter and taken away now: the order starts as delivered (picked up). */
+  handedOver?: boolean;
 }): Promise<Order> {
   const sql = db();
 
@@ -268,16 +270,18 @@ export async function createOrder(draft: {
   const reference = await nextReference();
   const dueDate = draft.dueDate || new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const customerId = await upsertCustomer({ name: draft.customerName, phone: draft.phone, area: draft.area });
-  const fulfilment = draft.fulfilment === 'collection' ? 'collection' : 'delivery';
+  const handedOver = draft.handedOver === true;
+  const fulfilment = handedOver || draft.fulfilment === 'collection' ? 'collection' : 'delivery';
 
   try {
     await sql`
       insert into orders (id, reference, customer_id, customer_name, phone, area, channel,
-                          delivery_minor, status, payment, paid_minor, note, due_date, fulfilment, address, install)
+                          delivery_minor, status, payment, paid_minor, note, due_date, fulfilment, address, install, delivered_at)
       values (${id}, ${reference}, ${customerId}, ${draft.customerName || 'Unnamed customer'},
               ${draft.phone || ''}, ${draft.area || ''}, ${draft.channel},
-              ${draft.deliveryMinor ?? 0}::bigint, 'new', 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
-              ${fulfilment}, ${draft.address ?? ''}, ${draft.install ?? false})
+              ${handedOver ? 0 : draft.deliveryMinor ?? 0}::bigint, ${handedOver ? 'delivered' : 'new'}, 'unpaid', 0, ${draft.note ?? ''}, ${dueDate}::date,
+              ${fulfilment}, ${handedOver ? '' : draft.address ?? ''}, ${handedOver ? false : draft.install ?? false},
+              ${handedOver ? new Date().toISOString() : null}::timestamptz)
     `;
   } catch (error) {
     // No order, so the pieces go back on the shelf.

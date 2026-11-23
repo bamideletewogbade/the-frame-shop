@@ -60,7 +60,10 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
   const [area, setArea] = useState('');
   const [address, setAddress] = useState('');
   const [pickup, setPickup] = useState(false);
+  const [takenNow, setTakenNow] = useState(false);
   const [channel, setChannel] = useState<Order['channel']>('walk_in');
+  // Only an in-person sale can be handed over on the spot.
+  const handedOver = channel === 'walk_in' && takenNow;
   const [delivery, setDelivery] = useState('');
   const [dueDate, setDueDate] = useState(inDays(5));
   const [note, setNote] = useState('');
@@ -73,7 +76,7 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
   }, [open, pricing]);
 
   function reset() {
-    setCustomerName(''); setPhone(''); setArea(''); setAddress(''); setPickup(false); setChannel('walk_in');
+    setCustomerName(''); setPhone(''); setArea(''); setAddress(''); setPickup(false); setTakenNow(false); setChannel('walk_in');
     setDelivery(''); setDueDate(inDays(5)); setNote('');
     setLines([blank(1, 'piece')]);
     setError('');
@@ -90,7 +93,7 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
   };
 
   const itemsTotal = lines.reduce((sum, line) => sum + unit(line) * line.qty, 0);
-  const deliveryMinor = pickup ? 0 : Math.max(0, Math.round(naira(delivery) * 100));
+  const deliveryMinor = pickup || handedOver ? 0 : Math.max(0, Math.round(naira(delivery) * 100));
   const total = itemsTotal + deliveryMinor;
 
   async function save() {
@@ -121,9 +124,10 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
     try {
       const order = await createOrder({
         customerName, phone, area, channel, items, note,
-        deliveryMinor, dueDate,
-        fulfilment: pickup ? 'collection' : 'delivery',
-        address: pickup ? '' : address,
+        deliveryMinor, dueDate: handedOver ? inDays(0) : dueDate,
+        fulfilment: pickup || handedOver ? 'collection' : 'delivery',
+        address: pickup || handedOver ? '' : address,
+        handedOver,
       });
       onCreated(order);
       reset();
@@ -253,10 +257,18 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
       </div>
 
       <div className="row no-grid">
-        <label className="no-wide dl-check">
-          <input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> They will pick it up from the studio
-        </label>
-        {!pickup ? (
+        {channel === 'walk_in' ? (
+          <label className="no-wide dl-check">
+            <input type="checkbox" checked={takenNow} onChange={(event) => setTakenNow(event.target.checked)} /> They are taking it with them now
+            <small className="muted"> Saved as picked up, so you can ask them for a review straight away.</small>
+          </label>
+        ) : null}
+        {!handedOver ? (
+          <label className="no-wide dl-check">
+            <input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> They will pick it up from the studio
+          </label>
+        ) : null}
+        {!pickup && !handedOver ? (
           <>
             <label>
               Area
@@ -275,11 +287,13 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
             </label>
           </>
         ) : null}
-        <label>
-          Promised for
-          <input className="ad-input" type="date" value={dueDate}
-            onChange={(event) => setDueDate(event.target.value)} />
-        </label>
+        {!handedOver ? (
+          <label>
+            Promised for
+            <input className="ad-input" type="date" value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)} />
+          </label>
+        ) : null}
         <label className="no-wide">
           Note
           <input className="ad-input" value={note} placeholder="For the workshop or driver"

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Package } from '@/lib/icons';
+import { ArrowRight, Check, Package, Star } from '@/lib/icons';
 import { useAccount } from '@/components/account';
 import { CustomerSettings } from '@/components/customer-settings';
 import { PayNow } from '@/components/pay-now';
@@ -33,6 +33,34 @@ const STATUS: Record<string, string> = {
 const PAYMENT: Record<string, string> = {
   unpaid: 'Not paid yet', part_paid: 'Part paid', paid: 'Paid',
 };
+
+/** Opens the review page for a delivered order (the same page the shop sends on WhatsApp). */
+function ReviewOrder({ orderId }: { orderId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function open() {
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/account/review', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId }),
+      });
+      const data = await response.json().catch(() => ({})) as { url?: string; error?: string };
+      if (!response.ok || !data.url) throw new Error(data.error || 'That did not open. Try again.');
+      window.location.href = data.url;
+    } catch (failure) {
+      setBusy(false);
+      setError(failure instanceof Error ? failure.message : 'That did not open. Try again.');
+    }
+  }
+  return (
+    <>
+      {error ? <small role="alert">{error}</small> : null}
+      <button type="button" className="btn btn-line" onClick={open} disabled={busy}>
+        <Star size={16} aria-hidden="true" /> {busy ? 'Opening…' : 'Review your order'}
+      </button>
+    </>
+  );
+}
 
 export default function AccountPage() {
   const { customer, ready, signOut, ask } = useAccount();
@@ -171,6 +199,12 @@ export default function AccountPage() {
               <div className="acc-pay">
                 {order.paidMinor > 0 ? <small>{money(order.totalMinor - order.paidMinor)} balance remaining</small> : <span />}
                 <PayNow orderId={order.id} label={order.paidMinor > 0 ? 'Pay balance' : 'Pay now'} />
+              </div>
+            ) : null}
+            {order.status === 'delivered' && order.id ? (
+              <div className="acc-pay">
+                <small>How did we do?</small>
+                <ReviewOrder orderId={order.id} />
               </div>
             ) : null}
           </article>
