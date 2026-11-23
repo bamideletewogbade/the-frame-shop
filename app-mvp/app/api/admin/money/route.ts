@@ -1,6 +1,7 @@
 import { moneyScreen, monthAround, unpaidOrders, type Period } from '@/lib/metrics';
 import { recordPayment, deletePayment } from '@/lib/repo';
 import { dbError } from '@/lib/db';
+import { lagosToday } from '@/data/admin-store';
 
 /**
  * The money screen's figures, and the one action that puts money into the
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
 
   // A payment dated in the future would land in a month that has not happened,
   // and the first person to notice would be whoever is reconciling next month.
-  if (receivedAt && receivedAt > new Date().toISOString().slice(0, 10)) {
+  if (receivedAt && receivedAt > lagosToday()) {
     return Response.json({ error: 'That date is in the future.' }, { status: 400 });
   }
 

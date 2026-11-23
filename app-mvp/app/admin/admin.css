@@ -282,8 +282,8 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   cursor: pointer;
   display: grid;
   place-items: center;
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 40px;
+  min-height: 40px;
 }
 
 .mn-entry:hover .mn-del { color: var(--warm); border-color: var(--line); }
@@ -327,6 +327,20 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
 
 .no-line .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* A custom frame line: what we make, size, colour, picture, price. Boxed on
+   every screen, because it is several fields that belong to one line. */
+.no-line-custom { align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--sunk); }
+.no-custom { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.no-custom-kind { grid-column: 1 / -1; display: flex; gap: 6px; }
+.no-custom-kind button {
+  flex: 1; min-height: 40px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--paper); font: inherit; font-size: .875rem; cursor: pointer;
+}
+.no-custom-kind button[aria-pressed="true"] { background: var(--charcoal); color: var(--bone); border-color: var(--charcoal); }
+.no-custom-price { display: grid; gap: 5px; font-size: .8125rem; color: var(--warm); }
+.no-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.no-grid > label.dl-check { display: inline-flex; color: var(--ink, inherit); font-size: .9375rem; }
+
 .no-foot {
   display: flex;
   align-items: center;
@@ -364,6 +378,10 @@ a.ov-tile:hover { border-color: var(--brass-line); transform: translateY(-1px); 
   }
 
   .no-line .money { grid-column: 1; align-self: center; }
+  /* A custom frame's fields take the whole width; quantity, price and the bin sit under them. */
+  .no-line-custom { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .no-line-custom .no-custom { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
+  .no-line-custom .money { grid-column: auto; text-align: right; }
   .no-foot { flex-direction: column; align-items: stretch; }
 }
 
@@ -1100,6 +1118,18 @@ a.tile:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 }
 
 .od-pay { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Recording money on an open order. Fields wrap to one per line on a phone. */
+.od-record { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--paper); }
+.od-record-title { font-weight: 600; font-size: .9375rem; }
+.od-record-fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.od-record-fields label { display: grid; gap: 5px; font-size: .8125rem; color: var(--warm); }
+.od-record-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.od-record-btns .ad-btn { flex: 1 1 auto; }
+.row .mn-ok { margin: 0; }
+
+/* Text links inside admin copy still get a thumb-sized target. */
+.ad-body p a, .ad-body small a { display: inline-block; padding-block: 12px; margin-block: -12px; }
 
 /* Enquiries: filters and "Log a message" on one line; on a phone the reply
    button and stage sit under the message instead of squeezing it to one word

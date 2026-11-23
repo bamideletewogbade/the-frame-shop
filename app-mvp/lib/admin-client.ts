@@ -85,6 +85,9 @@ export async function createOrder(draft: {
   note?: string;
   deliveryMinor?: number;
   dueDate?: string;
+  fulfilment?: Order['fulfilment'];
+  address?: string;
+  install?: boolean;
 }): Promise<Order> {
   const data = await send('/api/admin/orders', {
     method: 'POST',

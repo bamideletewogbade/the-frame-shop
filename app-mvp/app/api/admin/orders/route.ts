@@ -96,8 +96,16 @@ export async function POST(request: Request) {
     ? 0
     : Math.max(0, Math.round(Number(draft.deliveryMinor) || 0));
 
+  const fulfilment = text(draft.fulfilment, 16) ?? 'delivery';
+  if (fulfilment !== 'delivery' && fulfilment !== 'collection') {
+    return Response.json({ error: `Unknown fulfilment: ${fulfilment}` }, { status: 400 });
+  }
+
   try {
     const order = await createOrder({
+      fulfilment: fulfilment as 'delivery' | 'collection',
+      address: fulfilment === 'collection' ? '' : text(draft.address, 300) ?? '',
+      install: fulfilment === 'delivery' && draft.install === true,
       customerName: text(draft.customerName, 120) || 'Unnamed customer',
       phone: text(draft.phone, 24) ?? '',
       area: text(draft.area, 120) ?? '',

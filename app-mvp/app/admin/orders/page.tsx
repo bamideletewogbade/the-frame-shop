@@ -5,8 +5,8 @@ import { WallDesignReview } from '@/components/wall-design-review';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 import {
-  ORDER_STATUS, PAYMENT_LABEL, orderTotal, outstanding,
-  type Order, type OrderStatus, type PaymentStatus, type Store,
+  ORDER_STATUS, PAYMENT_LABEL, orderTotal, outstanding, extractOrderPhoto, mergeOrderPhoto, lagosToday,
+  type Order, type OrderStatus, type Store,
 } from '@/data/admin-store';
 import { fetchStore, patchOrder } from '@/lib/admin-client';
 import { NewOrder } from '@/components/admin-new-order';
@@ -14,7 +14,20 @@ import { waNumber } from '@/lib/phone';
 
 const label = (id: string) => ORDER_STATUS.find((s) => s.id === id)?.label ?? id;
 
-type Patch = Partial<Pick<Order, 'status' | 'payment' | 'paidMinor' | 'dueDate' | 'note' | 'area'>>;
+/** How the order reached the shop, in her words. */
+const CHANNEL_LABEL: Record<Order['channel'], string> = {
+  shop: 'Website', whatsapp: 'WhatsApp', instagram: 'Instagram', walk_in: 'In person',
+};
+
+const METHODS = [
+  { id: 'transfer', label: 'Bank transfer' },
+  { id: 'cash', label: 'Cash' },
+  { id: 'pos', label: 'POS' },
+  { id: 'card', label: 'Card online' },
+  { id: 'other', label: 'Something else' },
+];
+
+type Patch = Partial<Pick<Order, 'status' | 'dueDate' | 'note' | 'area'>>;
 
 export default function AdminOrders() {
   const [store, setStore] = useState<Store | null>(null);
@@ -23,6 +36,10 @@ export default function AdminOrders() {
   const [failed, setFailed] = useState('');
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('transfer');
+  const [paying, setPaying] = useState(false);
+  const [paidNote, setPaidNote] = useState('');
 
   useEffect(() => {
     fetchStore().then((result) => {
@@ -65,6 +82,42 @@ export default function AdminOrders() {
         }));
         setFailed(error instanceof Error ? error.message : 'That change did not save.');
       });
+  }
+
+  /** Asks first when a status change has a side effect she might not expect. */
+  function changeStatus(order: Order, status: OrderStatus) {
+    const due = outstanding(order);
+    if (status === 'cancelled' && !window.confirm(`Cancel ${order.reference}? Its pieces go back into stock.`)) return;
+    if (status === 'delivered' && due > 0 && !window.confirm(`${money(due)} is still owed on ${order.reference}. Mark it delivered anyway?`)) return;
+    update(order.id, { status });
+  }
+
+  /**
+   * Money in, recorded as a payment, the same as on Financials. The order's
+   * paid amount and Paid / Part paid / Unpaid then follow from the payments,
+   * so this screen and Financials can never disagree.
+   */
+  async function recordPayment(order: Order) {
+    const amountMinor = Math.round((Number(payAmount.replace(/[^\d.]/g, '')) || 0) * 100);
+    if (paying || amountMinor <= 0) return;
+    setPaying(true); setFailed(''); setPaidNote('');
+    try {
+      const response = await fetch('/api/admin/money', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ orderId: order.id, amountMinor, method: payMethod, receivedAt: lagosToday() }),
+      });
+      const body = await response.json() as { order?: Order; error?: string };
+      if (!response.ok || !body.order) { setFailed(body.error || 'That payment did not save.'); return; }
+      const saved = body.order;
+      setStore((current) => current && ({ ...current, orders: current.orders.map((entry) => entry.id === order.id ? saved : entry) }));
+      setPayAmount('');
+      setPaidNote(`${money(amountMinor)} recorded on ${order.reference}.`);
+    } catch {
+      setFailed('That payment did not save.');
+    } finally {
+      setPaying(false);
+    }
   }
 
   // Searching looks through every order, finished ones included: a customer
@@ -112,7 +165,7 @@ export default function AdminOrders() {
               <div className="row row-orders">
                 <div>
                   <strong>{order.reference} · {order.customerName}</strong>
-                  <small>{order.phone} · {order.area} · {order.channel.replace('_', ' ')}</small>
+                  <small>{[order.phone, order.area, CHANNEL_LABEL[order.channel] ?? order.channel].filter(Boolean).join(' · ')}</small>
                 </div>
                 <div className="muted">{order.items.map((i) => `${i.name} x${i.qty}`).join(', ')}</div>
                 {/* The two questions asked of every order: where is it, and has it been paid for. */}
@@ -121,7 +174,7 @@ export default function AdminOrders() {
                   <span className={`pill pill-${order.status}`}>{label(order.status)}</span>
                   {order.status !== 'cancelled' ? <span className={`pill pill-${order.payment}`}>{PAYMENT_LABEL[order.payment] ?? order.payment}</span> : null}
                 </div>
-                <button type="button" className="ad-btn" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : order.id)}>
+                <button type="button" className="ad-btn" aria-expanded={isOpen} onClick={() => { setOpenId(isOpen ? null : order.id); setPayAmount(''); setPaidNote(''); }}>
                   {isOpen ? 'Close' : 'Open'}
                 </button>
               </div>
@@ -129,18 +182,29 @@ export default function AdminOrders() {
               {isOpen ? (
                 <div className="row" style={{ background: 'var(--sunk)', display: 'grid', gap: 16 }}>
                   <div style={{ display: 'grid', gap: 6 }}>
-                    {order.items.map((item) => (
-                      <div key={item.productSlug} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '.9375rem' }}>
-                        <span>{item.name} · {item.sizeLabel} · {item.finish} x{item.qty}</span>
+                    {order.items.map((item, index) => (
+                      <div key={`${item.productSlug}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '.9375rem' }}>
+                        <span>{[item.name, item.sizeLabel, item.finish].filter(Boolean).join(' · ')} x{item.qty}</span>
                         <span className="money">{money(item.unitMinor * item.qty)}</span>
                       </div>
                     ))}
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: '.9375rem' }} className="muted">
-                      <span>Delivery to {order.area}</span><span className="money">{money(order.deliveryMinor)}</span>
+                      <span>
+                        {order.fulfilment === 'collection'
+                          ? 'Picking up from the studio'
+                          : `Delivery to ${[order.address, order.area].filter(Boolean).join(', ') || 'an address not given yet'}`}
+                        {order.install ? ' · we hang it' : ''}
+                      </span>
+                      {order.deliveryMinor > 0 || order.fulfilment === 'delivery' ? <span className="money">{money(order.deliveryMinor)}</span> : null}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--line-2)', paddingTop: 8 }}>
                       <strong>Total</strong><span className="money">{money(orderTotal(order))}</span>
                     </div>
+                    {order.paidMinor > 0 ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }} className="muted">
+                        <span>Paid so far</span><span className="money">{money(order.paidMinor)}</span>
+                      </div>
+                    ) : null}
                     {due > 0 ? (
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: 'var(--brass)' }}>
                         <strong>Still owing</strong><span className="money">{money(due)}</span>
@@ -164,30 +228,56 @@ export default function AdminOrders() {
                   <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
                     <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                       Where it has got to
-                      <select className="ad-select" value={order.status} onChange={(e) => update(order.id, { status: e.target.value as OrderStatus })}>
+                      <select className="ad-select" value={order.status} onChange={(e) => changeStatus(order, e.target.value as OrderStatus)}>
                         {ORDER_STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                       </select>
                     </label>
                     <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
-                      Payment
-                      <select className="ad-select" value={order.payment} onChange={(e) => {
-                        const payment = e.target.value as PaymentStatus;
-                        update(order.id, { payment, paidMinor: payment === 'paid' ? orderTotal(order) : payment === 'unpaid' ? 0 : order.paidMinor });
-                      }}>
-                        {Object.entries(PAYMENT_LABEL).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
-                      </select>
-                    </label>
-                    <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                       Promised for
-                      {!order.dueDate ? <small>Awaiting full payment or a confirmed production date</small> : null}
-                      <input className="ad-input" type="date" value={order.dueDate} onChange={(e) => update(order.id, { dueDate: e.target.value })} />
+                      {!order.dueDate ? <small>Not set yet</small> : null}
+                      <input className="ad-input" type="date" value={order.dueDate}
+                        onChange={(e) => { if (e.target.value) update(order.id, { dueDate: e.target.value }); }} />
                     </label>
                   </div>
 
+                  {/* Money in. Replaces a Paid / Unpaid dropdown that changed the
+                      order without recording a payment, so Financials never saw it. */}
+                  {due > 0 && order.status !== 'cancelled' ? (
+                    <div className="od-record">
+                      <span className="od-record-title">Customer paid? Record it</span>
+                      <div className="od-record-fields">
+                        <label>
+                          Amount (₦)
+                          <input className="ad-input" value={payAmount} inputMode="numeric" placeholder={String(Math.round(due / 100))}
+                            onChange={(e) => setPayAmount(e.target.value)} />
+                        </label>
+                        <label>
+                          Paid by
+                          <select className="ad-select" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                            {METHODS.map((method) => <option key={method.id} value={method.id}>{method.label}</option>)}
+                          </select>
+                        </label>
+                        <div className="od-record-btns">
+                          <button type="button" className="ad-btn" disabled={paying} onClick={() => setPayAmount(String(Math.round(due / 100)))}>
+                            All of it
+                          </button>
+                          <button type="button" className="ad-btn ad-btn-primary" disabled={paying || !payAmount.trim()} onClick={() => recordPayment(order)}>
+                            {paying ? 'Saving...' : 'Record payment'}
+                          </button>
+                        </div>
+                      </div>
+                      <small className="muted">Dated today. For another day, or to remove a payment typed wrongly, use <a href="/admin/financials">Financials</a>.</small>
+                    </div>
+                  ) : null}
+                  {paidNote && isOpen ? <p className="mn-ok" role="status">{paidNote}</p> : null}
+
                   <label style={{ display: 'grid', gap: 5, fontSize: '.8125rem', color: 'var(--warm)' }}>
                     Note
-                    <textarea className="ad-input" rows={3} defaultValue={order.note} placeholder="Anything the workshop or the driver needs to know"
-                      onBlur={(e) => update(order.id, { note: e.target.value.trim() })} />
+                    <textarea className="ad-input" rows={3} defaultValue={extractOrderPhoto(order.note).displayNote} placeholder="Anything the workshop or the driver needs to know"
+                      onBlur={(e) => {
+                        const note = mergeOrderPhoto(e.target.value.trim(), order.note);
+                        if (note !== order.note) update(order.id, { note });
+                      }} />
                   </label>
 
                   {waNumber(order.phone) ? (

@@ -6,6 +6,7 @@ import { AdminShell } from '@/components/admin-shell';
 import { AgeBar, HBars, MonthlyInOut, ProfitWaterfall, SERIES, type MonthPoint, type Step } from '@/components/admin-charts';
 import { money } from '@/data/catalogue';
 import { waNumber } from '@/lib/phone';
+import { lagosToday } from '@/data/admin-store';
 
 /**
  * Financials (was Money, renamed 2026-11).
@@ -97,7 +98,8 @@ const METHODS = [
 
 const METHOD_LABEL: Record<string, string> = Object.fromEntries(METHODS.map((m) => [m.id, m.label]));
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** The shop's day, so a payment taken just after midnight in Lagos is not "in the future". */
+const today = () => lagosToday();
 
 /** The first day of the month, n months back, and its last day. */
 function monthRange(back: number) {
@@ -252,7 +254,8 @@ export default function AdminFinancials() {
     }
   }
 
-  async function remove(kind: 'expenses' | 'money', id: number) {
+  async function remove(kind: 'expenses' | 'money', id: number, question: string) {
+    if (!window.confirm(question)) return;
     setFailed(''); setSaved('');
     try {
       const response = await fetch(`/api/admin/${kind}?id=${id}`, { method: 'DELETE' });
@@ -501,7 +504,7 @@ export default function AdminFinancials() {
                   <small className="muted">{payment.receivedAt} · {METHOD_LABEL[payment.method] ?? payment.method} · {payment.reference}</small>
                 </span>
                 <span className="money">{money(payment.amountMinor)}</span>
-                <button type="button" className="mn-del" aria-label={`Remove this payment of ${money(payment.amountMinor)}`} onClick={() => remove('money', payment.id)}>
+                <button type="button" className="mn-del" aria-label={`Remove this payment of ${money(payment.amountMinor)}`} onClick={() => remove('money', payment.id, `Remove ${money(payment.amountMinor)} from ${payment.customerName} (${payment.reference})? The order will show it as owing again.`)}>
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -515,7 +518,7 @@ export default function AdminFinancials() {
                   <small className="muted">{expense.spentAt} · {CATEGORY_LABEL[expense.category] ?? expense.category}{expense.supplier ? ` · ${expense.supplier}` : ''}</small>
                 </span>
                 <span className="money">{money(expense.amountMinor)}</span>
-                <button type="button" className="mn-del" aria-label={`Remove ${expense.description}`} onClick={() => remove('expenses', expense.id)}>
+                <button type="button" className="mn-del" aria-label={`Remove ${expense.description}`} onClick={() => remove('expenses', expense.id, `Remove the expense "${expense.description}" (${money(expense.amountMinor)})?`)}>
                   <Trash2 size={13} />
                 </button>
               </div>

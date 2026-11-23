@@ -7,7 +7,7 @@ import { money } from '@/data/catalogue';
 import type { Settings } from '@/data/settings';
 import { fetchSettings, saveSettings } from '@/lib/admin-client';
 import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
-import { finishColor, priceCustom, shopPriceList, tableFromRates, offeredSizes, type CustomPricing } from '@/data/custom-frame';
+import { finishColor, priceCustom, shopPriceList, offeredSizes, type CustomPricing } from '@/data/custom-frame';
 import { SizeTable, draftSizes, sizeProblem, sizesFromDraft, type SizeDraft } from '@/components/admin-size-table';
 
 type CustomDraft = {
@@ -50,8 +50,8 @@ export default function FramingStudio() {
     try {
       const value = customPricing();
       const table = value.mode === 'table';
-      if (!value.finishes.length || value.finishes.some((f) => !f.name)) throw new Error('Add at least one finish, and give every finish a name.');
-      if (!table && value.finishes.some((f) => f.rateMinor <= 0)) throw new Error('Pricing by area needs a rate per square inch for every finish.');
+      if (!value.finishes.length || value.finishes.some((f) => !f.name)) throw new Error('Add at least one frame colour, and give every colour a name.');
+      if (!table && value.finishes.some((f) => f.rateMinor <= 0)) throw new Error('Pricing by area needs a rate per square inch for every frame colour.');
       if (table) {
         const problem = sizeProblem(custom!.sizes, value.finishes, custom!.samePrice);
         if (problem) throw new Error(problem);
@@ -123,42 +123,37 @@ export default function FramingStudio() {
     const { rows, samePrice } = draftSizes(shopPriceList(custom.finishes.map((finish) => finish.id)));
     setCustom((current) => current && ({ ...current, mode: 'table', sizes: rows, samePrice }));
   };
-  const startFromRates = () => {
-    if (custom.sizes.length && !window.confirm('Replace the current price list with prices worked out from the per square inch rates?')) return;
-    const { rows, samePrice } = draftSizes(tableFromRates({ ...customPricing(), mode: 'area' }));
-    setCustom((current) => current && ({ ...current, sizes: rows, samePrice }));
-  };
 
-  return <AdminShell current="/admin/framing-studio" title="Framing studio" lead="Set up custom framing: page content, finishes, prices and production time.">
-    <p><a className="st-preview-link" href="/custom" target="_blank" rel="noreferrer">Preview the customer studio <ExternalLink size={14} aria-hidden="true" /></a></p>
+  return <AdminShell current="/admin/framing-studio" title="Framing studio" lead="Custom framing: frame colours, the price list, how long it takes, and the words customers see.">
+    <p><a className="st-preview-link" href="/custom" target="_blank" rel="noreferrer">See the custom framing page <ExternalLink size={14} aria-hidden="true" /></a></p>
     {error ? <p className="ad-fail" role="alert">{error}</p> : null}
       <div className="ad-panel">
         <header>
-          <h2>Studio setup</h2>
+          <h2>Custom framing page</h2>
           <small>{custom.enabled ? 'Priced instantly on the website' : 'Off: customers are sent to WhatsApp'}</small>
         </header>
         <div className="row st-caps">
           <label className={custom.enabled ? 'st-cap is-on' : 'st-cap'}>
             <input type="checkbox" checked={custom.enabled} onChange={(e) => setCustom({ ...custom, enabled: e.target.checked })} />
-            <span><b>Price custom frames on the website</b><small>{table ? 'From your price list, size by size.' : 'Size × finish rate, plus printing. Rounded up to the nearest ₦500.'}</small></span>
+            <span><b>Price custom frames on the website</b><small>{table ? 'From your price list, size by size.' : 'Size × the colour rate, plus printing. Rounded up to the nearest ₦500.'}</small></span>
           </label>
         </div>
         <div className="row no-grid">
-          <label>Studio heading<input className="ad-input" maxLength={80} value={custom.studioTitle} onChange={(e) => setCustom({ ...custom, studioTitle: e.target.value })} /></label>
-          <label className="no-wide">Studio introduction<textarea className="ad-input" maxLength={300} value={custom.studioIntro} onChange={(e) => setCustom({ ...custom, studioIntro: e.target.value })} /></label>
+          <label>Page heading<input className="ad-input" maxLength={80} value={custom.studioTitle} onChange={(e) => setCustom({ ...custom, studioTitle: e.target.value })} /></label>
+          <label className="no-wide">Introduction under the heading<textarea className="ad-input" maxLength={300} value={custom.studioIntro} onChange={(e) => setCustom({ ...custom, studioIntro: e.target.value })} /></label>
           {CUSTOM_SPACE_PREVIEW_ENABLED ? <><label><input type="checkbox" checked={custom.allowSpacePreview} onChange={(e) => setCustom({ ...custom, allowSpacePreview: e.target.checked })} /> Allow customers to preview pieces in their own space</label>
           <p className="muted">Choose which store pieces appear using “Offer space preview” in the product editor. Use clean artwork or transparent decor cutouts. Only available, priced products appear.</p>
           <a href="/admin/products">Manage store pieces</a></> : null}
         </div>
       </div>
       <div className="ad-panel">
-        <header><h2>Frame finishes</h2><small>{table ? 'Choose names and preview colours. Prices are set per size below.' : 'Choose names, preview colours and framing rates'}</small></header>
+        <header><h2>Frame colours</h2><small>{table ? 'The colours customers can choose. Prices are set per size below.' : 'The colours customers can choose, and the rate for each'}</small></header>
         {custom.finishes.map((finish) => (
           <div className={table ? 'row st-finish is-table' : 'row st-finish'} key={finish.id}>
-            <label>Finish<input className="ad-input" value={finish.name} placeholder="Slim black" onChange={(e) => setFinish(finish.id, { name: e.target.value })} /></label>
+            <label>Name<input className="ad-input" value={finish.name} placeholder="Black" onChange={(e) => setFinish(finish.id, { name: e.target.value })} /></label>
             <label>Colour<input type="color" aria-label={`${finish.name || 'Frame'} preview colour`} value={finish.color} onChange={(e) => setFinish(finish.id, { color: e.target.value })} /></label>
             {table ? null : <label>₦ per square inch<input className="ad-input" value={finish.rate} inputMode="decimal" placeholder="32" onChange={(e) => setFinish(finish.id, { rate: e.target.value })} /></label>}
-            <button type="button" className="ad-btn" aria-label={`Remove ${finish.name || 'this finish'}`}
+            <button type="button" className="ad-btn" aria-label={`Remove ${finish.name || 'this colour'}`}
               onClick={() => setCustom({ ...custom, finishes: custom.finishes.filter((entry) => entry.id !== finish.id) })}><Trash2 size={14} /></button>
           </div>
         ))}
@@ -180,13 +175,13 @@ export default function FramingStudio() {
           </label>
           <label className={!table ? 'st-cap is-on' : 'st-cap'}>
             <input type="radio" name="price-mode" checked={!table} onChange={() => setCustom({ ...custom, mode: 'area' })} />
-            <span><b>By area</b><small>Width × height × the finish rate, plus printing. Any size, priced instantly.</small></span>
+            <span><b>By area</b><small>Width × height × the colour rate, plus printing. Any size, priced instantly.</small></span>
           </label>
         </div>
         {table ? (
           <>
             <SizeTable rows={custom.sizes} finishes={custom.finishes} samePrice={custom.samePrice}
-              onRows={setSizes} onSamePrice={setSamePrice} onStartFromRates={startFromRates} onLoadShopList={loadShopList} />
+              onRows={setSizes} onSamePrice={setSamePrice} onLoadShopList={loadShopList} />
             {shelf.length ? (
               <div className="row sz-shelf" aria-label="What customers see">
                 <small>What customers see{shelf.some((item) => item.canvas) ? ' · Print only (no frame) is offered at the sizes with a canvas price' : ''}</small>

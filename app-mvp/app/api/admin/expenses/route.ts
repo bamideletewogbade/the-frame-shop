@@ -1,6 +1,7 @@
 import { recordExpense, deleteExpense } from '@/lib/repo';
 import { EXPENSE_CATEGORIES } from '@/lib/metrics';
 import { dbError } from '@/lib/db';
+import { lagosToday } from '@/data/admin-store';
 
 /** Money out: record one, or remove one that was typed wrong. */
 
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   if (spentAt !== undefined && !DATE.test(spentAt)) {
     return Response.json({ error: 'The date should be YYYY-MM-DD.' }, { status: 400 });
   }
-  if (spentAt && spentAt > new Date().toISOString().slice(0, 10)) {
+  if (spentAt && spentAt > lagosToday()) {
     return Response.json({ error: 'That date is in the future.' }, { status: 400 });
   }
 

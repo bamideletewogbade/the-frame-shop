@@ -79,20 +79,20 @@ export default function AdminSettings() {
         <div className="ad-panel">
           <header>
             <h2>Delivery times</h2>
-            <small>Working days. Shown on the home page, product pages, checkout, custom framing and by the assistant</small>
+            <small>In working days. Shown on the home page, product pages, checkout and custom framing</small>
           </header>
           <div className="row no-grid">
             {DELIVERY_FIELDS.map(([key, label]) => (
               <label key={key}>{label}<input className="ad-input" value={delivery[key]} inputMode="numeric" placeholder="2"
                 onChange={(e) => setDelivery({ ...delivery, [key]: e.target.value.replace(/\D/g, '') })} /></label>
             ))}
-            <label className="no-wide">Made to order pieces with no time of their own<input className="ad-input" value={delivery.madeToOrderDays} inputMode="numeric" placeholder="14"
+            <label className="no-wide">Working days to make a made-to-order piece (when the piece has no time set)<input className="ad-input" value={delivery.madeToOrderDays} inputMode="numeric" placeholder="14"
               onChange={(e) => setDelivery({ ...delivery, madeToOrderDays: e.target.value.replace(/\D/g, '') })} /></label>
             <p className="muted no-wide">
               Customers will read: “{deliveryLine({
                 lagosMin: Number(delivery.lagosMin) || 0, lagosMax: Number(delivery.lagosMax) || 0,
                 nationwideMin: Number(delivery.nationwideMin) || 0, nationwideMax: Number(delivery.nationwideMax) || 0, madeToOrderDays: 0,
-              })}.” A zone below with its own “How long” is used instead for addresses in that zone.
+              })}.” If a delivery zone below has its own “How long”, customers in that zone see that instead.
             </p>
           </div>
           {foot('delivery', 'Save delivery times')}
@@ -102,8 +102,9 @@ export default function AdminSettings() {
       <div className="ad-panel">
         <header>
           <h2>Delivery zones</h2>
-          <small>{zones.length ? 'Customers pick their area from these places at checkout. First matching zone wins.' : 'None yet: customers type their area and delivery is quoted on WhatsApp'}</small>
+          <small>{zones.length ? 'Customers pick their area from these places at checkout. If a place is in two zones, the first zone is used.' : 'None yet: customers type their area and delivery is quoted on WhatsApp'}</small>
         </header>
+        {zones.length ? <p className="row muted st-note">The van extra is added when an order has a piece 40 inches or more on its longest side. Leave it at 0 if there is none.</p> : null}
         {zones.map((zone) => (
           <div className="row st-zone" key={zone.id}>
             <label>Zone<input className="ad-input" value={zone.name} placeholder="Island" onChange={(e) => setZone(zone.id, { name: e.target.value })} /></label>
@@ -129,13 +130,13 @@ export default function AdminSettings() {
       </div>
 
     <div className="ad-panel">
-      <header><h2>Payments through Bachs</h2><small>{!payments?.configured ? 'Not connected' : payments.mode === 'test' ? 'Sandbox — no real charges' : 'Connected'}</small></header>
-      <div className="row no-grid"><p>Orders are paid in full through Bachs, by card or bank transfer. Successful payments are recorded on the order automatically.</p>
-      {!payments?.configured ? <p className="muted">Online payment is unavailable until Bachs is connected.</p>
-        : !payments.webhook ? <p className="muted">The Bachs webhook is not set up yet. Card payments still record when the customer returns to the site, but bank transfers that finish later will need confirming by hand.</p> : null}</div>
+      <header><h2>Online payments (Bachs)</h2><small>{!payments?.configured ? 'Not connected' : payments.mode === 'test' ? 'Test mode: no real money moves' : 'Connected'}</small></header>
+      <div className="row no-grid"><p>Customers pay the full amount online, by card or bank transfer. Each payment is added to its order by itself.</p>
+      {!payments?.configured ? <p className="muted">Online payment is off until Bachs is connected. Customers are sent to WhatsApp to pay instead.</p>
+        : !payments.webhook ? <p className="muted">One Bachs setting is still missing. Card payments are still recorded, but a bank transfer that clears after the customer has left the site will not be. Check Financials and record those by hand.</p> : null}</div>
     </div>
-    <div className="ad-panel"><header><h2>Framing studio</h2><small>Custom framing has its own workspace</small></header>
-      <div className="row"><p>Manage finishes, pricing, production time and studio content.</p><a className="ad-btn" href="/admin/framing-studio">Open framing studio</a></div>
+    <div className="ad-panel"><header><h2>Framing studio</h2><small>Custom framing has its own page</small></header>
+      <div className="row"><p>Frame colours, the price list, how long framing takes, and the words on the custom framing page.</p><a className="ad-btn" href="/admin/framing-studio">Open framing studio</a></div>
     </div>
   </AdminShell>;
 }

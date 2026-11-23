@@ -204,7 +204,7 @@ export default function AdminProducts() {
                   <small>Made to order{product.leadTimeDays ? `, ${product.leadTimeDays} days` : ''}</small>
                 ) : (
                   <label title="Leave blank if you do not count this piece. At 0 it shows as sold out.">
-                    <small>{count === undefined ? 'Not counted' : count === 0 ? 'Sold out' : 'In stock'}</small>
+                    <small>{count === undefined ? 'Stock not tracked' : count === 0 ? 'Sold out' : 'In stock'}</small>
                     <input className={`ad-input${count === 0 ? ' is-zero' : ''}`} type="number" min={0} inputMode="numeric" value={count ?? ''}
                       placeholder="–" aria-label={`Stock for ${product.name}`}
                       onChange={(event) => setStock(product.slug, event.target.value)} />

@@ -1,91 +1,129 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from '@/lib/icons';
 import { money, type Product } from '@/data/catalogue';
-import { createOrder } from '@/lib/admin-client';
+import { createOrder, fetchSettings, type NewOrderItemInput } from '@/lib/admin-client';
 import type { Order } from '@/data/admin-store';
+import { offeredSizes, priceCustom, sizeName, type CustomPricing } from '@/data/custom-frame';
 
 /**
- * Taking an order by hand.
+ * Taking an order by hand: someone at the counter, on the phone or in a chat.
  *
- * WHY THIS EXISTS. Until now the only way an order could be created was to
- * paste a WhatsApp conversation into the assistant on the Enquiries screen.
- * That put the shop's most important action behind an AI call: a customer
- * standing at the counter could not be served, a phone order had nowhere to go,
- * a misread chat could not be corrected, and on a day when the model was
- * unreachable or the daily budget was spent, the shop could not take an order
- * at all. The assistant is a shortcut for the common case. This is the floor
- * underneath it, and it depends on nothing but the catalogue.
- *
- * MONEY. Everything in the catalogue is kobo. This form talks naira to the
- * person using it and converts once, on the way out, because a shopkeeper
- * typing 800000 for eight thousand naira of delivery is a mistake waiting to
- * happen and the field should simply say naira.
- *
- * PRICES ARE NOT SENT. The lines carry a slug and a quantity. The server reads
- * the price, name, size and finish from the catalogue, so this form cannot
- * decide what anything costs even if someone edits the request on the way past.
+ * Two kinds of line. A piece from the shop sends only its slug and quantity;
+ * the server reads the price from the catalogue. A custom frame (print and
+ * frame, or print only) is priced here from the Framing studio price list,
+ * and the price box stays editable because a counter sale is sometimes agreed
+ * at a different figure. Naira on screen, kobo on the way out.
  */
 
-type Line = { key: number; slug: string; qty: number };
+type Line = {
+  key: number;
+  kind: 'piece' | 'custom';
+  slug: string;
+  qty: number;
+  /** Custom lines: "WxH" from the price list, print only or framed, frame colour, the picture, the agreed price in naira. */
+  size: string;
+  canvas: boolean;
+  finishId: string;
+  picture: string;
+  price: string;
+};
 
 const CHANNELS: { id: Order['channel']; label: string }[] = [
-  { id: 'walk_in', label: 'Walked in' },
+  { id: 'walk_in', label: 'In person' },
   { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'instagram', label: 'Instagram' },
   { id: 'shop', label: 'The website' },
 ];
 
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const inDays = (days: number) => new Date(Date.now() + 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+const naira = (text: string) => Number(text.replace(/[^\d.]/g, '')) || 0;
+const blank = (key: number, kind: Line['kind']): Line => ({ key, kind, slug: '', qty: 1, size: '', canvas: false, finishId: '', picture: '', price: '' });
+
+/** The list price for a custom line, in kobo, or 0 when that size or colour is not priced. */
+function listPrice(pricing: CustomPricing | null, line: Line) {
+  if (!pricing || !line.size) return 0;
+  const [width, height] = line.size.split('x').map(Number);
+  const result = priceCustom(pricing, { width, height, print: true, canvas: line.canvas, finishId: line.canvas ? undefined : line.finishId || undefined, qty: 1 });
+  return result.ok ? result.unitMinor : 0;
+}
 
 export function NewOrder({ products, onCreated }: { products: Product[]; onCreated: (order: Order) => void }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [pricing, setPricing] = useState<CustomPricing | null>(null);
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [area, setArea] = useState('');
+  const [address, setAddress] = useState('');
+  const [pickup, setPickup] = useState(false);
   const [channel, setChannel] = useState<Order['channel']>('walk_in');
   const [delivery, setDelivery] = useState('');
   const [dueDate, setDueDate] = useState(inDays(5));
   const [note, setNote] = useState('');
-  const [lines, setLines] = useState<Line[]>([{ key: 1, slug: products[0]?.slug ?? '', qty: 1 }]);
+  const [lines, setLines] = useState<Line[]>([blank(1, 'piece')]);
+
+  // The framing price list, fetched once the form is opened.
+  useEffect(() => {
+    if (!open || pricing) return;
+    fetchSettings(false).then(({ settings }) => setPricing(settings.custom)).catch(() => {});
+  }, [open, pricing]);
 
   function reset() {
-    setCustomerName(''); setPhone(''); setArea(''); setChannel('walk_in');
+    setCustomerName(''); setPhone(''); setArea(''); setAddress(''); setPickup(false); setChannel('walk_in');
     setDelivery(''); setDueDate(inDays(5)); setNote('');
-    setLines([{ key: 1, slug: products[0]?.slug ?? '', qty: 1 }]);
+    setLines([blank(1, 'piece')]);
     setError('');
   }
 
-  const priced = lines.map((line) => ({
-    line,
-    product: products.find((product) => product.slug === line.slug),
-  }));
+  const setLine = (key: number, patch: Partial<Line>) =>
+    setLines((current) => current.map((entry) => entry.key === key ? { ...entry, ...patch } : entry));
+  const nextKey = () => Math.max(0, ...lines.map((entry) => entry.key)) + 1;
 
-  const itemsTotal = priced.reduce(
-    (sum, entry) => sum + (entry.product ? entry.product.priceMinor * entry.line.qty : 0), 0,
-  );
-  // Naira in the box, kobo in the total. The parse is deliberately forgiving of
-  // "12,000" because that is how people write it down.
-  const deliveryMinor = Math.max(0, Math.round(Number(delivery.replace(/[^\d.]/g, '')) || 0) * 100);
+  /** Each line's unit price in kobo, or 0 when it is not chosen or not priced yet. */
+  const unit = (line: Line) => {
+    if (line.kind === 'piece') return products.find((product) => product.slug === line.slug)?.priceMinor ?? 0;
+    return Math.round(naira(line.price) * 100);
+  };
+
+  const itemsTotal = lines.reduce((sum, line) => sum + unit(line) * line.qty, 0);
+  const deliveryMinor = pickup ? 0 : Math.max(0, Math.round(naira(delivery) * 100));
   const total = itemsTotal + deliveryMinor;
 
   async function save() {
     if (saving) return;
-    const items = priced
-      .filter((entry) => entry.product)
-      .map((entry) => ({ productSlug: entry.line.slug, qty: entry.line.qty }));
+    const unpriced = lines.find((line) => line.kind === 'custom' && (!line.size || unit(line) <= 0));
+    if (unpriced) { setError('Choose a size and a price for each custom frame.'); return; }
 
-    if (!items.length) { setError('Add at least one piece.'); return; }
+    const items: NewOrderItemInput[] = [];
+    for (const line of lines) {
+      if (line.kind === 'piece') {
+        if (line.slug) items.push({ productSlug: line.slug, qty: line.qty });
+        continue;
+      }
+      const [width, height] = line.size.split('x').map(Number);
+      const finish = pricing?.finishes.find((entry) => entry.id === line.finishId)?.name;
+      items.push({
+        productSlug: 'custom-frame',
+        name: `${line.canvas ? 'Print only (no frame)' : 'Print & frame'}${line.picture.trim() ? `: ${line.picture.trim()}` : ''}`,
+        sizeLabel: `${sizeName({ width, height })} in`,
+        finish: line.canvas ? 'Canvas print' : finish || 'Colour to confirm',
+        qty: line.qty,
+        unitMinor: unit(line),
+      });
+    }
+    if (!items.length) { setError('Add at least one piece or custom frame.'); return; }
 
     setSaving(true); setError('');
     try {
       const order = await createOrder({
         customerName, phone, area, channel, items, note,
         deliveryMinor, dueDate,
+        fulfilment: pickup ? 'collection' : 'delivery',
+        address: pickup ? '' : address,
       });
       onCreated(order);
       reset();
@@ -104,6 +142,8 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
       </button>
     );
   }
+
+  const canFrame = Boolean(pricing?.enabled);
 
   return (
     <div className="ad-panel no-form">
@@ -126,11 +166,6 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
             onChange={(event) => setPhone(event.target.value)} />
         </label>
         <label>
-          Area
-          <input className="ad-input" value={area} placeholder="Lekki Phase 1"
-            onChange={(event) => setArea(event.target.value)} />
-        </label>
-        <label>
           How they reached you
           <select className="ad-select" value={channel}
             onChange={(event) => setChannel(event.target.value as Order['channel'])}>
@@ -140,53 +175,106 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
       </div>
 
       <div className="row no-lines">
-        <h3>Pieces</h3>
-        {priced.map(({ line, product }) => (
-          <div className="no-line" key={line.key}>
-            <select
-              className="ad-select"
-              value={line.slug}
-              aria-label="Piece"
-              onChange={(event) => setLines((current) => current.map((entry) =>
-                entry.key === line.key ? { ...entry, slug: event.target.value } : entry))}
-            >
-              {products.map((option) => (
-                <option key={option.slug} value={option.slug}>
-                  {option.name} · {option.sizeLabel}{option.status && option.status !== 'live' ? ` (${option.status}, not on the website)` : ''}
-                </option>
-              ))}
-            </select>
-            <input
-              className="ad-input" type="number" min={1} max={99} value={line.qty} aria-label="Quantity"
-              onChange={(event) => setLines((current) => current.map((entry) =>
-                entry.key === line.key ? { ...entry, qty: Math.max(1, Number(event.target.value) || 1) } : entry))}
-            />
-            <span className="money">{product ? money(product.priceMinor * line.qty) : '—'}</span>
-            {lines.length > 1 ? (
-              <button type="button" className="ad-btn" aria-label="Remove this piece"
-                onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}>
-                <Trash2 size={14} />
-              </button>
-            ) : <span />}
-          </div>
-        ))}
-        <button
-          type="button" className="ad-btn"
-          onClick={() => setLines((current) => [
-            ...current,
-            { key: Math.max(0, ...current.map((entry) => entry.key)) + 1, slug: products[0]?.slug ?? '', qty: 1 },
-          ])}
-        >
-          <Plus size={14} style={{ verticalAlign: -2 }} /> Add another piece
-        </button>
+        <h3>What they are buying</h3>
+        {lines.map((line) => {
+          const sizes = pricing ? offeredSizes(pricing, line.canvas) : [];
+          const list = listPrice(pricing, line);
+          return (
+            <div className={line.kind === 'custom' ? 'no-line no-line-custom' : 'no-line'} key={line.key}>
+              {line.kind === 'piece' ? (
+                <select className="ad-select" value={line.slug} aria-label="Piece"
+                  onChange={(event) => setLine(line.key, { slug: event.target.value })}>
+                  <option value="">Choose a piece</option>
+                  {products.map((option) => (
+                    <option key={option.slug} value={option.slug}>
+                      {option.name} · {option.sizeLabel}{option.status && option.status !== 'live' ? ' (off the website)' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="no-custom">
+                  <div className="no-custom-kind" role="group" aria-label="What we make">
+                    <button type="button" aria-pressed={!line.canvas} onClick={() => setLine(line.key, { canvas: false, size: '', price: '' })}>Print &amp; frame</button>
+                    <button type="button" aria-pressed={line.canvas} onClick={() => setLine(line.key, { canvas: true, size: '', price: '', finishId: '' })}>Print only</button>
+                  </div>
+                  <select className="ad-select" value={line.size} aria-label="Size"
+                    onChange={(event) => {
+                      const next = { ...line, size: event.target.value };
+                      const price = listPrice(pricing, next);
+                      setLine(line.key, { size: next.size, price: price ? String(price / 100) : '' });
+                    }}>
+                    <option value="">{pricing ? 'Choose a size' : 'Loading sizes...'}</option>
+                    {sizes.map(([width, height]) => (
+                      <option key={`${width}x${height}`} value={`${width}x${height}`}>{sizeName({ width, height })} in</option>
+                    ))}
+                  </select>
+                  {!line.canvas ? (
+                    <select className="ad-select" value={line.finishId} aria-label="Frame colour"
+                      onChange={(event) => {
+                        const next = { ...line, finishId: event.target.value };
+                        const price = listPrice(pricing, next);
+                        setLine(line.key, { finishId: next.finishId, price: price ? String(price / 100) : line.price });
+                      }}>
+                      <option value="">Colour to confirm</option>
+                      {pricing?.finishes.map((finish) => <option key={finish.id} value={finish.id}>{finish.name}</option>)}
+                    </select>
+                  ) : null}
+                  <input className="ad-input" value={line.picture} placeholder="Which picture (optional)" aria-label="Which picture"
+                    onChange={(event) => setLine(line.key, { picture: event.target.value })} />
+                  <label className="no-custom-price">
+                    Price each (₦){list && Math.round(naira(line.price) * 100) !== list ? <small> list {money(list)}</small> : null}
+                    <input className="ad-input" value={line.price} inputMode="numeric" placeholder="0"
+                      onChange={(event) => setLine(line.key, { price: event.target.value })} />
+                  </label>
+                </div>
+              )}
+              <input className="ad-input" type="number" min={1} max={99} value={line.qty} aria-label="How many"
+                onChange={(event) => setLine(line.key, { qty: Math.min(99, Math.max(1, Number(event.target.value) || 1)) })} />
+              <span className="money">{unit(line) ? money(unit(line) * line.qty) : '—'}</span>
+              {lines.length > 1 ? (
+                <button type="button" className="ad-btn" aria-label="Remove this line"
+                  onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}>
+                  <Trash2 size={14} />
+                </button>
+              ) : <span />}
+            </div>
+          );
+        })}
+        <div className="no-add">
+          <button type="button" className="ad-btn" onClick={() => setLines((current) => [...current, blank(nextKey(), 'piece')])}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> A piece from the shop
+          </button>
+          {canFrame ? (
+            <button type="button" className="ad-btn" onClick={() => setLines((current) => [...current, blank(nextKey(), 'custom')])}>
+              <Plus size={14} style={{ verticalAlign: -2 }} /> A custom frame
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="row no-grid">
-        <label>
-          Delivery, in naira
-          <input className="ad-input" value={delivery} placeholder="0" inputMode="numeric"
-            onChange={(event) => setDelivery(event.target.value)} />
+        <label className="no-wide dl-check">
+          <input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> They will pick it up from the studio
         </label>
+        {!pickup ? (
+          <>
+            <label>
+              Area
+              <input className="ad-input" value={area} placeholder="Lekki Phase 1"
+                onChange={(event) => setArea(event.target.value)} />
+            </label>
+            <label>
+              Delivery fee (₦)
+              <input className="ad-input" value={delivery} placeholder="0" inputMode="numeric"
+                onChange={(event) => setDelivery(event.target.value)} />
+            </label>
+            <label className="no-wide">
+              Address <span className="muted">(optional)</span>
+              <input className="ad-input" value={address} placeholder="Street, estate or landmark"
+                onChange={(event) => setAddress(event.target.value)} />
+            </label>
+          </>
+        ) : null}
         <label>
           Promised for
           <input className="ad-input" type="date" value={dueDate}

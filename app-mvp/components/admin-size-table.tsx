@@ -11,7 +11,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Bike, ClipboardPaste, ListChecks, Plus, RefreshCw, Trash2, Truck } from '@/lib/icons';
+import { Bike, ClipboardPaste, ListChecks, Plus, Trash2, Truck } from '@/lib/icons';
 import { money } from '@/data/catalogue';
 import { parsePriceList, type CustomFinish, type CustomSize, type SizeCarrier } from '@/data/custom-frame';
 
@@ -86,7 +86,7 @@ export function sizeProblem(rows: SizeDraft[], finishes: Array<Pick<CustomFinish
 }
 
 export function SizeTable({
-  rows, finishes, samePrice, onRows, onSamePrice, onStartFromRates, onLoadShopList,
+  rows, finishes, samePrice, onRows, onSamePrice, onLoadShopList,
 }: {
   onLoadShopList: () => void;
   rows: SizeDraft[];
@@ -94,13 +94,12 @@ export function SizeTable({
   samePrice: boolean;
   onRows: (rows: SizeDraft[]) => void;
   onSamePrice: (same: boolean) => void;
-  onStartFromRates: () => void;
 }) {
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
   const found = useMemo(() => parsePriceList(pasted), [pasted]);
 
-  const columns = samePrice ? [{ id: ALL, name: 'Print & frame' }] : finishes.map((finish) => ({ id: finish.id, name: finish.name || 'Finish' }));
+  const columns = samePrice ? [{ id: ALL, name: 'Print & frame' }] : finishes.map((finish) => ({ id: finish.id, name: finish.name || 'Colour' }));
   const set = (id: string, patch: Partial<SizeDraft>) => onRows(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const setPrice = (id: string, finishId: string, value: string) =>
     onRows(rows.map((row) => (row.id === id ? { ...row, prices: { ...row.prices, [finishId]: value.replace(/[^\d.,k₦]/gi, '') } } : row)));
@@ -137,9 +136,6 @@ export function SizeTable({
         </button>
         <button type="button" className="ad-btn" onClick={onLoadShopList}>
           <ListChecks size={14} aria-hidden="true" /> Load the shop price list
-        </button>
-        <button type="button" className="ad-btn" onClick={onStartFromRates}>
-          <RefreshCw size={14} aria-hidden="true" /> Start from current rates
         </button>
         <label className="sz-same">
           <input type="checkbox" checked={samePrice} onChange={(e) => onSamePrice(e.target.checked)} />

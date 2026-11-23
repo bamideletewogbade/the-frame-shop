@@ -88,7 +88,7 @@ export default function AdminDeliveries() {
 
   const groups = new Map<string, Order[]>();
   for (const order of ready) {
-    const key = order.fulfilment === 'collection' ? 'Collecting from the shop' : (order.area.trim() || 'No area given');
+    const key = order.fulfilment === 'collection' ? 'Picking up from the studio' : (order.area.trim() || 'No area given');
     groups.set(key, [...(groups.get(key) ?? []), order]);
   }
   const areas = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
@@ -102,7 +102,7 @@ export default function AdminDeliveries() {
         <div className="dl-who">
           <strong>{order.reference} · {order.customerName}</strong>
           <small className="muted">{order.phone || 'No number'} · {order.items.map((item) => `${item.name} x${item.qty}`).join(', ')}</small>
-          {due > 0 ? <span className="pill pill-part_paid">Collect {money(due)}</span> : <span className="pill pill-paid">Paid</span>}
+          {due > 0 ? <span className="pill pill-part_paid">{money(due)} still to pay</span> : <span className="pill pill-paid">Paid</span>}
           {order.install ? <span className="pill pill-soft">Install</span> : null}
         </div>
 
@@ -119,7 +119,7 @@ export default function AdminDeliveries() {
           ) : null}
           <label className="dl-check">
             <input type="checkbox" checked={order.fulfilment === 'collection'}
-              onChange={(e) => update(order, { fulfilment: e.target.checked ? 'collection' : 'delivery' })} /> Collecting
+              onChange={(e) => update(order, { fulfilment: e.target.checked ? 'collection' : 'delivery' })} /> They pick it up
           </label>
           {order.fulfilment === 'delivery' ? (
             <label className="dl-check">
@@ -134,8 +134,11 @@ export default function AdminDeliveries() {
             <button type="button" className="ad-btn ad-btn-primary" onClick={() => sendOut(order)}>Send out</button>
           ) : null}
           {stage === 'out' || order.fulfilment === 'collection' ? (
-            <button type="button" className="ad-btn ad-btn-primary" onClick={() => update(order, { status: 'delivered' })}>
-              {order.fulfilment === 'collection' ? 'Collected' : 'Delivered'}
+            <button type="button" className="ad-btn ad-btn-primary" onClick={() => {
+              if (due > 0 && !window.confirm(`${money(due)} is still owed on ${order.reference}. Mark it ${order.fulfilment === 'collection' ? 'picked up' : 'delivered'} anyway?`)) return;
+              update(order, { status: 'delivered' });
+            }}>
+              {order.fulfilment === 'collection' ? 'Picked up' : 'Delivered'}
             </button>
           ) : null}
         </div>
@@ -192,7 +195,7 @@ export default function AdminDeliveries() {
                 <tr key={order.id}>
                   <td>{order.reference}{order.install ? ' (install)' : ''}</td>
                   <td>{order.customerName}<br />{order.phone}</td>
-                  <td>{order.fulfilment === 'collection' ? 'Collecting' : [order.address, order.area].filter(Boolean).join(', ')}</td>
+                  <td>{order.fulfilment === 'collection' ? 'Picking up' : [order.address, order.area].filter(Boolean).join(', ')}</td>
                   <td>{order.items.map((item) => `${item.name} x${item.qty}`).join(', ')}</td>
                   <td>{outstanding(order) > 0 ? money(outstanding(order)) : 'Paid'}</td>
                   <td />
