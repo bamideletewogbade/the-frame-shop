@@ -111,6 +111,7 @@ test('legacy bank details and deposit settings are not exposed by settings reads
   const service=load('lib/settings.ts', {
     '@/data/settings':settings,
     '@/data/campaign':campaign,
+    '@/data/custom-frame':custom,
     '@/lib/db': {db:()=>async()=>[
       {key:'business',value:{name:'Shop',bankName:'Legacy bank',accountName:'Legacy name',accountNumber:'1234567890'}},
       {key:'payments',value:{depositPct:50}},
