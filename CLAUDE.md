@@ -26,7 +26,8 @@ Copy `.env.example` to `.env`. Every npm script and migration reads `.env` throu
 
 ## Be careful with
 
-- Before running any db script or migration, check which database `.env` points at. `.env.production` also exists locally.
+- There is no separate dev database. `.env` points at the live production Neon database, so `npm run dev`, every db script and every migration read and write real shop data. Ask the user before creating test orders, payments or products, or before running anything that writes. For safe testing, ask them to create a Neon branch and point `.env` at it.
+- `.env.production` is a local copy pulled from Vercel and can go stale. To check which database production uses, run `vercel env pull` and compare hosts only. Never print the values.
 - `db:reset` and `db:empty` wipe data. Never run them against a database with real orders, and ask first.
 - A new table or column needs its migration run on the production database, or the live site breaks. The build will not do it.
 - A `sk_live_` Bachs key takes real payments. Use `sk_sandbox_` keys locally.
