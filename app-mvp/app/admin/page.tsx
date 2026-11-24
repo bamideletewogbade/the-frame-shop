@@ -313,12 +313,6 @@ export default function AdminOverview() {
           />
         </section>
       </div>
-
-      {/* Said plainly rather than quietly left out. A screen about money that
-          silently omits profit invites her to read "sold" as "earned". */}
-      <p className="ov-caveat">
-        Sold counts every order placed, paid or not. Kept is cash, not profit: <a href="/admin/financials">see Financials for profit</a>.
-      </p>
     </AdminShell>
   );
 }
