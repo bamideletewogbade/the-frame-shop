@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '@/components/use-modal-focus';
 import { stableContext } from '@/lib/stable-context';
 import { ArrowRight, Minus, Plus, ShoppingBag, X } from '@/lib/icons';
 import { fewLeft, money, soldOut, type Product } from '@/data/catalogue';
@@ -271,11 +272,7 @@ function CartDrawer() {
   });
   const total = rows.reduce((sum, row) => sum + row.product.priceMinor * row.qty, 0);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) { if (event.key === 'Escape') setOpen(false); }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [setOpen]);
+  const panelRef = useModalFocus(true, () => setOpen(false));
 
   const message = rows.length
     ? `Hello! I would like to order:\n\n${rows
@@ -286,7 +283,7 @@ function CartDrawer() {
   return (
     <>
       <div className="drawer-veil" onClick={() => setOpen(false)} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Your cart">
+      <div ref={panelRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label="Your cart">
         <header>
           <h2>Your cart</h2>
           <button type="button" className="drawer-close" onClick={() => setOpen(false)} aria-label="Close cart"><X size={20} /></button>
@@ -327,7 +324,7 @@ function CartDrawer() {
           })}
         </div>
         {rows.length > 0 ? <CartFoot rows={rows} total={total} fallbackMessage={message} /> : null}
-      </aside>
+      </div>
     </>
   );
 }

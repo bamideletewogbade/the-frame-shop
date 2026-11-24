@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useModalFocus } from '@/components/use-modal-focus';
 import { ArrowRight, Search, SlidersHorizontal, X } from '@/lib/icons';
 import { InstagramCatalogue } from '@/components/instagram-catalogue';
 import { ProductCard } from '@/components/product-card';
@@ -33,14 +34,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
     window.history.replaceState(null, '', `/shop${filtersToQuery(filters)}`);
   }, [filters]);
 
-  useEffect(() => {
-    if (!sheet) return;
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setSheet(false); };
-    document.addEventListener('keydown', close);
-    return () => { document.body.style.overflow = before; document.removeEventListener('keydown', close); };
-  }, [sheet]);
+  const sheetRef = useModalFocus(sheet, () => setSheet(false));
 
   const results = useMemo(() => applyFilters(products, filters), [products, filters]);
   const count = activeCount(filters);
@@ -135,11 +129,6 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
         </div>
       </fieldset>
 
-      <label className="sb-switch">
-        <input type="checkbox" checked={filters.ready} onChange={(event) => set({ ready: event.target.checked })} />
-        <span><b>Ready to ship</b><small>In stock now, not made to order</small></span>
-      </label>
-
       {/* Offered only while something is actually on sale. */}
       {onSale ? (
         <label className="sb-switch is-sale">
@@ -233,7 +222,7 @@ export function ShopBrowser({ products, initial }: { products: Product[]; initia
       {sheet ? (
         <div className="sb-sheet" role="dialog" aria-modal="true" aria-label="Filters">
           <div className="sb-sheet-veil" onClick={() => setSheet(false)} />
-          <div className="sb-sheet-panel">
+          <div ref={sheetRef} tabIndex={-1} className="sb-sheet-panel">
             <div className="sb-sheet-head">
               <h2>Filters</h2>
               <button type="button" className="sh-icon" onClick={() => setSheet(false)} aria-label="Close filters"><X size={20} /></button>

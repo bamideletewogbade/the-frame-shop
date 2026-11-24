@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Clock, Search, X } from '@/lib/icons';
+import { useModalFocus } from '@/components/use-modal-focus';
 import { Artwork } from '@/components/artwork';
 import { useCatalogue } from '@/components/catalogue';
 import { money, soldOut } from '@/data/catalogue';
@@ -35,16 +36,8 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   const [recent, setRecent] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    setRecent(readRecent());
-    input.current?.focus();
-    // The page behind stays where it was and does not scroll under the panel.
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', close);
-    return () => { document.body.style.overflow = before; document.removeEventListener('keydown', close); };
-  }, [onClose]);
+  const panelRef = useModalFocus(true, onClose);
+  useEffect(() => { setRecent(readRecent()); }, []);
 
   const results = useMemo(() => (query.trim() ? search(products, query) : []), [products, query]);
 
@@ -68,7 +61,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="sp" role="dialog" aria-modal="true" aria-label="Search the shop">
       <div className="sp-veil" onClick={onClose} />
-      <div className="sp-panel">
+      <div ref={panelRef} tabIndex={-1} className="sp-panel">
         <div className="shell sp-inner">
           <div className="sp-top">
             <h2>Search the shop</h2>
