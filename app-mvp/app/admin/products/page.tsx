@@ -159,6 +159,7 @@ export default function AdminProducts() {
             </button>
           ) : null)}
         </div>
+        <a className="ad-btn" href="/admin/products/tags">Price tags</a>
         <button type="button" className="ad-btn ad-btn-primary pr-add" onClick={() => setEditing('new')}>
           <Plus size={15} /> Add a piece
         </button>
