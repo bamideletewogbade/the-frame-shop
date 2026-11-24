@@ -1,3 +1,5 @@
+// Storefront styles. Shop only: the root layout loads the shared base.css.
+import '../globals.css';
 import { AccountProvider } from '@/components/account';
 import { CartProvider } from '@/components/cart';
 import { CatalogueProvider } from '@/components/catalogue';

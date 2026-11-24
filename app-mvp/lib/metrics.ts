@@ -957,20 +957,22 @@ export async function reviewsWaiting(): Promise<number> {
  * query is its own round trip to Neon, and nine of them in sequence is nine
  * times the latency for no reason.
  */
-export async function overview(today = new Date()) {
+export async function overview(today = new Date(), options: { forNote?: boolean } = {}) {
   const { current, previous, label } = monthAround(today);
 
+  // Only what the Today screen shows (2026-11): 14 queries, down from 21.
+  // Dropped: today's pulse, workshop and sold-out lists, review previews and
+  // last month's money in and out, none of which the page displays. Enquiry
+  // conversion is only fetched for the AI note (options.forNote).
   const [
-    salesNow, salesBefore, paidNow, paidBefore, spentNow, spentBefore,
-    owing, due, unanswered, unconfirmed, handoverList, top, channels, conversion,
-    reviewsCount, pendingReviewItems, workshop, soldOut, todayNow, debts, weeks,
+    salesNow, salesBefore, paidNow, spentNow,
+    owing, due, unanswered, unconfirmed, handoverList, top, channels,
+    reviewsCount, debts, weeks, conversion,
   ] = await Promise.all([
     salesBetween(current),
     salesBetween(previous),
     paymentsBetween(current),
-    paymentsBetween(previous),
     expensesBetween(current),
-    expensesBetween(previous),
     owed(),
     promises(),
     waiting(),
@@ -978,14 +980,10 @@ export async function overview(today = new Date()) {
     handoverOrders(),
     topProducts(current),
     channelMix(current),
-    enquiryConversion(current),
     reviewsWaiting(),
-    pendingReviews(),
-    workshopPulse(),
-    soldOutLive(),
-    todayPulse(),
     agedDebt(),
     weeklyTrend(12),
+    options.forNote ? enquiryConversion(current) : Promise.resolve({ enquiries: 0, ordered: 0 }),
   ]);
 
   const handover = {
@@ -995,24 +993,15 @@ export async function overview(today = new Date()) {
 
   return {
     month: { label, ...current },
-    today: todayNow,
     sales: { current: salesNow, previous: salesBefore },
-    received: { current: paidNow, previous: paidBefore },
-    spent: { current: spentNow, previous: spentBefore },
-    kept: {
-      current: paidNow.totalMinor - spentNow.totalMinor,
-      previous: paidBefore.totalMinor - spentBefore.totalMinor,
-    },
+    received: { current: paidNow },
+    spent: { current: spentNow },
+    kept: { current: paidNow.totalMinor - spentNow.totalMinor },
     owed: owing,
-    debts,
     late: due.late,
     dueSoon: due.soon,
     waiting: unanswered,
     newOrders: unconfirmed,
-    handoverList,
-    workshop,
-    soldOut,
-    pendingReviews: pendingReviewItems,
     topProducts: top,
     channels,
     conversion,
