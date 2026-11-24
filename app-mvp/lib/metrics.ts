@@ -152,7 +152,20 @@ export async function owed(): Promise<Owed> {
   };
 }
 
-export type Promise_ = { reference: string; customerName: string; dueDate: string; daysLate: number; totalMinor: number };
+export type Promise_ = {
+  id: string;
+  reference: string;
+  customerName: string;
+  phone: string;
+  status: string;
+  fulfilment: string;
+  area: string;
+  dueDate: string;
+  daysLate: number;
+  totalMinor: number;
+  dueMinor: number;
+  itemsSummary: string;
+};
 
 /**
  * Orders past their promised date, and orders due within `withinDays`.
@@ -163,10 +176,11 @@ export type Promise_ = { reference: string; customerName: string; dueDate: strin
 export async function promises(withinDays = 3): Promise<{ late: Promise_[]; soon: Promise_[] }> {
   const sql = db();
   const rows = await sql`
-    select o.reference, o.customer_name,
+    select o.id, o.reference, o.customer_name, o.phone, o.status, o.fulfilment, o.area, o.paid_minor,
            to_char(o.due_date, 'YYYY-MM-DD') as due_date,
            (current_date - o.due_date)       as days_late,
-           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor,
+           coalesce(string_agg(i.name || case when i.qty > 1 then ' ×' || i.qty else '' end, ', ' order by i.id), '') as items_summary
     from orders o
     left join order_items i on i.order_id = o.id
     where o.status not in ('delivered', 'cancelled')
@@ -175,13 +189,24 @@ export async function promises(withinDays = 3): Promise<{ late: Promise_[]; soon
     order by o.due_date
   ` as Row[];
 
-  const all = rows.map((row) => ({
-    reference: str(row.reference),
-    customerName: str(row.customer_name),
-    dueDate: str(row.due_date),
-    daysLate: num(row.days_late),
-    totalMinor: num(row.total_minor),
-  }));
+  const all = rows.map((row) => {
+    const totalMinor = num(row.total_minor);
+    const dueMinor = Math.max(0, totalMinor - num(row.paid_minor));
+    return {
+      id: str(row.id),
+      reference: str(row.reference),
+      customerName: str(row.customer_name),
+      phone: str(row.phone),
+      status: str(row.status),
+      fulfilment: str(row.fulfilment, 'delivery'),
+      area: str(row.area),
+      dueDate: str(row.due_date),
+      daysLate: num(row.days_late),
+      totalMinor,
+      dueMinor,
+      itemsSummary: str(row.items_summary),
+    };
+  });
 
   return {
     late: all.filter((entry) => entry.daysLate > 0),
@@ -190,10 +215,10 @@ export async function promises(withinDays = 3): Promise<{ late: Promise_[]; soon
 }
 
 /** Customers who have written in and not been answered, oldest first. */
-export async function waiting(): Promise<Array<{ id: string; name: string; channel: string; message: string; hours: number }>> {
+export async function waiting(): Promise<Array<{ id: string; name: string; phone: string; channel: string; message: string; interest: string; hours: number }>> {
   const sql = db();
   const rows = await sql`
-    select id, name, channel, message,
+    select id, name, phone, channel, message, coalesce(interest, '') as interest,
            extract(epoch from (now() - created_at)) / 3600 as hours
     from enquiries
     where stage = 'new'
@@ -203,8 +228,10 @@ export async function waiting(): Promise<Array<{ id: string; name: string; chann
   return rows.map((row) => ({
     id: str(row.id),
     name: str(row.name),
+    phone: str(row.phone),
     channel: str(row.channel),
     message: str(row.message),
+    interest: str(row.interest),
     hours: Math.round(num(row.hours)),
   }));
 }
@@ -714,6 +741,215 @@ export async function moneyScreen(period: Period) {
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
+export type NewOrderItem = {
+  id: string;
+  reference: string;
+  customerName: string;
+  phone: string;
+  channel: string;
+  area: string;
+  fulfilment: string;
+  dueDate: string;
+  createdAt: string;
+  totalMinor: number;
+  dueMinor: number;
+  itemsSummary: string;
+};
+
+/** New unconfirmed orders — confirming them moves custom/made-to-order pieces into the workshop. */
+export async function newOrders(): Promise<NewOrderItem[]> {
+  const sql = db();
+  const rows = await sql`
+    select o.id, o.reference, o.customer_name, o.phone, o.channel, o.area, o.fulfilment, o.paid_minor,
+           coalesce(to_char(o.due_date, 'YYYY-MM-DD'), '') as due_date,
+           to_char(o.created_at at time zone 'Africa/Lagos', 'YYYY-MM-DD HH24:MI') as created_at,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor,
+           coalesce(string_agg(i.name || case when i.qty > 1 then ' ×' || i.qty else '' end, ', ' order by i.id), '') as items_summary
+    from orders o
+    left join order_items i on i.order_id = o.id
+    where o.status = 'new'
+    group by o.id
+    order by o.created_at, o.reference
+  ` as Row[];
+
+  return rows.map((row) => {
+    const totalMinor = num(row.total_minor);
+    return {
+      id: str(row.id),
+      reference: str(row.reference),
+      customerName: str(row.customer_name),
+      phone: str(row.phone),
+      channel: str(row.channel),
+      area: str(row.area),
+      fulfilment: str(row.fulfilment, 'delivery'),
+      dueDate: str(row.due_date),
+      createdAt: str(row.created_at),
+      totalMinor,
+      dueMinor: Math.max(0, totalMinor - num(row.paid_minor)),
+      itemsSummary: str(row.items_summary),
+    };
+  });
+}
+
+export type HandoverOrder = {
+  id: string;
+  reference: string;
+  customerName: string;
+  phone: string;
+  status: string;
+  fulfilment: string;
+  area: string;
+  address: string;
+  install: boolean;
+  deliveryOn: string;
+  driver: string;
+  totalMinor: number;
+  dueMinor: number;
+  itemsSummary: string;
+};
+
+/** Orders finished and waiting to leave, and orders out with a rider now. */
+export async function handoverOrders(): Promise<HandoverOrder[]> {
+  const sql = db();
+  const rows = await sql`
+    select o.id, o.reference, o.customer_name, o.phone, o.status, o.fulfilment, o.area, o.address,
+           o.install, coalesce(to_char(o.delivery_on, 'YYYY-MM-DD'), '') as delivery_on, o.driver, o.paid_minor,
+           coalesce(sum(i.unit_minor * i.qty), 0) + o.delivery_minor as total_minor,
+           coalesce(string_agg(i.name || case when i.qty > 1 then ' ×' || i.qty else '' end, ', ' order by i.id), '') as items_summary
+    from orders o
+    left join order_items i on i.order_id = o.id
+    where o.status in ('ready', 'out_for_delivery')
+    group by o.id
+    order by case when o.status = 'out_for_delivery' then 0 else 1 end, o.delivery_on nulls last, o.due_date nulls last, o.created_at
+  ` as Row[];
+
+  return rows.map((row) => {
+    const totalMinor = num(row.total_minor);
+    return {
+      id: str(row.id),
+      reference: str(row.reference),
+      customerName: str(row.customer_name),
+      phone: str(row.phone),
+      status: str(row.status),
+      fulfilment: str(row.fulfilment, 'delivery'),
+      area: str(row.area),
+      address: str(row.address),
+      install: row.install === true,
+      deliveryOn: str(row.delivery_on),
+      driver: str(row.driver),
+      totalMinor,
+      dueMinor: Math.max(0, totalMinor - num(row.paid_minor)),
+      itemsSummary: str(row.items_summary),
+    };
+  });
+}
+
+/** Active workshop job counts for Today's studio pulse. */
+export async function workshopPulse(): Promise<{ active: number; waiting: number; overdue: number }> {
+  try {
+    const rows = await db()`
+      select count(*)                                              as active,
+             count(*) filter (where j.stage = 'waiting')           as waiting,
+             count(*) filter (where o.due_date < current_date)     as overdue
+      from production_jobs j
+      join orders o on o.id = j.order_id
+      where o.status not in ('delivered', 'cancelled')
+        and j.stage <> 'done'
+    ` as Row[];
+    return {
+      active: num(rows[0]?.active),
+      waiting: num(rows[0]?.waiting),
+      overdue: num(rows[0]?.overdue),
+    };
+  } catch {
+    return { active: 0, waiting: 0, overdue: 0 };
+  }
+}
+
+export type PendingReview = { id: string; name: string; rating: number; body: string; hasPhoto: boolean; items: string[] };
+
+/** Customer reviews waiting for approval. Empty if the review tables are not on this database yet. */
+export async function pendingReviews(limit = 4): Promise<PendingReview[]> {
+  try {
+    const rows = await db()`
+      select r.id, r.name, r.rating, r.body, (r.photo is not null) as has_photo,
+             coalesce(array_agg(distinct i.name) filter (where i.name is not null), '{}') as items
+      from reviews r
+      left join order_items i on i.order_id = r.order_id
+      where r.status = 'pending'
+      group by r.id
+      order by r.created_at desc
+      limit ${limit}
+    ` as Row[];
+    return rows.map((row) => ({
+      id: str(row.id),
+      name: str(row.name),
+      rating: num(row.rating),
+      body: str(row.body),
+      hasPhoto: Boolean(row.has_photo),
+      items: Array.isArray(row.items) ? (row.items as string[]).filter(Boolean) : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Live catalogue pieces that currently read Sold out (stock = 0). */
+export async function soldOutLive(): Promise<Array<{ slug: string; name: string }>> {
+  try {
+    const rows = await db()`
+      select p.slug, p.name
+      from products p
+      join stock s on s.product_slug = p.slug
+      where p.status = 'live' and s.qty = 0
+      order by p.sort, p.name
+      limit 8
+    ` as Row[];
+    return rows.map((row) => ({ slug: str(row.slug), name: str(row.name) }));
+  } catch {
+    return [];
+  }
+}
+
+/** What happened today in Lagos time: orders placed and cash received. */
+export async function todayPulse(): Promise<{ orders: number; soldMinor: number; receivedMinor: number }> {
+  const sql = db();
+  const [salesRows, payRows] = await Promise.all([
+    sql`
+      with per_order as (
+        select o.id, o.delivery_minor + coalesce(sum(i.unit_minor * i.qty), 0) as total_minor
+        from orders o
+        left join order_items i on i.order_id = o.id
+        where o.status <> 'cancelled'
+          and (o.created_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date
+        group by o.id
+      )
+      select count(*) as orders, coalesce(sum(total_minor), 0) as total_minor from per_order
+    ` as Promise<Row[]>,
+    sql`
+      select coalesce(sum(p.amount_minor), 0) as received_minor
+      from payments p
+      join orders o on o.id = p.order_id
+      where (p.received_at at time zone 'Africa/Lagos')::date = (now() at time zone 'Africa/Lagos')::date
+    ` as Promise<Row[]>,
+  ]);
+  return {
+    orders: num(salesRows[0]?.orders),
+    soldMinor: num(salesRows[0]?.total_minor),
+    receivedMinor: num(payRows[0]?.received_minor),
+  };
+}
+
+/** Customer reviews waiting for approval. 0 if the review tables are not on this database yet. */
+export async function reviewsWaiting(): Promise<number> {
+  try {
+    const rows = await db()`select count(*) as waiting from reviews where status = 'pending'` as Row[];
+    return num(rows[0]?.waiting);
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Everything the overview screen needs, in one pass.
  *
@@ -726,7 +962,8 @@ export async function overview(today = new Date()) {
 
   const [
     salesNow, salesBefore, paidNow, paidBefore, spentNow, spentBefore,
-    owing, due, unanswered, top, channels, conversion, debts, weeks,
+    owing, due, unanswered, unconfirmed, handoverList, top, channels, conversion,
+    reviewsCount, pendingReviewItems, workshop, soldOut, todayNow, debts, weeks,
   ] = await Promise.all([
     salesBetween(current),
     salesBetween(previous),
@@ -737,15 +974,28 @@ export async function overview(today = new Date()) {
     owed(),
     promises(),
     waiting(),
+    newOrders(),
+    handoverOrders(),
     topProducts(current),
     channelMix(current),
     enquiryConversion(current),
+    reviewsWaiting(),
+    pendingReviews(),
+    workshopPulse(),
+    soldOutLive(),
+    todayPulse(),
     agedDebt(),
     weeklyTrend(12),
   ]);
 
+  const handover = {
+    ready: handoverList.filter((entry) => entry.status === 'ready').length,
+    out: handoverList.filter((entry) => entry.status === 'out_for_delivery').length,
+  };
+
   return {
     month: { label, ...current },
+    today: todayNow,
     sales: { current: salesNow, previous: salesBefore },
     received: { current: paidNow, previous: paidBefore },
     spent: { current: spentNow, previous: spentBefore },
@@ -754,12 +1004,20 @@ export async function overview(today = new Date()) {
       previous: paidBefore.totalMinor - spentBefore.totalMinor,
     },
     owed: owing,
+    debts,
     late: due.late,
     dueSoon: due.soon,
     waiting: unanswered,
+    newOrders: unconfirmed,
+    handoverList,
+    workshop,
+    soldOut,
+    pendingReviews: pendingReviewItems,
     topProducts: top,
     channels,
     conversion,
+    handover,
+    reviewsWaiting: reviewsCount,
     ageing: ageDebts(debts),
     weeks,
     /**

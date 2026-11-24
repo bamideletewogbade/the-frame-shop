@@ -18,8 +18,9 @@ import { money } from '@/data/catalogue';
  * - ONE AXIS, ALWAYS. Two measures of different size get two charts.
  * - STATUS COLOURS MEAN STATUS. Amber, orange and red appear only on money
  *   that is late, and always beside a label that says how late.
- * - EVERY CHART HAS A TABLE. Hover is a convenience, never the only way to read
- *   a value, and the table is what a screen reader gets.
+ * - EVERY CHART HAS A TABLE for screen readers (hidden on screen since 2026-11).
+ *   Hover is a convenience, never the only way to read a value. The bar lists
+ *   (HBars) write every value out as text, so they need no table.
  */
 
 /**
@@ -79,13 +80,13 @@ function barPath(x: number, y: number, width: number, height: number, radius = 4
   return `M${x},${y} H${x + width - r} Q${x + width},${y} ${x + width},${y + r} V${y + height - r} Q${x + width},${y + height} ${x + width - r},${y + height} H${x} Z`;
 }
 
-function TableToggle({ children, label }: { children: React.ReactNode; label: string }) {
-  return (
-    <details className="ch-table">
-      <summary>{label}</summary>
-      {children}
-    </details>
-  );
+/**
+ * Every value as a table, for screen readers only. It used to be a visible
+ * "Show as a table" link under each chart; on screen it was clutter (2026-11),
+ * so it is hidden from sight but still read aloud.
+ */
+function TableToggle({ children }: { children: React.ReactNode; label?: string }) {
+  return <div className="sr-only">{children}</div>;
 }
 
 /* ---- the sparkline, on a stat tile ------------------------------------- */
@@ -226,7 +227,7 @@ export function HBars({ rows, empty, color = SERIES.sold }: { rows: BarRow[]; em
           <li key={row.key} title={`${row.label}: ${money(row.valueMinor)}${row.note ? `, ${row.note}` : ''}`}>
             <div className="hb-top">
               <span className="hb-label">{row.label}</span>
-              <span className="hb-value">{compact(row.valueMinor)}</span>
+              <span className="hb-value"><span aria-hidden="true">{compact(row.valueMinor)}</span><span className="sr-only">{money(row.valueMinor)}</span></span>
             </div>
             <div className="hb-track" aria-hidden="true">
               <span className="hb-fill" style={{ width: `${Math.max(1, (row.valueMinor / max) * 100)}%`, background: color }} />
@@ -235,13 +236,6 @@ export function HBars({ rows, empty, color = SERIES.sold }: { rows: BarRow[]; em
           </li>
         ))}
       </ul>
-      <TableToggle label="Show as a table">
-        <table>
-          <tbody>
-            {rows.map((row) => <tr key={row.key}><td>{row.label}</td><td>{row.note}</td><td>{money(row.valueMinor)}</td></tr>)}
-          </tbody>
-        </table>
-      </TableToggle>
     </div>
   );
 }
