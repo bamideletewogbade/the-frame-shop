@@ -22,7 +22,11 @@ export const metadata: Metadata = {
 /** Only the document shell. The shop and the back office bring their own chrome. */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: browser extensions (Grammarly adds
+    // data-gr-ext-installed and data-new-gr-c-s-check-loaded) write attributes
+    // onto <html> and <body> before React loads. This only ignores attribute
+    // differences on these two tags; mismatches inside the page still show.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -55,7 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=Quicksand:wght@500&display=block&text=THEFRAMSOPLuxrywaldeco%20"
         />
       </head>
-      <body>{children}</body>
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }
