@@ -957,17 +957,37 @@ export async function reviewsWaiting(): Promise<number> {
  * query is its own round trip to Neon, and nine of them in sequence is nine
  * times the latency for no reason.
  */
+/** Matches the Products screen's attention filter, counting each live piece once. */
+export async function productsNeedingAttention(): Promise<number | null> {
+  try {
+    const rows = await db()`
+      select count(*) as attention from products p
+      where p.status = 'live' and (
+        coalesce(p.image, '') = '' or (
+          not p.made_to_order and exists (
+            select 1 from stock s where s.product_slug = p.slug and s.qty = 0
+          )
+        )
+      )
+    ` as Row[];
+    return num(rows[0]?.attention);
+  } catch (error) {
+    console.error('[product attention]', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 export async function overview(today = new Date(), options: { forNote?: boolean } = {}) {
   const { current, previous, label } = monthAround(today);
 
-  // Only what the Today screen shows (2026-11): 14 queries, down from 21.
+  // Fetch only what Today shows, including the catalogue attention count.
   // Dropped: today's pulse, workshop and sold-out lists, review previews and
   // last month's money in and out, none of which the page displays. Enquiry
   // conversion is only fetched for the AI note (options.forNote).
   const [
     salesNow, salesBefore, paidNow, spentNow,
     owing, due, unanswered, unconfirmed, handoverList, top, channels,
-    reviewsCount, debts, weeks, conversion,
+    reviewsCount, debts, weeks, conversion, productAttention,
   ] = await Promise.all([
     salesBetween(current),
     salesBetween(previous),
@@ -984,6 +1004,7 @@ export async function overview(today = new Date(), options: { forNote?: boolean 
     agedDebt(),
     weeklyTrend(12),
     options.forNote ? enquiryConversion(current) : Promise.resolve({ enquiries: 0, ordered: 0 }),
+    productsNeedingAttention(),
   ]);
 
   const handover = {
@@ -1007,6 +1028,7 @@ export async function overview(today = new Date(), options: { forNote?: boolean 
     conversion,
     handover,
     reviewsWaiting: reviewsCount,
+    productsNeedingAttention: productAttention,
     ageing: ageDebts(debts),
     weeks,
     /**

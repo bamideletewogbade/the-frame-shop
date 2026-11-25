@@ -59,11 +59,14 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
   const [phone, setPhone] = useState('');
   const [area, setArea] = useState('');
   const [address, setAddress] = useState('');
-  const [pickup, setPickup] = useState(false);
-  const [takenNow, setTakenNow] = useState(false);
+  // How the order reaches them. One choice, not two checkboxes: "taking it now"
+  // (handed over today, saved as picked up) and "collecting later" (the order
+  // stays open until they come) read alike as checkboxes but are different.
+  const [reach, setReach] = useState<'now' | 'collect' | 'deliver'>('deliver');
   const [channel, setChannel] = useState<Order['channel']>('walk_in');
   // Only an in-person sale can be handed over on the spot.
-  const handedOver = channel === 'walk_in' && takenNow;
+  const handedOver = channel === 'walk_in' && reach === 'now';
+  const pickup = reach === 'collect';
   const [delivery, setDelivery] = useState('');
   const [dueDate, setDueDate] = useState(inDays(5));
   const [note, setNote] = useState('');
@@ -76,7 +79,7 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
   }, [open, pricing]);
 
   function reset() {
-    setCustomerName(''); setPhone(''); setArea(''); setAddress(''); setPickup(false); setTakenNow(false); setChannel('walk_in');
+    setCustomerName(''); setPhone(''); setArea(''); setAddress(''); setReach('deliver'); setChannel('walk_in');
     setDelivery(''); setDueDate(inDays(5)); setNote('');
     setLines([blank(1, 'piece')]);
     setError('');
@@ -172,7 +175,12 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
         <label>
           How they reached you
           <select className="ad-select" value={channel}
-            onChange={(event) => setChannel(event.target.value as Order['channel'])}>
+            onChange={(event) => {
+              const next = event.target.value as Order['channel'];
+              setChannel(next);
+              // "Taking it now" only exists for walk-ins.
+              if (next !== 'walk_in' && reach === 'now') setReach('collect');
+            }}>
             {CHANNELS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
         </label>
@@ -257,17 +265,23 @@ export function NewOrder({ products, onCreated }: { products: Product[]; onCreat
       </div>
 
       <div className="row no-grid">
-        {channel === 'walk_in' ? (
-          <label className="no-wide dl-check">
-            <input type="checkbox" checked={takenNow} onChange={(event) => setTakenNow(event.target.checked)} /> They are taking it with them now
-            <small className="muted"> Saved as picked up, so you can ask them for a review straight away.</small>
-          </label>
-        ) : null}
-        {!handedOver ? (
-          <label className="no-wide dl-check">
-            <input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} /> They will pick it up from the studio
-          </label>
-        ) : null}
+        <div className="no-wide no-reach">
+          <span id="no-reach-label">How it reaches them</span>
+          <div className="no-custom-kind" role="group" aria-labelledby="no-reach-label">
+            {channel === 'walk_in' ? (
+              <button type="button" aria-pressed={reach === 'now'} onClick={() => setReach('now')}>Taking it now</button>
+            ) : null}
+            <button type="button" aria-pressed={reach === 'collect'} onClick={() => setReach('collect')}>Collecting later</button>
+            <button type="button" aria-pressed={reach === 'deliver'} onClick={() => setReach('deliver')}>Delivery</button>
+          </div>
+          <small className="muted">
+            {handedOver
+              ? 'Saved as picked up today, so you can ask them for a review straight away.'
+              : pickup
+                ? 'They will come to the studio for it. The order stays open until they do.'
+                : 'We take it to them.'}
+          </small>
+        </div>
         {!pickup && !handedOver ? (
           <>
             <label>

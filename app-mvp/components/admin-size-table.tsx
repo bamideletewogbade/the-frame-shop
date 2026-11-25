@@ -10,7 +10,7 @@
  * the draft into kobo when it saves.
  */
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Bike, ClipboardPaste, ListChecks, Plus, Trash2, Truck } from '@/lib/icons';
 import { money } from '@/data/catalogue';
 import { parsePriceList, type CustomFinish, type CustomSize, type SizeCarrier } from '@/data/custom-frame';
@@ -35,6 +35,17 @@ export const typedNaira = (typed: string) => {
   const thousands = clean.endsWith('k');
   const n = Number(thousands ? clean.slice(0, -1) : clean);
   return Number.isFinite(n) && n > 0 ? Math.round(n * (thousands ? 1000 : 1) * 100) : 0;
+};
+/** Size groups on the wall, by the longest side in inches. */
+const BANDS = [
+  { id: 'small', label: 'Small', note: 'Up to 16″', max: 16 },
+  { id: 'medium', label: 'Medium', note: 'Up to 24″', max: 24 },
+  { id: 'large', label: 'Large', note: 'Up to 36″', max: 36 },
+  { id: 'statement', label: 'Statement', note: 'Over 36″', max: Infinity },
+] as const;
+const bandOf = (row: SizeDraft) => {
+  const long = Math.max(Number(row.w) || 0, Number(row.h) || 0);
+  return BANDS.find((band) => long <= band.max)!.id;
 };
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -97,7 +108,14 @@ export function SizeTable({
 }) {
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
   const found = useMemo(() => parsePriceList(pasted), [pasted]);
+  // The price on the card: the one price, or the cheapest colour when they differ.
+  const priceOf = (row: SizeDraft) => {
+    if (samePrice) return typedNaira(row.prices[ALL] ?? '');
+    const priced = finishes.map((finish) => typedNaira(row.prices[finish.id] ?? '')).filter((p) => p > 0);
+    return priced.length ? Math.min(...priced) : 0;
+  };
 
   const columns = samePrice ? [{ id: ALL, name: 'Print & frame' }] : finishes.map((finish) => ({ id: finish.id, name: finish.name || 'Colour' }));
   const set = (id: string, patch: Partial<SizeDraft>) => onRows(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -137,10 +155,6 @@ export function SizeTable({
         <button type="button" className="ad-btn" onClick={onLoadShopList}>
           <ListChecks size={14} aria-hidden="true" /> Load the shop price list
         </button>
-        <label className="sz-same">
-          <input type="checkbox" checked={samePrice} onChange={(e) => onSamePrice(e.target.checked)} />
-          One price for every finish
-        </label>
       </div>
 
       {pasting ? (
@@ -173,63 +187,98 @@ export function SizeTable({
         </div>
       ) : null}
 
-      <div className="sz-grid" style={{ ['--sz-cols' as string]: columns.length }} role="table" aria-label="Sizes and prices">
-        <div className="sz-row sz-head" role="row">
-          <span role="columnheader">Size (inches)</span>
-          {columns.map((column) => <span role="columnheader" key={column.id}>{column.name} ₦</span>)}
-          <span role="columnheader">Canvas only ₦</span>
-          <span role="columnheader">Goes out by</span>
-          <span role="columnheader"><span className="sr-only">Remove</span></span>
-        </div>
-        {rows.map((row) => {
-          const label = `${row.w || '?'} by ${row.h || '?'}`;
-          return (
-            <div className="sz-row" role="row" key={row.id}>
-              <span className="sz-size" role="cell">
-                <input className="ad-input" inputMode="decimal" aria-label="Width in inches" value={row.w} placeholder="12"
-                  onChange={(e) => set(row.id, { w: e.target.value.replace(/[^\d.]/g, '') })} />
-                <i aria-hidden="true">×</i>
-                <input className="ad-input" inputMode="decimal" aria-label="Height in inches" value={row.h} placeholder="16"
-                  onChange={(e) => set(row.id, { h: e.target.value.replace(/[^\d.]/g, '') })} />
-              </span>
-              {columns.map((column) => (
-                <label className="sz-cell" role="cell" key={column.id}>
-                  <small>{column.name}</small>
-                  <input className="ad-input" inputMode="decimal" aria-label={`${column.name}, ${label}`} value={row.prices[column.id] ?? ''}
-                    placeholder={column.id === ALL ? '15,000' : 'Not made'} onChange={(e) => setPrice(row.id, column.id, e.target.value)}
-                    onBlur={(e) => setPrice(row.id, column.id, tidy(e.target.value))} />
-                </label>
-              ))}
-              <label className="sz-cell" role="cell">
-                <small>Canvas print only</small>
-                <input className="ad-input" inputMode="decimal" aria-label={`Canvas print only, ${label}`} value={row.canvas} placeholder="Not sold"
-                  onChange={(e) => set(row.id, { canvas: e.target.value.replace(/[^\d.,k₦]/gi, '') })}
-                  onBlur={(e) => set(row.id, { canvas: tidy(e.target.value) })} />
-              </label>
-              <span className="sz-carrier" role="cell">
-                <small>Goes out by</small>
-                <span role="radiogroup" aria-label={`How ${label} is delivered`}>
-                  <button type="button" role="radio" aria-checked={row.carrier === 'bike'} onClick={() => set(row.id, { carrier: 'bike' })}>
-                    <Bike size={15} aria-hidden="true" /> Bike
-                  </button>
-                  <button type="button" role="radio" aria-checked={row.carrier === 'van'} onClick={() => set(row.id, { carrier: 'van' })}>
-                    <Truck size={15} aria-hidden="true" /> Van
-                  </button>
-                </span>
-              </span>
-              <span role="cell" className="sz-remove">
-                <button type="button" className="ad-btn" aria-label={`Remove ${label}`} onClick={() => onRows(rows.filter((entry) => entry.id !== row.id))}>
-                  <Trash2 size={14} />
-                </button>
-              </span>
+      {/*
+        The price list as cards: size, price and how it ships, grouped by the
+        longest side. Tap one to edit it in place.
+      */}
+      {!rows.length ? <p className="row muted sz-empty">No sizes yet. Paste the price list, load the shop price list, or add sizes one by one.</p> : null}
+      {BANDS.map((band) => {
+        const inBand = rows
+          .filter((row) => bandOf(row) === band.id)
+          .sort((a, b) => Number(a.w) * Number(a.h) - Number(b.w) * Number(b.h));
+        if (!inBand.length) return null;
+        const prices = inBand.map(priceOf).filter((p) => p > 0);
+        return (
+          <section className="row sz-band" key={band.id} aria-labelledby={`sz-band-${band.id}`}>
+            <header>
+              <h3 id={`sz-band-${band.id}`}>{band.label}</h3>
+              <small>{band.note} · {inBand.length} size{inBand.length === 1 ? '' : 's'}
+                {prices.length ? ` · ${money(Math.min(...prices))}${prices.length > 1 && Math.max(...prices) !== Math.min(...prices) ? ` to ${money(Math.max(...prices))}` : ''}` : ''}</small>
+            </header>
+            <div className="sz-wall">
+              {inBand.map((row) => {
+                const open = editing === row.id;
+                const label = `${row.w || '?'} × ${row.h || '?'}`;
+                const price = priceOf(row);
+                const canvas = typedNaira(row.canvas);
+                return (
+                  <Fragment key={row.id}>
+                    <button type="button" className={open ? 'sz-piece is-open' : 'sz-piece'} aria-expanded={open}
+                      aria-label={`${label} inches, ${price ? money(price) : 'no price'}${canvas ? `, canvas ${money(canvas)}` : ''}, goes out by ${row.carrier}. Edit`}
+                      onClick={() => setEditing(open ? null : row.id)}>
+                      <b>{label}″</b>
+                      <strong className={price ? undefined : 'is-missing'}>{price ? `${samePrice ? '' : 'from '}${money(price)}` : 'No price'}</strong>
+                      <span className="sz-piece-meta">
+                        {canvas ? <span>Canvas {money(canvas)}</span> : <span className="muted">No canvas</span>}
+                        <span className={`sz-ship is-${row.carrier}`} title={row.carrier === 'van' ? 'Goes out by van' : 'Goes out by bike'}>
+                          {row.carrier === 'van' ? <Truck size={13} aria-hidden="true" /> : <Bike size={13} aria-hidden="true" />}
+                        </span>
+                      </span>
+                    </button>
+                    {open ? (
+                      <div className="sz-edit" role="group" aria-label={`Edit ${label}`}>
+                        <span className="sz-size">
+                          <label>Width″<input className="ad-input" inputMode="decimal" value={row.w} placeholder="12" autoFocus={!row.w}
+                            onChange={(e) => set(row.id, { w: e.target.value.replace(/[^\d.]/g, '') })} /></label>
+                          <i aria-hidden="true">×</i>
+                          <label>Height″<input className="ad-input" inputMode="decimal" value={row.h} placeholder="16"
+                            onChange={(e) => set(row.id, { h: e.target.value.replace(/[^\d.]/g, '') })} /></label>
+                        </span>
+                        {columns.map((column) => (
+                          <label key={column.id}>{column.name} ₦
+                            <input className="ad-input" inputMode="decimal" value={row.prices[column.id] ?? ''}
+                              placeholder={column.id === ALL ? '15,000' : 'Not made'} onChange={(e) => setPrice(row.id, column.id, e.target.value)}
+                              onBlur={(e) => setPrice(row.id, column.id, tidy(e.target.value))} />
+                          </label>
+                        ))}
+                        <label>Canvas print only ₦
+                          <input className="ad-input" inputMode="decimal" value={row.canvas} placeholder="Not sold"
+                            onChange={(e) => set(row.id, { canvas: e.target.value.replace(/[^\d.,k₦]/gi, '') })}
+                            onBlur={(e) => set(row.id, { canvas: tidy(e.target.value) })} />
+                        </label>
+                        <span className="sz-carrier">
+                          <small>Goes out by</small>
+                          <span role="radiogroup" aria-label={`How ${label} is delivered`}>
+                            <button type="button" role="radio" aria-checked={row.carrier === 'bike'} onClick={() => set(row.id, { carrier: 'bike' })}>
+                              <Bike size={15} aria-hidden="true" /> Bike
+                            </button>
+                            <button type="button" role="radio" aria-checked={row.carrier === 'van'} onClick={() => set(row.id, { carrier: 'van' })}>
+                              <Truck size={15} aria-hidden="true" /> Van
+                            </button>
+                          </span>
+                        </span>
+                        <span className="sz-edit-foot">
+                          <button type="button" className="ad-btn" onClick={() => { onRows(rows.filter((entry) => entry.id !== row.id)); setEditing(null); }}>
+                            <Trash2 size={14} aria-hidden="true" /> Remove size
+                          </button>
+                          <button type="button" className="ad-btn ad-btn-primary" onClick={() => setEditing(null)}>Done</button>
+                        </span>
+                      </div>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </div>
-          );
-        })}
-        {!rows.length ? <p className="row muted sz-empty">No sizes yet. Paste the price list, start from the current rates, or add sizes one by one.</p> : null}
-      </div>
+          </section>
+        );
+      })}
 
       <div className="row">
-        <button type="button" className="ad-btn" onClick={() => onRows([...rows, { id: newId(), w: '', h: '', prices: {}, canvas: '', carrier: 'bike' }])}>
+        <button type="button" className="ad-btn" onClick={() => {
+          const id = newId();
+          onRows([...rows, { id, w: '', h: '', prices: {}, canvas: '', carrier: 'bike' }]);
+          setEditing(id);
+        }}>
           <Plus size={14} style={{ verticalAlign: -2 }} /> Add a size
         </button>
       </div>

@@ -11,6 +11,7 @@ import {
 import { fetchStore, patchOrder } from '@/lib/admin-client';
 import { NewOrder } from '@/components/admin-new-order';
 import { waNumber } from '@/lib/phone';
+import { shareableOrigin } from '@/lib/public-url';
 
 const label = (id: string) => ORDER_STATUS.find((s) => s.id === id)?.label ?? id;
 
@@ -27,7 +28,22 @@ const METHODS = [
   { id: 'other', label: 'Something else' },
 ];
 
-type Patch = Partial<Pick<Order, 'status' | 'dueDate' | 'note' | 'area'>>;
+const PAGE_SIZE = 20;
+
+/** Page numbers to show: always the first and last, the current one and its neighbours, gaps as null. */
+function pageList(current: number, pages: number): (number | null)[] {
+  const keep = new Set([0, pages - 1, current - 1, current, current + 1].filter((n) => n >= 0 && n < pages));
+  const out: (number | null)[] = [];
+  let last = -1;
+  for (const n of [...keep].sort((a, b) => a - b)) {
+    if (n - last > 1) out.push(null);
+    out.push(n);
+    last = n;
+  }
+  return out;
+}
+
+type Patch =Partial<Pick<Order, 'status' | 'dueDate' | 'note' | 'area'>>;
 
 export default function AdminOrders() {
   const [store, setStore] = useState<Store | null>(null);
@@ -40,6 +56,7 @@ export default function AdminOrders() {
   const [payMethod, setPayMethod] = useState('transfer');
   const [paying, setPaying] = useState(false);
   const [paidNote, setPaidNote] = useState('');
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     fetchStore().then((result) => {
@@ -129,6 +146,17 @@ export default function AdminOrders() {
       ? store.orders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled')
       : store.orders;
 
+  // Twenty to a page. Search and the Active / All buttons go back to page one.
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const first = current * PAGE_SIZE;
+  const shown = rows.slice(first, first + PAGE_SIZE);
+  const goTo = (next: number) => {
+    setPage(next);
+    setOpenId(null);
+    document.getElementById('orders-list')?.scrollIntoView({ block: 'start' });
+  };
+
   return (
     <AdminShell current="/admin/orders" title="Orders" lead="Every order from the shop, WhatsApp, Instagram or the counter.">
       {failed ? <p className="ad-fail" role="alert">{failed}</p> : null}
@@ -137,17 +165,18 @@ export default function AdminOrders() {
           so a newly saved order is never written to a filter that hides it. */}
       <NewOrder products={store.products} onCreated={(order) => {
         setStore((current) => current && ({ ...current, orders: [order, ...current.orders] }));
+        setPage(0);
         setOpenId(order.id);
       }} />
 
-      <div className="ad-panel">
+      <div className="ad-panel" id="orders-list">
         <header>
           <h2>{rows.length} order{rows.length === 1 ? '' : 's'}</h2>
           <div className="ord-tools">
             <input className="ad-input" type="search" value={query} placeholder="Find by name, phone or reference"
-              aria-label="Find an order by name, phone or reference" onChange={(e) => setQuery(e.target.value)} />
-            <button type="button" aria-pressed={!wanted && filter === 'live'} className={!wanted && filter === 'live' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('live'); }}>Active</button>
-            <button type="button" aria-pressed={!wanted && filter === 'all'} className={!wanted && filter === 'all' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('all'); }}>All</button>
+              aria-label="Find an order by name, phone or reference" onChange={(e) => { setQuery(e.target.value); setPage(0); }} />
+            <button type="button" aria-pressed={!wanted && filter === 'live'} className={!wanted && filter === 'live' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('live'); setPage(0); }}>Active</button>
+            <button type="button" aria-pressed={!wanted && filter === 'all'} className={!wanted && filter === 'all' ? 'ad-btn ad-btn-primary' : 'ad-btn'} onClick={() => { setQuery(''); setFilter('all'); setPage(0); }}>All</button>
           </div>
         </header>
 
@@ -157,7 +186,7 @@ export default function AdminOrders() {
           </span></div>
         ) : null}
 
-        {rows.map((order) => {
+        {shown.map((order) => {
           const isOpen = openId === order.id;
           const due = outstanding(order);
           return (
@@ -297,13 +326,13 @@ export default function AdminOrders() {
                       {waNumber(order.phone) ? (
                         <a className="ad-btn ad-btn-primary" target="_blank" rel="noreferrer"
                           href={`https://wa.me/${waNumber(order.phone)}?text=${encodeURIComponent(
-                            `Hello ${order.customerName}, here is the secure link to pay for order ${order.reference} (${money(due)} left to pay). You can pay the full outstanding balance by card or bank transfer here:\n${window.location.origin}/pay/${order.id}`,
+                            `Hello ${order.customerName}, here is the secure link to pay for order ${order.reference} (${money(due)} left to pay). You can pay the full outstanding balance by card or bank transfer here:\n${shareableOrigin(window.location.origin)}/pay/${order.id}`,
                           )}`}>
                           Send payment link
                         </a>
                       ) : null}
                       <button type="button" className="ad-btn" onClick={() => {
-                        void navigator.clipboard?.writeText(`${window.location.origin}/pay/${order.id}`).then(() => {
+                        void navigator.clipboard?.writeText(`${shareableOrigin(window.location.origin)}/pay/${order.id}`).then(() => {
                           setCopied(order.id);
                           window.setTimeout(() => setCopied((current) => current === order.id ? '' : current), 2000);
                         }).catch(() => {});
@@ -315,6 +344,26 @@ export default function AdminOrders() {
             </div>
           );
         })}
+
+        {pages > 1 ? (
+          <nav className="ord-pager" aria-label="Order pages">
+            <span className="muted">Showing {first + 1}–{first + shown.length} of {rows.length}</span>
+            <div>
+              <button type="button" className="ad-btn" disabled={current === 0} onClick={() => goTo(current - 1)}>Previous</button>
+              {/* Phones show this instead of the numbers, which would wrap. */}
+              <span className="ord-pager-count">Page {current + 1} of {pages}</span>
+              {pageList(current, pages).map((n, index) => n === null
+                ? <span key={`gap-${index}`} className="ord-pager-gap" aria-hidden="true">…</span>
+                : (
+                  <button key={n} type="button" className={n === current ? 'ad-btn ad-btn-primary ord-pager-num' : 'ad-btn ord-pager-num'}
+                    aria-current={n === current ? 'page' : undefined} aria-label={`Page ${n + 1}`} onClick={() => goTo(n)}>
+                    {n + 1}
+                  </button>
+                ))}
+              <button type="button" className="ad-btn" disabled={current === pages - 1} onClick={() => goTo(current + 1)}>Next</button>
+            </div>
+          </nav>
+        ) : null}
       </div>
     </AdminShell>
   );

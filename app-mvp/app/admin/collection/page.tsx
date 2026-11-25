@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { upload } from '@vercel/blob/client';
 import { AdminShell } from '@/components/admin-shell';
+import { FramingTabs } from '@/components/admin-framing-tabs';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, Eye, EyeOff, ImagePlus, Trash2 } from '@/lib/icons';
 import { galleryPreviewUrl, sharpLimit, titleFromFile, type GalleryAdminImage } from '@/data/gallery';
 
@@ -172,7 +173,8 @@ export default function Collection() {
 
   const live = (images ?? []).filter((image) => image.published).length;
   return (
-    <AdminShell current="/admin/collection" title="Image collection" lead="Pictures customers can choose in custom framing, printed and framed or on canvas.">
+    <AdminShell current="/admin/framing-studio" title="Custom framing" lead="The price of every frame size, and the pictures customers can choose to frame.">
+      <FramingTabs current="library" />
       {error ? <p className="ad-fail" role="alert">{error}</p> : null}
 
       {!storage ? (

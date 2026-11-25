@@ -2,17 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Boxes, ExternalLink, Hammer, House, Images, LogOut, Megaphone, Menu,
-  MessageSquare, Package, PanelLeftClose, PanelLeftOpen, Ruler, Settings,
+  Boxes, ExternalLink, House, LogOut, Megaphone, Menu,
+  MessageSquare, Package, Ruler, Settings,
   Star, Truck, Users, Wallet, X,
 } from '@/lib/icons';
 
 /**
  * Five screens she uses every day, then everything else under "More".
  *
- * Matches the Stitch back-office navigation: warm paper sidebar on desktop
- * (expanded by default, collapsible to a slim icon rail) and a clean five-tab
- * paper bar at the bottom on mobile.
+ * Desktop with a mouse: a slim icon rail that widens over the page while the
+ * pointer is on it or keyboard focus is inside it, so the workspace never
+ * shifts and there is no open/close button to manage. Desktop touch screens
+ * (no hover) get the full-width sidebar. Phones: a five-tab bar at the bottom
+ * and the full list in a drawer under "More".
  */
 const EVERYDAY = [
   { href: '/admin', label: 'Today', short: 'Today', icon: House, built: true },
@@ -25,13 +27,12 @@ const EVERYDAY = [
 export const MODULES = [
   { group: 'Everyday', items: EVERYDAY },
   { group: 'More', items: [
-    { href: '/admin/production', label: 'Workshop', icon: Hammer, built: true },
     { href: '/admin/deliveries', label: 'Deliveries', icon: Truck, built: true },
     { href: '/admin/customers', label: 'Customers', icon: Users, built: true },
     { href: '/admin/reviews', label: 'Reviews', icon: Star, built: true },
     { href: '/admin/campaigns', label: 'Campaigns', icon: Megaphone, built: true },
-    { href: '/admin/framing-studio', label: 'Framing studio', icon: Ruler, built: true },
-    { href: '/admin/collection', label: 'Image collection', icon: Images, built: true },
+    // Sizes & prices and the picture library, as two tabs of one screen.
+    { href: '/admin/framing-studio', label: 'Custom framing', icon: Ruler, built: true },
     { href: '/admin/settings', label: 'Settings', icon: Settings, built: true },
   ]},
 ];
@@ -61,26 +62,53 @@ export function AdminShell({ current, title, lead, hideTitle = false, children }
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
+    const desktop = window.matchMedia('(min-width: 901px)');
+    const resize = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const scrollY = window.scrollY;
+    const previous = { overflow: document.body.style.overflow, position: document.body.style.position,
+      top: document.body.style.top, width: document.body.style.width };
+    Object.assign(document.body.style, { overflow: 'hidden', position: 'fixed', top: `-${scrollY}px`, width: '100%' });
+    closeButton.current?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
+      if (event.key !== 'Tab') return;
+      const items = Array.from(sidebar.current?.querySelectorAll<HTMLElement>('a[href], button') ?? [])
+        .filter((element) => element.getClientRects().length > 0);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => {
+      document.removeEventListener('keydown', keydown);
+      Object.assign(document.body.style, previous);
+      window.scrollTo({ top: scrollY, behavior: 'instant' });
       if (window.matchMedia('(max-width: 900px)').matches) toggle.current?.focus();
       else heading.current?.focus();
     };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, []);
+  }, [open]);
 
   return (
-    <div className="ad" data-open={open ? 'true' : 'false'} data-collapsed={collapsed ? 'true' : 'false'}>
-      <a className="ad-skip" href="#admin-content">Skip to content</a>
+    <div className="ad" data-open={open ? 'true' : 'false'}>
+      <a className="ad-skip" href="#admin-content" inert={open}>Skip to content</a>
+      {open ? <div className="ad-backdrop" aria-hidden="true" onClick={() => setOpen(false)} /> : null}
 
-      <aside className="ad-side" data-open={open ? 'true' : 'false'} data-collapsed={collapsed ? 'true' : 'false'} aria-label="Primary navigation">
+      <aside ref={sidebar} className="ad-side" data-open={open ? 'true' : 'false'} role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined} aria-label="Primary navigation">
         <div className="ad-side-top">
           <div className="ad-brand">
             <a href="/admin" className="ad-brand-link" aria-label="The Frame Shop — Today">
@@ -91,17 +119,7 @@ export function AdminShell({ current, title, lead, hideTitle = false, children }
               </div>
             </a>
             <button
-              type="button"
-              className="ad-collapse"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-pressed={collapsed}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              onClick={() => setCollapsed((value) => !value)}
-            >
-              {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
-            </button>
-            <button
-              ref={toggle}
+              ref={closeButton}
               type="button"
               className="ad-burger"
               onClick={() => setOpen((value) => !value)}
@@ -149,7 +167,7 @@ export function AdminShell({ current, title, lead, hideTitle = false, children }
         </div>
       </aside>
 
-      <div className="ad-main">
+      <div className="ad-main" inert={open}>
         <header className={hideTitle ? 'ad-top sr-only' : 'ad-top'}>
           <div>
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -162,7 +180,7 @@ export function AdminShell({ current, title, lead, hideTitle = false, children }
       </div>
 
       {/* Phone only. The thumb's reach, not the top of the screen. */}
-      <nav className="ad-tabs" aria-label="Main screens">
+      <nav className="ad-tabs" aria-label="Main screens" inert={open}>
         {TABS.map(({ href, short, icon: Icon }) => (
           <a key={href} href={href} aria-current={href === current ? 'page' : undefined}>
             <Icon size={20} aria-hidden="true" />
@@ -170,14 +188,12 @@ export function AdminShell({ current, title, lead, hideTitle = false, children }
           </a>
         ))}
         <button
+          ref={toggle}
           type="button"
           aria-expanded={open}
           aria-controls="admin-navigation"
           aria-current={!TABS.some((tab) => tab.href === current) ? 'page' : undefined}
-          onClick={() => {
-            setOpen((value) => !value);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onClick={() => setOpen(true)}
         >
           <Menu size={20} aria-hidden="true" />
           <span>More</span>

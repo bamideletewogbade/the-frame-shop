@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LogoMark } from '@/components/logo';
 import { QrCode } from '@/components/qr-code';
 import { money, percentOff, type Product } from '@/data/catalogue';
+import { shareableOrigin } from '@/lib/public-url';
 
 /**
  * Price tags for the pieces on the shop floor, fifteen to an A4 sheet.
@@ -17,10 +18,7 @@ import { money, percentOff, type Product } from '@/data/catalogue';
  */
 
 /** The public shop, even when the back office is opened on localhost or the vercel.app address. */
-function shopAddress() {
-  const origin = window.location.origin;
-  return /localhost|127\.0\.0\.1|vercel\.app/.test(origin) ? 'https://theframestore.com.ng' : origin;
-}
+const shopAddress = () => shareableOrigin(window.location.origin);
 
 const saleEnd = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' });

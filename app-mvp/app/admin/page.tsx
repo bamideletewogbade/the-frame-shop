@@ -1,20 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clock, RefreshCw, ShoppingBag, Star, Truck } from '@/lib/icons';
+import { Boxes, Clock, RefreshCw, ShoppingBag, Star, Truck } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { money } from '@/data/catalogue';
 
 /**
  * Today, from the Google Stitch design (2026-11, docs/The-Frame-Shop-Admin-Design-Brief.pdf).
  *
- *   1. A dark greeting card: the date, "Good morning.", and the month in three
- *      numbers (sold with its trend, money in, left after spending).
- *   2. Needs you: one quiet tile per kind of job, most urgent first (late,
- *      new orders, due soon, ready to go out, reviews). Each is just a label,
- *      an icon, a number and the link to where the work is done. Waiting for a
- *      reply and Money to collect were taken off (2026-11); money owed is still
- *      in the "Owed to you" card below.
+ *   1. A full-width greeting header, followed by three separate summary cards:
+ *      sold with its trend, money in, and left after spending.
+ *   2. Needs you: four stable cards for orders, deliveries, products and reviews.
+ *      Order attention is deduplicated, while the status breakdown stays visible.
  *   3. How the month is going: separate cards, one question each. Hover (or
  *      tap, on a phone) any bar to read its figures.
  *
@@ -32,12 +29,13 @@ type Overview = {
   owed: { totalMinor: number; orders: number; oldestDays: number };
   ageing: { totalMinor: number; notYetDueMinor: number; upToAWeekMinor: number; upToAMonthMinor: number; overAMonthMinor: number };
   weeks: WeekPoint[];
-  late: unknown[];
-  dueSoon: unknown[];
+  late: Array<{ id: string }>;
+  dueSoon: Array<{ id: string }>;
   waiting: unknown[];
-  newOrders?: unknown[];
+  newOrders?: Array<{ id: string }>;
   handover: { ready: number; out: number };
   reviewsWaiting: number;
+  productsNeedingAttention?: number | null;
   topProducts: Array<{ slug: string; name: string; qty: number; revenueMinor: number }>;
   channels: Array<{ channel: string; orders: number; revenueMinor: number }>;
   error?: string;
@@ -105,7 +103,7 @@ function Trend({ values }: { values: number[] }) {
   );
 }
 
-function HeroFigures({ data }: { data: Overview }) {
+function SummaryCards({ data }: { data: Overview }) {
   const now = data.sales.current;
   const before = data.sales.previous;
   const change = before.totalMinor ? Math.round(((now.totalMinor - before.totalMinor) / before.totalMinor) * 100) : null;
@@ -113,7 +111,7 @@ function HeroFigures({ data }: { data: Overview }) {
   const received = useCountUp(data.received.current.totalMinor);
   const kept = useCountUp(data.kept.current);
   return (
-    <div className="tw-figures">
+    <section className="tw-figures" aria-label="This month at a glance">
       <div className="tw-fig is-main">
         <div>
           <span>Sold this month</span>
@@ -135,7 +133,7 @@ function HeroFigures({ data }: { data: Overview }) {
         <strong className={data.kept.current < 0 ? 'loss' : undefined} aria-label={money(data.kept.current)}>{money(kept)}</strong>
         <small>Money in minus money out</small>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -236,7 +234,7 @@ function OwedCard({ ages, total }: { ages: Age[]; total: number }) {
 }
 
 type Tone = 'late' | 'new' | 'due' | 'ready' | 'review';
-type Tile = { tone: Tone; icon: typeof Clock; label: string; value: number | string; href: string; action: string; show: boolean };
+type Tile = { tone: Tone; icon: typeof Clock; label: string; value: number | string; href: string; action: string; detail: string; quiet: boolean };
 
 export default function AdminToday() {
   const [data, setData] = useState<Overview | null>(null);
@@ -301,21 +299,32 @@ export default function AdminToday() {
           </button>
         </div>
       </header>
-      {data ? <HeroFigures data={data} /> : <p className="tw-loading">Loading your day…</p>}
+      {!data ? <p className="tw-loading">Loading your day…</p> : null}
     </section>
   );
 
   if (!data) return <AdminShell current="/admin" title="Today" hideTitle><div className="tw-page">{hero}</div></AdminShell>;
 
-  const ready = data.handover.ready + data.handover.out;
+  const fresh = data.newOrders ?? [];
+  // A new order can also be late or due soon: count the order only once.
+  const orderCount = new Set([...data.late, ...fresh, ...data.dueSoon].map((order) => order.id)).size;
+  const orderDetail = [data.late.length ? `${data.late.length} late` : '', fresh.length ? `${fresh.length} new` : '',
+    data.dueSoon.length ? `${data.dueSoon.length} due in 3 days` : ''].filter(Boolean).join(' · ');
+  const deliveries = data.handover.ready + data.handover.out;
+  const products = data.productsNeedingAttention;
   const tiles: Tile[] = [
-    { tone: 'late', icon: Clock, label: 'Late', value: data.late.length, href: '/admin/orders', action: 'Open orders', show: data.late.length > 0 },
-    { tone: 'new', icon: ShoppingBag, label: 'New orders', value: data.newOrders?.length ?? 0, href: '/admin/orders', action: 'Confirm', show: (data.newOrders?.length ?? 0) > 0 },
-    { tone: 'due', icon: CalendarDays, label: 'Due in 3 days', value: data.dueSoon.length, href: '/admin/orders', action: 'Open orders', show: data.dueSoon.length > 0 },
-    { tone: 'ready', icon: Truck, label: 'Ready to go out', value: ready, href: '/admin/deliveries', action: 'Deliveries', show: ready > 0 },
-    { tone: 'review', icon: Star, label: 'Reviews', value: data.reviewsWaiting, href: '/admin/reviews', action: 'Approve', show: data.reviewsWaiting > 0 },
+    { tone: data.late.length ? 'late' : 'new', icon: ShoppingBag, label: 'Orders', value: orderCount,
+      href: '/admin/orders', action: 'Open orders', detail: orderDetail || 'No orders need attention', quiet: orderCount === 0 },
+    { tone: 'ready', icon: Truck, label: 'Deliveries', value: deliveries,
+      href: '/admin/deliveries', action: 'Track deliveries',
+      detail: deliveries ? `${data.handover.ready} ready · ${data.handover.out} out for delivery` : 'Nothing ready or on the way', quiet: deliveries === 0 },
+    { tone: 'due', icon: Boxes, label: 'Products', value: products ?? '—',
+      href: products ? '/admin/products?filter=attention' : '/admin/products', action: products ? 'Check products' : 'View products',
+      detail: products == null ? 'Count unavailable · check products' : products ? 'Out of stock or missing a picture' : 'No stock or picture issues', quiet: products === 0 },
+    { tone: 'review', icon: Star, label: 'Reviews', value: data.reviewsWaiting,
+      href: '/admin/reviews', action: data.reviewsWaiting ? 'Review & approve' : 'View reviews',
+      detail: data.reviewsWaiting ? 'Waiting for your approval' : 'No reviews waiting for approval', quiet: data.reviewsWaiting === 0 },
   ];
-  const shown = tiles.filter((tile) => tile.show);
 
   // Owed by age, in Stitch's colours: green not due, bronze, amber, red.
   const a = data.ageing;
@@ -337,24 +346,23 @@ export default function AdminToday() {
       <div className="tw-page">
         {failed ? <p className="ad-fail" role="alert">{failed} These are the last figures that loaded.</p> : null}
         {hero}
+        <SummaryCards data={data} />
 
         <section className="tw-section" aria-labelledby="tw-needs">
-          <div className="tw-section-head"><h2 id="tw-needs">Needs you</h2>{shown.length ? <small>Most urgent first</small> : null}</div>
-          {shown.length ? (
-            <div className="tw-tiles">
-              {shown.map((tile, index) => {
-                const Icon = tile.icon;
-                return (
-                  <a key={tile.tone} href={tile.href} className={`tw-tile is-${tile.tone}`} style={{ ['--i' as string]: index }}>
-                    <span className="tw-tile-top"><span>{tile.label}</span><Icon size={18} aria-hidden="true" /></span>
-                    <span className="tw-tile-bottom"><strong>{tile.value}</strong><u>{tile.action}</u></span>
-                  </a>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="tw-clear"><strong>All caught up.</strong><span>Nothing late, no new orders, nothing due in the next three days.</span></div>
-          )}
+          <div className="tw-section-head"><h2 id="tw-needs">Needs you</h2><small>Across your shop</small></div>
+          <div className="tw-tiles">
+            {tiles.map((tile, index) => {
+              const Icon = tile.icon;
+              return (
+                <a key={tile.label} href={tile.href} className={`tw-tile is-${tile.tone}${tile.quiet ? ' is-quiet' : ''}`} style={{ ['--i' as string]: index }}>
+                  <span className="tw-tile-top"><span>{tile.label}</span><Icon size={18} aria-hidden="true" /></span>
+                  <strong className="tw-tile-value">{tile.value}</strong>
+                  <span className="tw-tile-detail">{tile.detail}</span>
+                  <span className="tw-tile-action">{tile.action}</span>
+                </a>
+              );
+            })}
+          </div>
         </section>
 
         <section className="tw-section" aria-labelledby="tw-going">
