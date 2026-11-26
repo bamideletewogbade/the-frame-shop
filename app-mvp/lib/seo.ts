@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { Business } from '@/data/settings';
 import { artworkUrl, type Product } from '@/data/catalogue';
 import { summarise, type Review } from '@/data/reviews';
+import { AREAS_SERVED, SHOP_SUMMARY, STORE_HOURS, googleProfileUrl, type Faq } from '@/data/shop-info';
 
 /**
  * The address search engines should know the shop by. Production sets
@@ -45,15 +46,22 @@ export function pageMeta(input: { title: string; description: string; path: stri
 /** Stops `<` in shop-typed text from closing the script tag early. */
 export const jsonLd = (data: object) => JSON.stringify(data).replace(/</g, '\\u003c');
 
-/** The shop as a local business, for the home page. */
+/**
+ * The shop as a local business, for the home page. No `geo`: the shop's
+ * coordinates are not recorded anywhere, and invented ones would put the pin
+ * in the wrong street. The Google profile is added once the review link is
+ * saved in Admin, Settings.
+ */
 export function storeSchema(business: Business) {
   const [street, ...rest] = business.address.split(',').map((part) => part.trim()).filter(Boolean);
   const phone = business.whatsapp ? `+${business.whatsapp.replace(/\D/g, '')}` : undefined;
+  const google = googleProfileUrl(business.googleReviewUrl);
   return {
     '@context': 'https://schema.org',
     '@type': 'Store',
     '@id': `${SITE_URL}/#store`,
     name: business.name || SITE_NAME,
+    description: SHOP_SUMMARY,
     url: SITE_URL,
     image: absolute(DEFAULT_IMAGE),
     logo: absolute('/icon.svg'),
@@ -67,8 +75,28 @@ export function storeSchema(business: Business) {
       addressRegion: 'Lagos',
       addressCountry: 'NG',
     } : undefined,
-    areaServed: 'NG',
-    sameAs: [INSTAGRAM],
+    openingHoursSpecification: [{
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: STORE_HOURS.days.map((day) => `https://schema.org/${day}`),
+      opens: STORE_HOURS.opens,
+      closes: STORE_HOURS.closes,
+    }],
+    areaServed: AREAS_SERVED.map((area) => ({ '@type': area.type, name: area.name })),
+    hasMap: google || undefined,
+    sameAs: google ? [INSTAGRAM, google] : [INSTAGRAM],
+  };
+}
+
+/** Questions and answers as FAQPage data, from the same text the page shows. */
+export function faqSchema(faq: Faq[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.link ? `${item.a} ${item.link.label}: ${absolute(item.link.href)}` : item.a },
+    })),
   };
 }
 

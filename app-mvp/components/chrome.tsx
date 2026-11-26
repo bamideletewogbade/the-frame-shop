@@ -160,6 +160,7 @@ export function SiteFooter() {
             <a href="/try">See it on your wall</a>
             <a href="/projects">Hotels, short-lets and designers</a>
             <a href="/account">Your orders</a>
+            <a href="/faq">Questions and answers</a>
             <a href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer">Delivery questions</a>
           </div>
           <div>
