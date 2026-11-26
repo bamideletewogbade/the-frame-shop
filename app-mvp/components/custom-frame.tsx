@@ -7,8 +7,8 @@ import { useAccount } from '@/components/account';
 import { PayNow } from '@/components/pay-now';
 import { rememberOrder } from '@/lib/device-orders';
 import { money } from '@/data/catalogue';
-import { DEFAULT_SETTINGS, deliveryFee, lagosTime, outsideTime, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
-import { finishColor, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
+import { DEFAULT_SETTINGS, lagosTime, outsideTime, matchZone, VAN_INCHES, type Delivery, type Zone } from '@/data/settings';
+import { defaultFramingCarrier, framingDeliveryFee, framingDeliveryMethods, finishColor, offeredSizes, priceCustom, sellsCanvas, sizeName, usesTable, type CustomPricing } from '@/data/custom-frame';
 import { isLandscape, printsSharp, sharpLimit, type GalleryImage } from '@/data/gallery';
 import { PicturePicker } from '@/components/picture-picker';
 import { SizePicker } from '@/components/size-picker';
@@ -159,9 +159,12 @@ export function CustomFrame({
     return result.ok || !result.error.includes('is not made');
   };
   // The same rules the server uses: the zone the area falls in, plus its van extra for a large size.
-  const van = price.ok && price.size ? price.size.carrier === 'van' : Math.max(width, height) >= VAN_INCHES;
+  const carrier = price.ok && price.size ? price.size.carrier : defaultFramingCarrier(pricing, Math.max(width, height) >= VAN_INCHES);
+  const method = framingDeliveryMethods(pricing).find(entry => entry.id === carrier);
+  const van = method?.useVanRates === true;
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
-  const deliveryMinor = fulfilment === 'collection' ? 0 : deliveryFee(matchedZone, van);
+  // A missing method must not crash the page; the server refuses the order with a clear message.
+  const deliveryMinor = fulfilment === 'collection' || !method ? 0 : framingDeliveryFee(matchedZone, carrier, pricing);
   const payInStore = fulfilment === 'collection' && payAt === 'store';
   const grandTotal = price.ok ? price.totalMinor + deliveryMinor : 0;
 
@@ -414,6 +417,7 @@ export function CustomFrame({
                   fulfilment={fulfilment} onFulfilment={setFulfilment} payAt={payAt} onPayAt={setPayAt}
                   area={area} onArea={setArea} address={address} onAddress={setAddress} onPhone={setPhone}
                   zone={matchedZone} feeMinor={deliveryMinor} van={van} />
+                {fulfilment === 'delivery' && matchedZone && method && (!method.useVanRates || method.extraMinor > 0) ? <p className="muted">Delivery by {method.name}{method.extraMinor ? ` · includes ${money(method.extraMinor)} in addition to the area fee` : ' · standard area fee'}</p> : null}
 
                 <label><span>Order note <span className="muted">(optional)</span></span>
                   <input className="acc-input" value={note} placeholder="Date needed, gift note…" onChange={(event) => setNote(event.target.value)} />

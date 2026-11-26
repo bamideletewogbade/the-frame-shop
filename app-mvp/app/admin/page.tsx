@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, RefreshCw, Sparkles } from '@/lib/icons';
+import { RefreshCw, Sparkles } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
 import { AI_ENABLED } from '@/lib/features';
-import { AgeBar, HBars, SERIES, Sparkline, WeeklyColumns, type WeekPoint } from '@/components/admin-charts';
+import { AgeBar, HBars, WeeklyColumns, type WeekPoint } from '@/components/admin-charts';
 import { money } from '@/data/catalogue';
 
 /**
@@ -34,23 +34,6 @@ type Overview = {
 type Sales = { orders: number; totalMinor: number; averageMinor: number };
 type Promised = { reference: string; customerName: string; dueDate: string; daysLate: number; totalMinor: number };
 type Waiting = { id: string; name: string; channel: string; message: string; hours: number };
-type Filter = 'all' | 'late' | 'waiting' | 'due';
-
-const CHANNEL_LABEL: Record<string, string> = {
-  whatsapp: 'WhatsApp', instagram: 'Instagram', shop: 'Website', walk_in: 'Walk in', website: 'Website',
-};
-
-/** "3 days", "5 hours". Plain, and never "72h" or "400 hours". */
-function waited(hours: number) {
-  if (hours < 1) return 'just now';
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'}`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'}`;
-}
-
-const shortDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-
 /** Two short lines rather than one crowded one: the change, then the detail. */
 function Delta({ now, before, label }: { now: number; before: number; label: string }) {
   const change = before ? Math.round(((now - before) / before) * 100) : null;
@@ -67,9 +50,9 @@ function Delta({ now, before, label }: { now: number; before: number; label: str
 export default function AdminOverview() {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState('');
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [note, setNote] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
-  const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [refreshing, setRefreshing] = useState(true);
   const [updated, setUpdated] = useState('');
@@ -104,6 +87,24 @@ export default function AdminOverview() {
     return () => { disposed = true; window.clearTimeout(timeout); controller.abort(); noteRequest.current?.abort(); noteRequest.current = null; };
   }, [refresh]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    const timeout = window.setTimeout(() => controller.abort(), 20_000);
+    setReviewsLoading(true);
+    setReviewCount(null);
+    fetch('/api/admin/reviews', { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Reviews unavailable');
+        const body = await response.json() as { reviews: Array<{ status: string }> };
+        if (!Array.isArray(body.reviews)) throw new Error('Reviews unavailable');
+        if (!disposed) setReviewCount(body.reviews.filter((review) => review.status === 'pending').length);
+      })
+      .catch(() => { if (!disposed) setReviewCount(null); })
+      .finally(() => { window.clearTimeout(timeout); if (!disposed) setReviewsLoading(false); });
+    return () => { disposed = true; window.clearTimeout(timeout); controller.abort(); };
+  }, [refresh]);
+
   async function readBrief() {
     const controller = new AbortController();
     noteRequest.current?.abort();
@@ -115,7 +116,7 @@ export default function AdminOverview() {
       const response = await fetch('/api/admin/overview?note=only', { signal: controller.signal, cache: 'no-store' });
       if (!response.ok) throw new Error('Brief unavailable');
       const result = await response.json() as { note?: string };
-      if (noteRequest.current === controller) setNote(result.note || 'The AI brief is unavailable. Your figures and work queue are still ready to use.');
+      if (noteRequest.current === controller) setNote(result.note || 'The AI brief is unavailable. Your shop figures are still ready to use.');
     } catch {
       if (noteRequest.current === controller && !controller.signal.aborted) setNote('The AI brief is unavailable. Please try again later.');
       if (noteRequest.current === controller && controller.signal.aborted) setNote('The AI brief was interrupted. You can try again.');
@@ -135,29 +136,7 @@ export default function AdminOverview() {
     );
   }
 
-  // One list of "somebody is expecting something from you", late first,
-  // because a broken promise costs more than a slow reply.
-  const tasks = [
-    ...data.late.map((order) => ({ kind: 'late' as const, key: order.reference, href: '/admin/orders',
-      title: `${order.reference} · ${order.customerName}`,
-      detail: `promised ${shortDate(order.dueDate)}, ${order.daysLate} day${order.daysLate === 1 ? '' : 's'} late`,
-      amount: order.totalMinor })),
-    ...data.waiting.map((enquiry) => ({ kind: 'waiting' as const, key: enquiry.id, href: '/admin/enquiries',
-      title: `${enquiry.name}, waiting ${waited(enquiry.hours)}`,
-      detail: `${CHANNEL_LABEL[enquiry.channel] ?? enquiry.channel}: ${enquiry.message}`, amount: 0 })),
-    ...data.dueSoon.map((order) => ({ kind: 'due' as const, key: order.reference, href: '/admin/orders',
-      title: `${order.reference} · ${order.customerName}`,
-      detail: `due ${shortDate(order.dueDate)}`, amount: order.totalMinor })),
-  ];
   const counts = { late: data.late.length, waiting: data.waiting.length, due: data.dueSoon.length };
-  const visible = tasks.filter((task) => filter === 'all' || task.kind === filter);
-  const shown = expanded ? visible : visible.slice(0, 3);
-  const TAG = { late: 'Late', waiting: 'Waiting', due: 'Due soon' };
-
-  const soldLine = data.weeks.map((week) => week.soldMinor);
-  const receivedLine = data.weeks.map((week) => week.receivedMinor);
-  const keptLine = data.weeks.map((week) => week.receivedMinor - week.spentMinor);
-
   return (
     <AdminShell current="/admin" title="Today" lead="What needs you, and how the month is going.">
 
@@ -169,32 +148,45 @@ export default function AdminOverview() {
       </div>
       {failed ? <p className="ad-fail" role="alert">{failed} Showing the last loaded figures. <a href="/admin/login">Sign in</a></p> : null}
 
-      <section className="ov-workday" aria-label="Work needing attention">
-        {([
-          { kind: 'late', label: 'Overdue', count: counts.late, detail: 'Past the promised date' },
-          { kind: 'waiting', label: 'To reply to', count: counts.waiting, detail: 'New enquiries' },
-          { kind: 'due', label: 'Due soon', count: counts.due, detail: 'Next 3 days' },
-        ] as const).map((item) => <a key={item.kind} href="#attention" className={`ov-workday-item is-${item.kind}`}
-          onClick={() => { setFilter(item.kind); setExpanded(false); }}>
-          <span>{item.label}<small>{item.detail}</small></span><strong>{item.count}</strong><ArrowRight size={16} />
-        </a>)}
+      <div className="ov-command-center">
+      <section className="ov-action-panel" aria-labelledby="daily-actions">
+      <div className="ov-section-heading">
+        <div><h2 id="daily-actions">Your next moves</h2><p>A quick check before you get into the day.</p></div>
+      </div>
+      <section className="ov-workday" aria-label="Your next actions">
+        <a href="/admin/orders" className={`ov-workday-item ${counts.late ? 'is-late' : ''}`}>
+          <span>Orders due<small>{counts.late} overdue · {counts.due} due in the next 3 days</small><em>Open orders</em></span>
+          <strong>{counts.late + counts.due}</strong>
+        </a>
+        <a href="/admin/enquiries" className="ov-workday-item">
+          <span>Customer enquiries<small>{counts.waiting ? 'New enquiries waiting for a reply' : 'No new enquiries waiting'}</small><em>Open enquiries</em></span>
+          <strong>{counts.waiting}</strong>
+        </a>
+        <a href="/admin/reviews" className="ov-workday-item is-reviews">
+          <span>Reviews to approve<small>{reviewsLoading ? 'Checking new reviews…' : reviewCount === null ? 'Count unavailable · open Reviews to check' : reviewCount ? 'Read before publishing on the website' : 'All caught up · ask customers for a review'} </small><em>Open reviews</em></span>
+          <strong aria-label={reviewsLoading ? 'Loading' : reviewCount === null ? 'Unavailable' : undefined}>{reviewsLoading ? '…' : reviewCount ?? '—'}</strong>
+        </a>
       </section>
 
+      </section>
+      <section className="ov-money-panel" aria-labelledby="month-summary">
+      <div className="ov-section-heading ov-month-heading">
+        <div><h2 id="month-summary">The money picture</h2><p>{data.month.label}</p></div>
+        <a href="/admin/financials" className="ad-btn">View financials</a>
+      </div>
       {/* 1. Is money coming in? */}
-      <div className="ov-tiles">
-        <div className="ov-tile is-hero">
+      <div className="ov-tiles ov-money-grid">
+        <a className="ov-tile" href="/admin/financials">
           <span className="ov-label">Sold this month</span>
           <strong>{money(data.sales.current.totalMinor)}</strong>
           <Delta now={data.sales.current.totalMinor} before={data.sales.previous.totalMinor}
             label={`${data.sales.current.orders} order${data.sales.current.orders === 1 ? '' : 's'} · avg ${money(data.sales.current.averageMinor)}`} />
-          <Sparkline values={soldLine} color={SERIES.sold} label="Sold per week, last twelve weeks" />
-        </div>
+        </a>
 
         <a className="ov-tile" href="/admin/financials">
           <span className="ov-label">Received</span>
           <strong>{money(data.received.current.totalMinor)}</strong>
           <small>Paid to you this month</small>
-          <Sparkline values={receivedLine} color={SERIES.received} label="Received per week, last twelve weeks" />
         </a>
 
         {/* Aged on purpose: ninety thousand owed this week is trading, the
@@ -209,51 +201,13 @@ export default function AdminOverview() {
         </a>
 
         <a className="ov-tile" href="/admin/financials">
-          <span className="ov-label">Kept this month</span>
+          <span className="ov-label">Cash left this month</span>
           <strong className={data.kept.current < 0 ? 'loss' : undefined}>{money(data.kept.current)}</strong>
           <small>Money in minus money out</small>
-          <Sparkline values={keptLine} color={SERIES.sold} label="Money in minus money out per week, last twelve weeks" />
         </a>
       </div>
 
-      {/* 2. Who needs me today? */}
-      <div className="ad-panel ov-needs" id="attention">
-        <header>
-          <h2>{tasks.length === 0 ? 'Your work queue is clear' : 'Needs attention'}</h2>
-          {tasks.length ? (
-            <div className="ov-chips" role="group" aria-label="Show">
-              <button type="button" aria-pressed={filter === 'all'} onClick={() => { setFilter('all'); setExpanded(false); }}>All <b>{tasks.length}</b></button>
-              {(['late', 'waiting', 'due'] as const).map((kind) => (
-                <button type="button" key={kind} className={`is-${kind}`} aria-pressed={filter === kind}
-                  onClick={() => { setFilter(kind); setExpanded(false); }}>
-                  {TAG[kind]} <b>{counts[kind]}</b>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </header>
-
-        {shown.map((task) => (
-          <a className={`row ov-row is-${task.kind}`} key={`${task.kind}-${task.key}`} href={task.href}>
-            <span className="ov-tag">{TAG[task.kind]}</span>
-            <div>
-              <strong>{task.title}</strong>
-              <small>{task.detail}</small>
-            </div>
-            <span className="money">{task.amount ? money(task.amount) : ''}</span>
-            <ArrowRight size={15} />
-          </a>
-        ))}
-
-        {visible.length > 3 ? (
-          <button type="button" className="ov-more" onClick={() => setExpanded((value) => !value)}>
-            {expanded ? 'Show fewer' : `Show ${visible.length - 3} more`}
-          </button>
-        ) : null}
-
-        {visible.length === 0 ? (
-          <div className="row"><span className="muted">{filter === 'all' ? 'No overdue orders, new enquiries or orders due in the next three days in your records.' : `No ${TAG[filter].toLowerCase()} items in your records.`}</span></div>
-        ) : null}
+      </section>
       </div>
 
       {AI_ENABLED ? <section className="ov-brief" aria-label="AI daily brief">
@@ -263,12 +217,15 @@ export default function AdminOverview() {
       </section> : null}
 
       {/* 3. Which way is it going? */}
-      <div className="ov-charts">
+      <div className="ov-trends">
         <section className="ad-panel ov-chart is-wide">
-          <header><h2>Sold and received, week by week</h2><small>Last 12 weeks</small></header>
+          <header><div><h2>How the shop is doing</h2><p className="ov-chart-caption">Orders placed and payments received, week by week.</p></div><small>Last 12 weeks</small></header>
           <WeeklyColumns weeks={data.weeks} />
         </section>
 
+        <details className="ov-breakdowns">
+          <summary><span>Look a little closer<small>Outstanding payments &amp; this month’s best sellers</small></span><span className="ov-detail-toggle" aria-hidden="true">+</span></summary>
+          <div className="ov-breakdown-grid">
         <section className="ad-panel ov-chart">
           <header>
             <h2>Owed to you, by how late</h2>
@@ -285,20 +242,7 @@ export default function AdminOverview() {
           />
         </section>
 
-        {/* She runs three Instagram accounts, a WhatsApp line and a website and
-            has never been able to see which of them actually produces orders. */}
-        <section className="ad-panel ov-chart">
-          <header><h2>Where this month's orders came from</h2></header>
-          <HBars
-            empty="No orders yet this month."
-            rows={data.channels.map((item) => ({
-              key: item.channel,
-              label: CHANNEL_LABEL[item.channel] ?? item.channel,
-              valueMinor: item.revenueMinor,
-              note: `${item.orders} order${item.orders === 1 ? '' : 's'}`,
-            }))}
-          />
-        </section>
+
 
         <section className="ad-panel ov-chart">
           <header>
@@ -312,12 +256,14 @@ export default function AdminOverview() {
             }))}
           />
         </section>
+          </div>
+        </details>
       </div>
 
       {/* Said plainly rather than quietly left out. A screen about money that
           silently omits profit invites her to read "sold" as "earned". */}
       <p className="ov-caveat">
-        Sold counts every order placed, paid or not. Kept is cash, not profit: <a href="/admin/financials">see Financials for profit</a>.
+        Sold counts every order placed, paid or not. Cash left is money received minus spending, not profit: <a href="/admin/financials">see Financials for profit</a>.
       </p>
     </AdminShell>
   );

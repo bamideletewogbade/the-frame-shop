@@ -3,15 +3,15 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Trash2, Truck } from '@/lib/icons';
 import { AdminShell } from '@/components/admin-shell';
+import { AdminFramingNav } from '@/components/admin-framing-nav';
 import { money } from '@/data/catalogue';
 import type { Settings } from '@/data/settings';
 import { fetchSettings, saveSettings } from '@/lib/admin-client';
-import { CUSTOM_SPACE_PREVIEW_ENABLED } from '@/lib/features';
-import { finishColor, priceCustom, shopPriceList, offeredSizes, type CustomPricing } from '@/data/custom-frame';
+import { framingDeliveryFee, framingDeliveryMethods, deliveryMethodsProblem, finishColor, priceCustom, shopPriceList, offeredSizes, type CustomPricing } from '@/data/custom-frame';
 import { SizeTable, draftSizes, sizeProblem, sizesFromDraft, type SizeDraft } from '@/components/admin-size-table';
 
 type CustomDraft = {
-  studioTitle: string; studioIntro: string; allowSpacePreview: boolean; enabled: boolean;
+  deliveryMethods: Array<{ id: string; name: string; extra: string; useVanRates: boolean }>;
   finishes: Array<{ id: string; name: string; color: string; rate: string }>; print: string; minimum: string; leadDays: string;
   mode: 'table' | 'area'; sizes: SizeDraft[]; samePrice: boolean; ownOff: string;
 };
@@ -23,15 +23,14 @@ export default function FramingStudio() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [custom, setCustom] = useState<CustomDraft | null>(null);
   const [saving, setSaving] = useState('');
+  const [deliveryArea, setDeliveryArea] = useState('');
+  const [editingMethod, setEditingMethod] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
   function adopt(next: Settings) {
     setSettings(next);
     setCustom({
-      studioTitle: next.custom.studioTitle ?? "The framing studio",
-      studioIntro: next.custom.studioIntro ?? "",
-      allowSpacePreview: next.custom.allowSpacePreview !== false,
-      enabled: next.custom.enabled,
+      deliveryMethods: framingDeliveryMethods(next.custom).map(method => ({ id: method.id, name: method.name, extra: naira(method.extraMinor), useVanRates: method.useVanRates === true })),
       finishes: next.custom.finishes.map((finish) => ({ id: finish.id, name: finish.name, color: finishColor(finish), rate: naira(finish.rateMinor) })),
       print: naira(next.custom.printRateMinor),
       minimum: naira(next.custom.minimumMinor),
@@ -48,7 +47,10 @@ export default function FramingStudio() {
     if (saving) return;
     setSaving('custom'); setSaved(''); setError('');
     try {
+      if (custom!.deliveryMethods.some(method => !method.extra.trim() || !Number.isFinite(Number(method.extra)) || Number(method.extra) < 0 || Number(method.extra) > 1_000_000)) throw new Error('Enter an extra delivery charge between ₦0 and ₦1,000,000 for each method.');
       const value = customPricing();
+      const deliveryProblem = deliveryMethodsProblem(value);
+      if (deliveryProblem) throw new Error(deliveryProblem);
       const table = value.mode === 'table';
       if (!value.finishes.length || value.finishes.some((f) => !f.name)) throw new Error('Add at least one frame colour, and give every colour a name.');
       if (!table && value.finishes.some((f) => f.rateMinor <= 0)) throw new Error('Pricing by area needs a rate per square inch for every frame colour.');
@@ -64,15 +66,14 @@ export default function FramingStudio() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save studio settings.'); }
     finally { setSaving(''); }
   }
-  if (!settings || !custom) return <AdminShell current="/admin/framing-studio" title="Framing studio">{error ? <p role="alert">{error}</p> : 'Loading…'}</AdminShell>;
+  if (!settings || !custom) return <AdminShell current="/admin/framing-studio" title="Custom framing"><AdminFramingNav current="setup" />{error ? <p role="alert">{error}</p> : 'Loading…'}</AdminShell>;
+  const selectedZone = settings.zones.find(zone => zone.id === deliveryArea) ?? settings.zones[0] ?? null;
   const customDraft = custom;
   function customPricing(): CustomPricing {
     return {
       ...settings!.custom,
-      studioTitle: customDraft.studioTitle,
-      studioIntro: customDraft.studioIntro,
-      allowSpacePreview: customDraft.allowSpacePreview,
-      enabled: customDraft.enabled,
+      deliveryMethodsManaged: true,
+      deliveryMethods: customDraft.deliveryMethods.map(method => ({ id: method.id, name: method.name.trim(), extraMinor: kobo(method.extra), useVanRates: method.useVanRates })),
       finishes: customDraft.finishes.map((finish) => ({ id: finish.id, name: finish.name.trim(), color: finish.color, rateMinor: kobo(finish.rate) })),
       printRateMinor: kobo(customDraft.print),
       minimumMinor: kobo(customDraft.minimum),
@@ -101,7 +102,7 @@ export default function FramingStudio() {
       const priced = pricing.finishes.map((finish) => priceCustom(pricing, { width, height, finishId: finish.id, print: true, qty: 1 }))
         .filter((result) => result.ok).map((result) => (result.ok ? result.unitMinor : 0));
       const row = pricing.sizes.find((size) => size.width === width && size.height === height);
-      return { label: `${width} × ${height}"`, from: priced.length ? Math.min(...priced) : 0, van: row?.carrier === 'van', canvas: row?.canvasMinor ?? 0 };
+      return { label: `${width} × ${height}"`, from: priced.length ? Math.min(...priced) : 0, deliveryMethod: framingDeliveryMethods(customPricing()).find(method => method.id === row?.carrier)?.name, canvas: row?.canvasMinor ?? 0 };
     });
   })();
   const setSizes = (sizes: SizeDraft[]) => setCustom((current) => current && ({ ...current, sizes }));
@@ -124,28 +125,10 @@ export default function FramingStudio() {
     setCustom((current) => current && ({ ...current, mode: 'table', sizes: rows, samePrice }));
   };
 
-  return <AdminShell current="/admin/framing-studio" title="Framing studio" lead="Custom framing: frame colours, the price list, how long it takes, and the words customers see.">
-    <p><a className="st-preview-link" href="/custom" target="_blank" rel="noreferrer">See the custom framing page <ExternalLink size={14} aria-hidden="true" /></a></p>
+  return <AdminShell current="/admin/framing-studio" title="Custom framing" lead="Manage frame colours, sizes, prices and production time.">
+    <AdminFramingNav current="setup" />
+  <p><a className="st-preview-link" href="/custom" target="_blank" rel="noreferrer">See the custom framing page <ExternalLink size={14} aria-hidden="true" /></a></p>
     {error ? <p className="ad-fail" role="alert">{error}</p> : null}
-      <div className="ad-panel">
-        <header>
-          <h2>Custom framing page</h2>
-          <small>{custom.enabled ? 'Priced instantly on the website' : 'Off: customers are sent to WhatsApp'}</small>
-        </header>
-        <div className="row st-caps">
-          <label className={custom.enabled ? 'st-cap is-on' : 'st-cap'}>
-            <input type="checkbox" checked={custom.enabled} onChange={(e) => setCustom({ ...custom, enabled: e.target.checked })} />
-            <span><b>Price custom frames on the website</b><small>{table ? 'From your price list, size by size.' : 'Size × the colour rate, plus printing. Rounded up to the nearest ₦500.'}</small></span>
-          </label>
-        </div>
-        <div className="row no-grid">
-          <label>Page heading<input className="ad-input" maxLength={80} value={custom.studioTitle} onChange={(e) => setCustom({ ...custom, studioTitle: e.target.value })} /></label>
-          <label className="no-wide">Introduction under the heading<textarea className="ad-input" maxLength={300} value={custom.studioIntro} onChange={(e) => setCustom({ ...custom, studioIntro: e.target.value })} /></label>
-          {CUSTOM_SPACE_PREVIEW_ENABLED ? <><label><input type="checkbox" checked={custom.allowSpacePreview} onChange={(e) => setCustom({ ...custom, allowSpacePreview: e.target.checked })} /> Allow customers to preview pieces in their own space</label>
-          <p className="muted">Choose which store pieces appear using “Offer space preview” in the product editor. Use clean artwork or transparent decor cutouts. Only available, priced products appear.</p>
-          <a href="/admin/products">Manage store pieces</a></> : null}
-        </div>
-      </div>
       <div className="ad-panel">
         <header><h2>Frame colours</h2><small>{table ? 'The colours customers can choose. Prices are set per size below.' : 'The colours customers can choose, and the rate for each'}</small></header>
         {custom.finishes.map((finish) => (
@@ -165,24 +148,77 @@ export default function FramingStudio() {
       </div>
       <div className="ad-panel">
         <header>
-          <h2>Sizes &amp; prices</h2>
-          <small>{table ? `${custom.sizes.length} size${custom.sizes.length === 1 ? '' : 's'} on the price list` : 'Calculated from the rate per square inch'}</small>
+          <div><h2>Sizes, prices &amp; delivery</h2><small>Set each size once, then save your changes.</small></div>
+          <button type="button" className="ad-btn ad-btn-primary" disabled={Boolean(saving)} onClick={() => save('custom')}>{saving ? 'Saving…' : 'Save changes'}</button>
+
         </header>
-        <div className="row st-caps" role="radiogroup" aria-label="How custom frames are priced">
-          <label className={table ? 'st-cap is-on' : 'st-cap'}>
-            <input type="radio" name="price-mode" checked={table} onChange={() => setCustom({ ...custom, mode: 'table' })} />
-            <span><b>Price list</b><small>A set price for each size, the way your price list reads. A size in between is priced as the next size up.</small></span>
-          </label>
-          <label className={!table ? 'st-cap is-on' : 'st-cap'}>
-            <input type="radio" name="price-mode" checked={!table} onChange={() => setCustom({ ...custom, mode: 'area' })} />
-            <span><b>By area</b><small>Width × height × the colour rate, plus printing. Any size, priced instantly.</small></span>
-          </label>
-        </div>
+        {saved === 'custom' ? <p className="row muted">Saved. Customers see these settings now.</p> : null}
+        <details className="sz-options" open={!table}>
+          <summary>How custom frames are priced: {table ? 'price list' : 'by area'}</summary>
+          <div className="row st-caps" role="radiogroup" aria-label="How custom frames are priced">
+            <label className={table ? 'st-cap is-on' : 'st-cap'}>
+              <input type="radio" name="price-mode" checked={table} onChange={() => setCustom({ ...custom, mode: 'table' })} />
+              <span><b>Price list</b><small>A set price for each size, the way your price list reads. A size in between is priced as the next size up.</small></span>
+            </label>
+            <label className={!table ? 'st-cap is-on' : 'st-cap'}>
+              <input type="radio" name="price-mode" checked={!table} onChange={() => setCustom({ ...custom, mode: 'area' })} />
+              <span><b>By area</b><small>Width × height × the colour rate, plus printing. Any size, priced instantly.</small></span>
+            </label>
+          </div>
+        </details>
         {table ? (
           <>
             <SizeTable rows={custom.sizes} finishes={custom.finishes} samePrice={custom.samePrice}
-              onRows={setSizes} onSamePrice={setSamePrice} onLoadShopList={loadShopList} />
+              methods={framingDeliveryMethods(customPricing())} onRows={setSizes} onSamePrice={setSamePrice} onLoadShopList={loadShopList} />
+            <section className="sz-methods" aria-labelledby="delivery-methods-heading">
+              <div className="sz-method-heading">
+                <div><h3 id="delivery-methods-heading">Delivery methods</h3><p>See the delivery fee and sizes for each method.</p></div>
+                <button type="button" className="ad-btn" disabled={custom.deliveryMethods.length >= 23}
+                  onClick={() => {
+                    const id = `delivery-${crypto.randomUUID().slice(0, 20)}`;
+                    setCustom({ ...custom, deliveryMethods: [...custom.deliveryMethods, { id, name: '', extra: '0', useVanRates: false }] });
+                    setEditingMethod(id);
+                  }}>Add delivery method</button>
+              </div>
+              <div className="sz-area-picker">
+                {settings.zones.length ? <label>Delivery area<select aria-label="Delivery area" className="ad-input" value={selectedZone?.id ?? ''} onChange={event => setDeliveryArea(event.target.value)}>
+                  {settings.zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+                </select></label> : <p>No area fees set yet.</p>}
+                <a href="/admin/settings">Edit area fees</a>
+              </div>
+              <div className="sz-method-cards">
+                {framingDeliveryMethods(customPricing()).map(method => {
+                  const assigned = custom.sizes.filter(size => size.carrier === method.id);
+                  const draft = custom.deliveryMethods.find(entry => entry.id === method.id);
+                  const editing = editingMethod === method.id && draft;
+                  const extraValid = !draft || (draft.extra.trim() !== '' && Number.isFinite(Number(draft.extra)) && Number(draft.extra) >= 0 && Number(draft.extra) <= 1_000_000);
+                  return <article className="sz-method-card" key={method.id} aria-label={`${method.name || 'New method'} delivery`}>
+                    <header><h4>{method.name || 'New method'}</h4>{draft ? <button type="button" className="ad-btn" aria-expanded={!!editing}
+                      onClick={() => setEditingMethod(editing ? null : method.id)}>{editing ? 'Done' : 'Edit'}</button> : null}</header>
+                    <strong className="sz-method-fee">{!extraValid ? 'Enter a valid charge' : selectedZone ? money(framingDeliveryFee(selectedZone, method.id, customPricing())) : 'Fee not set'}</strong>
+                    <p className="sz-method-fee-note">{selectedZone ? `Delivery to ${selectedZone.name}` : 'Add an area fee to calculate delivery'}</p>
+                    {draft ? <p className="sz-method-fee-note">{extraValid ? `Area fee${method.useVanRates ? ' + area van extra' : ''} + ${money(method.extraMinor)} extra` : 'Check the extra charge below'}</p> : null}
+                    <div className="sz-method-sizes"><span>{assigned.length} size{assigned.length === 1 ? '' : 's'}</span>
+                      {assigned.length ? <ul>{assigned.slice(0, 4).map(size => <li key={size.id}>{size.w || '?'} × {size.h || '?'}″</li>)}</ul> : <p>No sizes assigned yet.</p>}
+                      {assigned.length > 4 ? <details><summary>Show {assigned.length - 4} more sizes</summary><ul>{assigned.slice(4).map(size => <li key={size.id}>{size.w || '?'} × {size.h || '?'}″</li>)}</ul></details> : null}
+                    </div>
+                    {editing ? <div className="sz-method-row">
+                      <label>Method name<input className="ad-input" maxLength={40} value={draft.name} placeholder="e.g. Car"
+                        onChange={event => setCustom({ ...custom, deliveryMethods: custom.deliveryMethods.map(entry => entry.id === method.id ? { ...entry, name: event.target.value } : entry) })} /></label>
+                      <label>Extra charge (₦)<input className="ad-input" inputMode="decimal" value={draft.extra} placeholder="0"
+                        onChange={event => setCustom({ ...custom, deliveryMethods: custom.deliveryMethods.map(entry => entry.id === method.id ? { ...entry, extra: event.target.value } : entry) })} /></label>
+                      <label className="sz-van-rate"><input type="checkbox" checked={draft.useVanRates} onChange={event => setCustom({ ...custom, deliveryMethods: custom.deliveryMethods.map(entry => entry.id === method.id ? { ...entry, useVanRates: event.target.checked } : entry) })} /> Include the area’s van extra</label>
+                      <div><button type="button" className="ad-btn" disabled={assigned.length > 0 || custom.deliveryMethods.length === 1} aria-label={`Remove delivery method ${method.name || 'unnamed'}`}
+                        onClick={() => { setCustom({ ...custom, deliveryMethods: custom.deliveryMethods.filter(entry => entry.id !== method.id) }); setEditingMethod(null); }}>Remove</button>
+                        {assigned.length ? <small>Reassign its sizes before removing.</small> : custom.deliveryMethods.length === 1 ? <small>Keep at least one delivery method.</small> : null}</div>
+                    </div> : null}
+                  </article>;
+                })}
+              </div>
+              <p className="sz-method-help">Choose a delivery method beside each size above. Pickup is free. Changes go live when you save.</p>
+            </section>
             {shelf.length ? (
+              <details className="sz-options"><summary>Preview customer prices</summary>
               <div className="row sz-shelf" aria-label="What customers see">
                 <small>What customers see{shelf.some((item) => item.canvas) ? ' · Print only (no frame) is offered at the sizes with a canvas price' : ''}</small>
                 <ul>
@@ -191,11 +227,12 @@ export default function FramingStudio() {
                       <b>{item.label}</b>
                       <span>{item.from ? `from ${money(item.from)}` : 'not priced'}</span>
                       {item.canvas ? <span>Canvas {money(item.canvas)}</span> : null}
-                      {item.van ? <em><Truck size={12} aria-hidden="true" /> Van</em> : null}
+                      {item.deliveryMethod ? <em><Truck size={12} aria-hidden="true" /> {item.deliveryMethod}</em> : null}
                     </li>
                   ))}
                 </ul>
               </div>
+              </details>
             ) : null}
           </>
         ) : null}
@@ -213,10 +250,10 @@ export default function FramingStudio() {
         <div className="row st-foot">
 
           <button type="button" className="ad-btn ad-btn-primary" onClick={() => save('custom')} disabled={Boolean(saving)}>
-            {saving === 'custom' ? 'Saving...' : 'Save studio settings'}
+            {saving === 'custom' ? 'Saving…' : 'Save changes'}
           </button>
         </div>
-        {saved === 'custom' ? <p className="row muted" role="status">Saved. The studio uses these settings now.</p> : null}
+        {saved === 'custom' ? <p className="row muted" role="status">Saved. Customers see these settings now.</p> : null}
       </div>
 
   </AdminShell>;

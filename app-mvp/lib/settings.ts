@@ -21,7 +21,7 @@ import { cleanCampaign, DEFAULT_CAMPAIGN } from '@/data/campaign';
 import {
   CAPABILITIES, DEFAULT_SETTINGS, type Assistant, type Business, type Capability, type Delivery, type Settings, type Zone,
 } from '@/data/settings';
-import { shopPriceList, type CustomPricing } from '@/data/custom-frame';
+import { framingDeliveryMethods, deliveryMethodsProblem, shopPriceList, type CustomPricing } from '@/data/custom-frame';
 
 type Row = Record<string, unknown>;
 type Key = keyof Settings;
@@ -158,6 +158,13 @@ function cleanCustom(raw: unknown): CustomPricing {
       // price list a finish is priced per size instead.
     }).filter((finish) => finish.name && (finish.rateMinor > 0 || input.mode === 'table'))
     : base.finishes;
+  const validMethods = !deliveryMethodsProblem({ deliveryMethods: input.deliveryMethods, deliveryMethodsManaged: input.deliveryMethodsManaged });
+  const deliveryMethods = framingDeliveryMethods({
+    deliveryMethodsManaged: validMethods && input.deliveryMethodsManaged === true,
+    deliveryMethods: validMethods && Array.isArray(input.deliveryMethods)
+      ? input.deliveryMethods.map(entry => { const method = record(entry); return { id: String(method.id), name: String(method.name).trim(), extraMinor: Number(method.extraMinor), useVanRates: method.useVanRates === true }; }) : [],
+  });
+  const carrierIds = new Set(deliveryMethods.map(method => method.id));
   const minInches = int(input.minInches, 1, 100, base.minInches);
   const finishIds = new Set((finishes.length ? finishes : base.finishes).map((finish) => finish.id));
   const seen = new Set<string>();
@@ -175,7 +182,7 @@ function cleanCustom(raw: unknown): CustomPricing {
         height: Math.max(a, b),
         framedMinor: Object.fromEntries([...finishIds].map((id) => [id, int(prices[id], 0, 10_000_000_00, 0)])),
         canvasMinor: int(size.canvasMinor, 0, 10_000_000_00, 0),
-        carrier: size.carrier === 'van' ? 'van' as const : 'bike' as const,
+        carrier: carrierIds.has(String(size.carrier)) ? String(size.carrier) : deliveryMethods[0].id,
       };
     }).filter((size) => {
       const key = `${size.width}x${size.height}`;
@@ -187,14 +194,17 @@ function cleanCustom(raw: unknown): CustomPricing {
     // the shop's printed list, priced the same in every finish she has.
     : shopPriceList([...finishIds]);
   return {
-    enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
+    // Storefront availability and copy are fixed product defaults, not admin settings.
+    enabled: base.enabled,
     // Her choice once she has made one; settings from before the choice
     // existed move to the price list, which is how the shop prices.
     mode: input.mode === 'table' || input.mode === 'area' ? input.mode : base.mode,
     sizes,
+    deliveryMethods,
+    deliveryMethodsManaged: true,
     ownArtworkOffPct: int(input.ownArtworkOffPct, 0, 90, base.ownArtworkOffPct),
-    studioTitle: text(input.studioTitle, 80, base.studioTitle) || base.studioTitle,
-    studioIntro: text(input.studioIntro, 300, base.studioIntro) || base.studioIntro,
+    studioTitle: base.studioTitle,
+    studioIntro: base.studioIntro,
     allowSpacePreview: typeof input.allowSpacePreview === 'boolean' ? input.allowSpacePreview : true,
     finishes: finishes.length ? finishes : base.finishes,
     printRateMinor: int(input.printRateMinor, 0, 10_000_000, base.printRateMinor),

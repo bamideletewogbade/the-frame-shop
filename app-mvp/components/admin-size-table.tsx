@@ -11,9 +11,9 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Bike, ClipboardPaste, ListChecks, Plus, Trash2, Truck } from '@/lib/icons';
+import { ClipboardPaste, ListChecks, Plus, Trash2 } from '@/lib/icons';
 import { money } from '@/data/catalogue';
-import { parsePriceList, type CustomFinish, type CustomSize, type SizeCarrier } from '@/data/custom-frame';
+import { DEFAULT_DELIVERY_METHODS, parsePriceList, type CustomDeliveryMethod, type CustomFinish, type CustomSize, type SizeCarrier } from '@/data/custom-frame';
 
 export type SizeDraft = {
   id: string;
@@ -86,8 +86,9 @@ export function sizeProblem(rows: SizeDraft[], finishes: Array<Pick<CustomFinish
 }
 
 export function SizeTable({
-  rows, finishes, samePrice, onRows, onSamePrice, onLoadShopList,
+  rows, finishes, samePrice, methods = DEFAULT_DELIVERY_METHODS, onRows, onSamePrice, onLoadShopList,
 }: {
+  methods?: CustomDeliveryMethod[];
   onLoadShopList: () => void;
   rows: SizeDraft[];
   finishes: Array<Pick<CustomFinish, 'id' | 'name'>>;
@@ -96,6 +97,8 @@ export function SizeTable({
   onSamePrice: (same: boolean) => void;
 }) {
   const [pasting, setPasting] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [pasted, setPasted] = useState('');
   const found = useMemo(() => parsePriceList(pasted), [pasted]);
 
@@ -120,7 +123,7 @@ export function SizeTable({
         // One price on the line covers every finish; she can split them afterwards.
         prices: { ...Object.fromEntries(finishes.map((finish) => [finish.id, framed])), [ALL]: framed },
         canvas: line.prices[1] ? nairaText(line.prices[1] * 100) : prior?.canvas ?? '',
-        carrier: prior?.carrier ?? (Math.max(line.width, line.height) >= 40 ? 'van' : 'bike'),
+        carrier: prior?.carrier ?? methods.find(method => method.id === (Math.max(line.width, line.height) >= 40 ? 'van' : 'bike'))?.id ?? methods[0]?.id ?? '',
       });
     }
     onRows(sorted([...byKey.values()]));
@@ -130,6 +133,8 @@ export function SizeTable({
 
   return (
     <>
+      <details className="sz-options">
+      <summary>Import a price list &amp; price options</summary>
       <div className="row sz-tools">
         <button type="button" className="ad-btn" aria-expanded={pasting} onClick={() => setPasting((open) => !open)}>
           <ClipboardPaste size={14} aria-hidden="true" /> Paste a price list
@@ -173,63 +178,61 @@ export function SizeTable({
         </div>
       ) : null}
 
-      <div className="sz-grid" style={{ ['--sz-cols' as string]: columns.length }} role="table" aria-label="Sizes and prices">
-        <div className="sz-row sz-head" role="row">
-          <span role="columnheader">Size (inches)</span>
-          {columns.map((column) => <span role="columnheader" key={column.id}>{column.name} ₦</span>)}
-          <span role="columnheader">Canvas only ₦</span>
-          <span role="columnheader">Goes out by</span>
-          <span role="columnheader"><span className="sr-only">Remove</span></span>
-        </div>
-        {rows.map((row) => {
+      </details>
+      <p className="sz-list-help">Set the price and delivery method here. Open More for dimensions or canvas pricing.</p>
+      <div className="sz-size-list">
+        {rows.filter((row, index) => showAll || index < 6 || row.id === editing).map((row) => {
           const label = `${row.w || '?'} by ${row.h || '?'}`;
           return (
-            <div className="sz-row" role="row" key={row.id}>
-              <span className="sz-size" role="cell">
+            <div className="sz-size-card" key={row.id}>
+              <div className="sz-quick-row">
+                <div className="sz-quick-title"><b>{row.w && row.h ? `${row.w} × ${row.h} inches` : 'New size'}</b>
+                  <button type="button" className="ad-btn sz-size-summary" aria-expanded={editing === row.id} aria-controls={`size-editor-${row.id}`}
+                    onClick={() => setEditing(editing === row.id ? null : row.id)}>{editing === row.id ? 'Close' : 'More'}</button>
+                </div>
+                <div className="sz-quick-prices">
+                  {columns.map(column => <label key={column.id}><span>{samePrice ? 'Print & frame (₦)' : `${column.name} (₦)`}</span>
+                    <input className="ad-input" inputMode="decimal" aria-label={`${column.name}, ${label}`} value={row.prices[column.id] ?? ''}
+                      placeholder={samePrice ? '15,000' : 'Not made'} onChange={event => setPrice(row.id, column.id, event.target.value)}
+                      onBlur={event => setPrice(row.id, column.id, tidy(event.target.value))} />
+                  </label>)}
+                </div>
+                <label className="sz-quick-delivery"><span>Delivery</span>
+                  <select className="ad-input" aria-label={`Delivery method, ${label}`} value={row.carrier} onChange={event => set(row.id, { carrier: event.target.value })}>
+                    {methods.map(method => <option key={method.id} value={method.id}>{method.name || 'Unnamed method'}</option>)}
+                  </select>
+                </label>
+              </div>
+              {editing === row.id ? <div className="sz-size-editor" id={`size-editor-${row.id}`}>
+              <span className="sz-dimension-label">Size in inches</span>
+              <span className="sz-size">
                 <input className="ad-input" inputMode="decimal" aria-label="Width in inches" value={row.w} placeholder="12"
                   onChange={(e) => set(row.id, { w: e.target.value.replace(/[^\d.]/g, '') })} />
                 <i aria-hidden="true">×</i>
                 <input className="ad-input" inputMode="decimal" aria-label="Height in inches" value={row.h} placeholder="16"
                   onChange={(e) => set(row.id, { h: e.target.value.replace(/[^\d.]/g, '') })} />
               </span>
-              {columns.map((column) => (
-                <label className="sz-cell" role="cell" key={column.id}>
-                  <small>{column.name}</small>
-                  <input className="ad-input" inputMode="decimal" aria-label={`${column.name}, ${label}`} value={row.prices[column.id] ?? ''}
-                    placeholder={column.id === ALL ? '15,000' : 'Not made'} onChange={(e) => setPrice(row.id, column.id, e.target.value)}
-                    onBlur={(e) => setPrice(row.id, column.id, tidy(e.target.value))} />
-                </label>
-              ))}
-              <label className="sz-cell" role="cell">
+              <label className="sz-cell">
                 <small>Canvas print only</small>
                 <input className="ad-input" inputMode="decimal" aria-label={`Canvas print only, ${label}`} value={row.canvas} placeholder="Not sold"
                   onChange={(e) => set(row.id, { canvas: e.target.value.replace(/[^\d.,k₦]/gi, '') })}
                   onBlur={(e) => set(row.id, { canvas: tidy(e.target.value) })} />
               </label>
-              <span className="sz-carrier" role="cell">
-                <small>Goes out by</small>
-                <span role="radiogroup" aria-label={`How ${label} is delivered`}>
-                  <button type="button" role="radio" aria-checked={row.carrier === 'bike'} onClick={() => set(row.id, { carrier: 'bike' })}>
-                    <Bike size={15} aria-hidden="true" /> Bike
-                  </button>
-                  <button type="button" role="radio" aria-checked={row.carrier === 'van'} onClick={() => set(row.id, { carrier: 'van' })}>
-                    <Truck size={15} aria-hidden="true" /> Van
-                  </button>
-                </span>
-              </span>
-              <span role="cell" className="sz-remove">
-                <button type="button" className="ad-btn" aria-label={`Remove ${label}`} onClick={() => onRows(rows.filter((entry) => entry.id !== row.id))}>
-                  <Trash2 size={14} />
+              <span className="sz-remove">
+                <button type="button" className="ad-btn" aria-label={`Remove ${label}`} onClick={() => { onRows(rows.filter((entry) => entry.id !== row.id)); setEditing(null); }}>
+                  <Trash2 size={14} /> Remove size
                 </button>
               </span>
+              </div> : null}
             </div>
           );
         })}
         {!rows.length ? <p className="row muted sz-empty">No sizes yet. Paste the price list, start from the current rates, or add sizes one by one.</p> : null}
       </div>
 
-      <div className="row">
-        <button type="button" className="ad-btn" onClick={() => onRows([...rows, { id: newId(), w: '', h: '', prices: {}, canvas: '', carrier: 'bike' }])}>
+      <div className="row sz-tools">
+        {rows.length > 6 ? <button type="button" className="ad-btn" aria-expanded={showAll} onClick={() => { setShowAll(!showAll); setEditing(null); }}>{showAll ? 'Show fewer sizes' : `Show all ${rows.length} sizes`}</button> : null}
+        <button type="button" className="ad-btn" onClick={() => { const id = newId(); onRows([...rows, { id, w: '', h: '', prices: {}, canvas: '', carrier: methods.find(method => method.id === 'bike')?.id ?? methods[0]?.id ?? '' }]); setEditing(id); }}>
           <Plus size={14} style={{ verticalAlign: -2 }} /> Add a size
         </button>
       </div>

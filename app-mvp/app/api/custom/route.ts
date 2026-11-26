@@ -6,8 +6,8 @@ import { db } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
 import { isCustomerNumber } from '@/lib/phone';
 import { money } from '@/data/catalogue';
-import { deliveryFee, matchZone, PAY_IN_STORE_NOTE, VAN_INCHES } from '@/data/settings';
-import { customLabel, priceCustom, sizeName } from '@/data/custom-frame';
+import { matchZone, PAY_IN_STORE_NOTE, VAN_INCHES } from '@/data/settings';
+import { defaultFramingCarrier, framingDeliveryFee, framingDeliveryMethods, customLabel, priceCustom, sizeName } from '@/data/custom-frame';
 import { printsSharp, sharpLimit } from '@/data/gallery';
 import { orderableGalleryImage } from '@/lib/gallery';
 
@@ -83,8 +83,10 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
   const userNote = text(input.note, 400);
 
   const matchedZone = fulfilment === 'delivery' ? matchZone(`${area} ${address}`, zones) : null;
-  const van = price.size ? price.size.carrier === 'van' : Math.max(choice.width, choice.height) >= VAN_INCHES;
-  const deliveryMinor = deliveryFee(matchedZone, van);
+  const carrier = price.size ? price.size.carrier : defaultFramingCarrier(custom, Math.max(choice.width, choice.height) >= VAN_INCHES);
+  const method = framingDeliveryMethods(custom).find(entry => entry.id === carrier);
+  if (!method) return fail('This size has an unavailable delivery method. Please contact the shop.');
+  const deliveryMinor = framingDeliveryFee(matchedZone, carrier, custom);
 
   const note = [
     payInStore ? PAY_IN_STORE_NOTE : '',
@@ -95,7 +97,7 @@ export const POST = withMaybeCustomer('custom', async (request, customer) => {
     canvas && !picture ? (photo ? 'Print customer photo on canvas (keep full picture visible).' : 'Canvas print: customer will send photo on WhatsApp.') : '',
     canvas || picture ? '' : (photo ? 'Print customer photo (keep full picture visible).' : 'Print my photo — customer will send photo on WhatsApp.'),
     price.size && price.upsized ? `Priced as the ${sizeName(price.size)} in list size; make it to ${customLabel(choice).split(',')[0]}.` : '',
-    price.size?.carrier === 'van' ? 'Large size: goes out by van, not bike.' : '',
+    fulfilment === 'delivery' ? `Delivery method: ${method.name}.` : '',
     userNote ? `Note: ${userNote}` : '',
     photo ? `Customer photo: /api/admin/wall-images?id=${photo}` : '',
   ].filter(Boolean).join('\n');

@@ -157,3 +157,48 @@ test('the shop starts on its printed price list, one price in every colour', () 
   // Rows made for the finishes a shop already has carry a price for each of them.
   assert.deepEqual(cf.shopPriceList(['walnut', 'ornate'])[0].framedMinor, { walnut: 1_200_000, ornate: 1_200_000 });
 });
+
+test('custom delivery adds its extra to the area fee while preserving bike, van and pickup', () => {
+  const pricing = { deliveryMethods: [{ id: 'car', name: 'Car', extraMinor: 300000 }] };
+  const zone = { feeMinor: 200000, vanExtraMinor: 500000 };
+  assert.equal(cf.framingDeliveryFee(zone, 'car', pricing), 500000);
+  assert.equal(cf.framingDeliveryFee(zone, 'bike', pricing), 200000);
+  assert.equal(cf.framingDeliveryFee(zone, 'van', pricing), 700000);
+  assert.equal(cf.framingDeliveryFee(null, 'car', pricing), 0);
+  assert.equal(cf.framingDeliveryFee(zone, 'bike', {}), 200000);
+  assert.throws(() => cf.framingDeliveryFee(zone, 'missing', pricing), /unavailable/);
+});
+
+test('delivery method validation rejects invalid charges, duplicates and orphaned assignments', () => {
+  const method = { id: 'car', name: 'Car', extraMinor: 300000 };
+  assert.equal(cf.deliveryMethodsProblem({ deliveryMethods: [method], sizes: [{ carrier: 'car' }] }), '');
+  for (const extraMinor of [-1, NaN, Infinity, 0.5, 100000001, '300000']) {
+    assert.match(cf.deliveryMethodsProblem({ deliveryMethods: [{ ...method, extraMinor }] }), /charges/);
+  }
+  assert.match(cf.deliveryMethodsProblem({ deliveryMethods: [method, method] }), /unique/);
+  assert.match(cf.deliveryMethodsProblem({ deliveryMethods: [{ ...method, name: ' Bike ' }] }), /different name/);
+  assert.match(cf.deliveryMethodsProblem({ deliveryMethods: [], sizes: [{ carrier: 'car' }] }), /missing/);
+  assert.equal(cf.deliveryMethodsProblem({ sizes: [{ carrier: 'van' }] }), '');
+});
+
+
+test('Car starts at the area fee and managed defaults can be renamed, repriced or removed', () => {
+  const defaults = cf.framingDeliveryMethods({});
+  assert.deepEqual(defaults.map(method => method.name), ['Bike', 'Van', 'Car']);
+  assert.equal(cf.framingDeliveryFee({feeMinor:200000,vanExtraMinor:500000}, 'car', {}), 200000);
+  const managed = { deliveryMethodsManaged: true, deliveryMethods: [{id:'bike',name:'Motorbike',extraMinor:100000}] };
+  assert.deepEqual(cf.framingDeliveryMethods(managed).map(method=>method.name), ['Motorbike']);
+  assert.equal(cf.framingDeliveryFee({feeMinor:200000,vanExtraMinor:500000}, 'bike', managed),300000);
+  assert.equal(cf.defaultFramingCarrier(managed,true),'bike');
+  assert.equal(cf.deliveryMethodsProblem({...managed,sizes:[{carrier:'bike'}]}),'');
+  assert.match(cf.deliveryMethodsProblem({deliveryMethodsManaged:true,deliveryMethods:[]}),/Keep/);
+  assert.equal(cf.framingDeliveryMethods({deliveryMethods:[{id:'existing-car',name:'Car',extraMinor:100000}]}).filter(method=>method.name==='Car').length,1);
+});
+
+test('van area pricing remains editable and optional', () => {
+ const zone={feeMinor:200000,vanExtraMinor:500000};
+ const pricing={deliveryMethodsManaged:true,deliveryMethods:[{id:'van',name:'Van',extraMinor:100000,useVanRates:true}]};
+ assert.equal(cf.framingDeliveryFee(zone,'van',pricing),800000);
+ pricing.deliveryMethods[0].useVanRates=false;
+ assert.equal(cf.framingDeliveryFee(zone,'van',pricing),300000);
+});

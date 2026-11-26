@@ -1,3 +1,4 @@
+import { deliveryMethodsProblem } from '@/data/custom-frame';
 import { dbError } from '@/lib/db';
 import { campaignError } from '@/data/campaign';
 import { getSettings, saveSetting } from '@/lib/settings';
@@ -40,6 +41,10 @@ export async function PUT(request: Request) {
   try { input = (await request.json()) as Record<string, unknown>; } catch { return Response.json({ error: 'Send a setting.' }, { status: 400 }); }
   const key = String(input.key ?? '');
   if (!KEYS.has(key)) return Response.json({ error: `Unknown setting: ${key}` }, { status: 400 });
+  if (key === 'custom') {
+    const error = deliveryMethodsProblem(input.value);
+    if (error) return Response.json({ error }, { status: 400 });
+  }
   if (key === 'campaign') {
     const error = campaignError(input.value);
     if (error) return Response.json({ error }, { status: 400 });

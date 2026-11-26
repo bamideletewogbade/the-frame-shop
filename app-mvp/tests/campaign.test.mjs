@@ -30,7 +30,7 @@ test('unsafe poster URLs are rejected and IDs deduplicated', () => {
 test('admin settings rejects invalid campaign before writing and saves valid group', async () => {
  const writes=[];
  const api=load('app/api/admin/settings/route.ts', {
- '@/lib/db':{dbError:()=>({status:500,message:'Failed'})}, '@/data/campaign':c,
+ '@/lib/db':{dbError:()=>({status:500,message:'Failed'})}, '@/data/campaign':c, '@/data/custom-frame':{deliveryMethodsProblem:()=>''},
  '@/lib/settings':{saveSetting:async(key,value)=>{writes.push({key,value});return {campaign:value};},getSettings:async()=>({campaign})},
  '@/lib/ai-log':{aiUsage:async()=>null}, '@/lib/openrouter':{PRIMARY_MODEL:'test'}, '@/lib/bachs':{bachsConfigured:()=>false,bachsMode:()=>'test'}
  });

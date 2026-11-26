@@ -30,7 +30,53 @@ export const finishColor = (finish: Pick<CustomFinish, 'id' | 'color'>) =>
   finish.color && /^#[0-9a-f]{6}$/i.test(finish.color) ? finish.color : FINISH_COLORS[finish.id] ?? '#1C1A17';
 
 /** How a size leaves the studio. Bike sizes fit a dispatch rider; van sizes do not. */
-export type SizeCarrier = 'bike' | 'van';
+export type SizeCarrier = string;
+
+/** Delivery methods are editable; legacy settings gain the starting methods on read. */
+export type CustomDeliveryMethod = { id: string; name: string; extraMinor: number; useVanRates?: boolean };
+export const DEFAULT_DELIVERY_METHODS: CustomDeliveryMethod[] = [
+  { id: 'bike', name: 'Bike', extraMinor: 0 },
+  { id: 'van', name: 'Van', extraMinor: 0, useVanRates: true },
+  { id: 'car', name: 'Car', extraMinor: 0 },
+];
+export function framingDeliveryMethods(pricing: Pick<CustomPricing, 'deliveryMethods' | 'deliveryMethodsManaged'>) {
+  if (pricing.deliveryMethodsManaged) return pricing.deliveryMethods ?? [];
+  const added = pricing.deliveryMethods ?? [];
+  // Avoid adding a second Car if an admin already created one.
+  return [...DEFAULT_DELIVERY_METHODS.filter(method => !added.some(entry => entry.id === method.id || entry.name.trim().toLowerCase() === method.name.toLowerCase())), ...added];
+}
+export function framingDeliveryFee(zone: { feeMinor: number; vanExtraMinor: number } | null, carrier: string, pricing: Pick<CustomPricing, 'deliveryMethods' | 'deliveryMethodsManaged'>) {
+  const method = framingDeliveryMethods(pricing).find(entry => entry.id === carrier);
+  if (!method) throw new Error('This size has an unavailable delivery method. Please contact the shop.');
+  return zone ? zone.feeMinor + (method.useVanRates ? zone.vanExtraMinor : 0) + method.extraMinor : 0;
+}
+
+export function defaultFramingCarrier(pricing: Pick<CustomPricing, 'deliveryMethods' | 'deliveryMethodsManaged'>, large: boolean) {
+  const methods = framingDeliveryMethods(pricing);
+  return methods.find(method => method.id === (large ? 'van' : 'bike'))?.id ?? methods[0]?.id ?? '';
+}
+
+/** Validate writes before cleaning, so invalid methods never silently become bike delivery. */
+export function deliveryMethodsProblem(raw: unknown): string {
+  if (!raw || typeof raw !== 'object') return '';
+  const input = raw as { deliveryMethods?: unknown; deliveryMethodsManaged?: unknown; sizes?: unknown };
+  const managed = input.deliveryMethodsManaged === true;
+  const methods = input.deliveryMethods ?? [];
+  if (!Array.isArray(methods) || methods.length > 23 || (managed && methods.length === 0)) return 'Keep between 1 and 23 delivery methods.';
+  const ids = new Set<string>(managed ? [] : ['bike', 'van']);
+  const names = new Set<string>(managed ? [] : ['bike', 'van']);
+  for (const method of methods) {
+    if (!method || typeof method !== 'object') return 'Give each delivery method a name and a valid extra charge.';
+    const { id, name, extraMinor, useVanRates } = method;
+    if (useVanRates !== undefined && typeof useVanRates !== 'boolean') return 'Choose whether to use the area van rates.';
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id)) return 'Each delivery method needs a unique ID.';
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 40 || names.has(name.trim().toLowerCase())) return 'Give each delivery method a different name (up to 40 characters).';
+    if (!Number.isSafeInteger(extraMinor) || extraMinor < 0 || extraMinor > 100_000_000) return 'Extra delivery charges must be between ₦0 and ₦1,000,000.';
+    ids.add(id); names.add(name.trim().toLowerCase());
+  }
+  if (Array.isArray(input.sizes) && input.sizes.some(size => size?.carrier && !ids.has(size.carrier))) return 'A size uses a delivery method that is missing. Reassign that size before removing the method.';
+  return '';
+}
 
 /**
  * One line of the shop's price list. Stored short side first, so 16 x 20 and
@@ -56,6 +102,8 @@ export type CustomPricing = {
    */
   mode: 'table' | 'area';
   sizes: CustomSize[];
+  deliveryMethods?: CustomDeliveryMethod[];
+  deliveryMethodsManaged?: boolean;
   /** Percent off the list price when the customer brings their own artwork (we frame, we do not print). */
   ownArtworkOffPct: number;
   studioTitle?: string;
