@@ -109,7 +109,11 @@ RULES
 
 export async function GET(request: Request) {
   try {
-    const data = await overview();
+    // AI off: figures only, never a model call. See lib/features.ts.
+    const asked = AI_ENABLED ? new URL(request.url).searchParams.get('note') : 'no';
+    const wantsNote = asked !== 'no';
+    // Enquiry conversion is only queried when the AI note will use it.
+    const data = await overview(new Date(), { forNote: wantsNote });
 
     // The note costs a model call, so a screen that only wants figures can skip
     // it. The client asks for it once on load and not on every refocus.
@@ -118,12 +122,9 @@ export async function GET(request: Request) {
     // the note in a second request. Asking for both in one response held every
     // number on the page behind a model call of up to twelve seconds, and the
     // numbers are the part she opened the screen for.
-    // AI off: figures only, never a model call. See lib/features.ts.
-    const asked = AI_ENABLED ? new URL(request.url).searchParams.get('note') : 'no';
     if (asked === 'only') {
       return Response.json({ note: await note(data) }, { headers: { 'cache-control': 'no-store' } });
     }
-    const wantsNote = asked !== 'no';
 
     return Response.json(
       { ...data, note: wantsNote ? await note(data) : '' },

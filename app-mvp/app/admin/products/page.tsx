@@ -63,6 +63,9 @@ export default function AdminProducts() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('filter') === 'attention') setFilter('attention');
+  }, []);
 
   /**
    * The number moves as she types and the save follows. No debounce: typing
@@ -152,13 +155,14 @@ export default function AdminProducts() {
         <input className="ad-input pr-search" type="search" value={query} placeholder="Search pieces"
           aria-label="Search pieces" onChange={(event) => setQuery(event.target.value)} />
         <div className="ov-chips" role="group" aria-label="Show">
-          {FILTERS.map((option) => option.count || option.id === 'all' ? (
+          {FILTERS.map((option) => option.count || option.id === 'all' || option.id === filter ? (
             <button type="button" key={option.id} aria-pressed={filter === option.id}
               className={option.id === 'attention' ? 'is-late' : ''} onClick={() => setFilter(option.id)}>
               {option.label} <b>{option.count}</b>
             </button>
           ) : null)}
         </div>
+        <a className="ad-btn" href="/admin/products/tags">Price tags</a>
         <button type="button" className="ad-btn ad-btn-primary pr-add" onClick={() => setEditing('new')}>
           <Plus size={15} /> Add a piece
         </button>

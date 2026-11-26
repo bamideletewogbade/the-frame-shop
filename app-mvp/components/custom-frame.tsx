@@ -381,6 +381,8 @@ export function CustomFrame({
         </div>
 
 
+        <p className="cf-help">Need help choosing? <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">Ask us on WhatsApp</a></p>
+
         {ordering ? (
           <form className="cf-checkout" onSubmit={(event) => { event.preventDefault(); void place(); }}>
             {!ready ? null : (

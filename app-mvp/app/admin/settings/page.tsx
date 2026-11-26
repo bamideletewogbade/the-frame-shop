@@ -140,5 +140,8 @@ export default function AdminSettings() {
       {!payments?.configured ? <p className="muted">Online payment is off until Bachs is connected. Customers are sent to WhatsApp to pay instead.</p>
         : !payments.webhook ? <p className="muted">One Bachs setting is still missing. Card payments are still recorded, but a bank transfer that clears after the customer has left the site will not be. Check Financials and record those by hand.</p> : null}</div>
     </div>
+    <div className="ad-panel"><header><h2>Framing studio</h2><small>Custom framing has its own page</small></header>
+      <div className="row"><p>Frame colours, the price list, how long framing takes, and the words on the custom framing page.</p><a className="ad-btn" href="/admin/framing-studio">Open framing studio</a></div>
+    </div>
   </AdminShell>;
 }

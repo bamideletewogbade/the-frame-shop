@@ -24,8 +24,9 @@ const FRAME = [
   'M273.7 392.5 L449.6 398.9 L439.7 554.4 L280.2 522.5 Z',
 ].join(' ');
 
-const NAME = { fontFamily: 'Montserrat, "Arial Black", Arial, sans-serif', fontWeight: 700, fontSize: 83 };
-const TAG = { fontFamily: 'Quicksand, "Trebuchet MS", Arial, sans-serif', fontWeight: 500, fontSize: 31 };
+// The two --font-logo-* variables are set by next/font in app/layout.tsx.
+const NAME = { fontFamily: 'var(--font-logo-name), "Arial Black", Arial, sans-serif', fontWeight: 700, fontSize: 83 };
+const TAG = { fontFamily: 'var(--font-logo-tag), "Trebuchet MS", Arial, sans-serif', fontWeight: 500, fontSize: 31 };
 
 /** Each line: where it starts, its baseline, and the width it fills. */
 const LINES = [

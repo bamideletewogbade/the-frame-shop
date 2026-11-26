@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useContext, useEffect, useState } from 'react';
+import { useModalFocus } from '@/components/use-modal-focus';
 import { deviceOrders } from '@/lib/device-orders';
 import { stableContext } from '@/lib/stable-context';
 
@@ -130,14 +131,7 @@ function SignInPanel({ next }: { next: string }) {
       .catch(() => setGoogleReady(false));
   }, []);
 
-  // Escape closes it, and the body stops scrolling behind it.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previous; };
-  }, [dismiss]);
+  const panelRef = useModalFocus(true, dismiss);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -164,7 +158,7 @@ function SignInPanel({ next }: { next: string }) {
 
   return (
     <div className="acc-veil" onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
-      <div className="acc-panel" role="dialog" aria-modal="true" aria-label={mode === 'up' ? 'Create an account' : 'Sign in'}>
+      <div ref={panelRef} tabIndex={-1} className="acc-panel" role="dialog" aria-modal="true" aria-label={mode === 'up' ? 'Create an account' : 'Sign in'}>
         <button type="button" className="acc-close" onClick={dismiss} aria-label="Close">&times;</button>
 
         <h2>{mode === 'up' ? 'Create your account' : 'Welcome back'}</h2>

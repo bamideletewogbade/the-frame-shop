@@ -4,6 +4,7 @@ export { default as ArrowLeft } from 'lucide-react/dist/esm/icons/arrow-left.mjs
 export { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right.mjs';
 export { default as BarChart3 } from 'lucide-react/dist/esm/icons/bar-chart-3.mjs';
 export { default as Boxes } from 'lucide-react/dist/esm/icons/boxes.mjs';
+export { default as Calendar } from 'lucide-react/dist/esm/icons/calendar.mjs';
 export { default as Camera } from 'lucide-react/dist/esm/icons/camera.mjs';
 export { default as Check } from 'lucide-react/dist/esm/icons/check.mjs';
 export { default as Download } from 'lucide-react/dist/esm/icons/download.mjs';
@@ -11,6 +12,9 @@ export { default as Hammer } from 'lucide-react/dist/esm/icons/hammer.mjs';
 export { default as LayoutGrid } from 'lucide-react/dist/esm/icons/layout-grid.mjs';
 export { default as Loader } from 'lucide-react/dist/esm/icons/loader.mjs';
 export { default as Lock } from 'lucide-react/dist/esm/icons/lock.mjs';
+export { default as LogOut } from 'lucide-react/dist/esm/icons/log-out.mjs';
+export { default as CalendarDays } from 'lucide-react/dist/esm/icons/calendar-days.mjs';
+export { default as ClipboardList } from 'lucide-react/dist/esm/icons/clipboard-list.mjs';
 export { default as Star } from 'lucide-react/dist/esm/icons/star.mjs';
 export { default as Megaphone } from 'lucide-react/dist/esm/icons/megaphone.mjs';
 export { default as Menu } from 'lucide-react/dist/esm/icons/menu.mjs';
@@ -58,3 +62,5 @@ export { default as ImagePlus } from 'lucide-react/dist/esm/icons/image-plus.mjs
 export { default as Eye } from 'lucide-react/dist/esm/icons/eye.mjs';
 export { default as EyeOff } from 'lucide-react/dist/esm/icons/eye-off.mjs';
 export { default as ListChecks } from 'lucide-react/dist/esm/icons/list-checks.mjs';
+export { default as PanelLeftClose } from 'lucide-react/dist/esm/icons/panel-left-close.mjs';
+export { default as PanelLeftOpen } from 'lucide-react/dist/esm/icons/panel-left-open.mjs';

@@ -49,6 +49,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
   const [held, setHeld] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [saveData, setSaveData] = useState(true);
   const [cycle, setCycle] = useState(0);
   const touch = useRef<number | null>(null);
 
@@ -62,6 +63,8 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReduced(query.matches);
     update();
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    setSaveData(Boolean(connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType ?? '')));
     query.addEventListener('change', update);
     const visibility = () => setHidden(document.hidden);
     document.addEventListener('visibilitychange', visibility);
@@ -70,9 +73,10 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
 
   // Preload the next picture so the crossfade never shows a blank.
   useEffect(() => {
+    if (saveData || reduced) return;
     const next = slides[(index + 1) % count];
     if (next) { const image = new Image(); image.src = artworkUrl(next.image); }
-  }, [index, count, slides]);
+  }, [index, count, slides, saveData, reduced]);
 
   const running = !paused && !held && !reduced && !hidden && count > 1;
   const dwell = slides[index]?.dwellMs ?? DWELL_MS;
@@ -89,7 +93,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
   useEffect(() => {
     const arrived = lastIndex.current !== index;
     lastIndex.current = index;
-    const still = paused || reduced || hidden;
+    const still = paused || reduced || hidden || saveData;
     videos.current.forEach((video, position) => {
       if (position !== index) { video.pause(); return; }
       if (arrived) video.currentTime = 0;
@@ -97,7 +101,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
       // Autoplay can be refused (data saver); the poster then simply stays.
       video.play().catch(() => {});
     });
-  }, [index, paused, reduced, hidden]);
+  }, [index, paused, reduced, hidden, saveData]);
 
   function onKey(event: React.KeyboardEvent) {
     if (event.key === 'ArrowRight') { event.preventDefault(); go(index + 1); }
@@ -117,7 +121,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
       onFocus={() => setHeld(true)}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setHeld(false); }}
       onKeyDown={onKey}
-      style={{ ['--hc-dwell' as string]: `${DWELL_MS}ms` }}
+      style={{ ['--hc-dwell' as string]: `${dwell}ms` }}
     >
       <div className="shell hc-inner">
         {/* The words. Every slide's copy sits in the same grid cell, so the
@@ -169,18 +173,17 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
               className="hc-img hc-video"
               data-active={position === index ? 'true' : 'false'}
               poster={artworkUrl(entry.image)}
+              src={!saveData && !reduced && position === index ? entry.video : undefined}
               muted
               loop
               playsInline
               disablePictureInPicture
-              // The first slide's clip loads straight away; the rest wait until
-              // they are next, so a phone on data does not fetch every clip.
-              preload={position === index || position === (index + 1) % count ? 'auto' : 'none'}
+              // Fetch only the visible clip, respecting data saver and reduced motion.
+              preload={!saveData && !reduced && position === index ? 'auto' : 'none'}
               aria-label={entry.alt}
               aria-hidden={position !== index}
               style={{ objectPosition: entry.focus ?? 'center' }}
             >
-              <source src={entry.video} type="video/mp4" />
             </video>
           ) : (
             <img

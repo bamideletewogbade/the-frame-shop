@@ -18,8 +18,9 @@ import { money } from '@/data/catalogue';
  * - ONE AXIS, ALWAYS. Two measures of different size get two charts.
  * - STATUS COLOURS MEAN STATUS. Amber, orange and red appear only on money
  *   that is late, and always beside a label that says how late.
- * - EVERY CHART HAS A TABLE. Hover is a convenience, never the only way to read
- *   a value, and the table is what a screen reader gets.
+ * - EVERY CHART HAS A TABLE for screen readers (hidden on screen since 2026-11).
+ *   Hover is a convenience, never the only way to read a value. The bar lists
+ *   (HBars) write every value out as text, so they need no table.
  */
 
 /**
@@ -79,13 +80,13 @@ function barPath(x: number, y: number, width: number, height: number, radius = 4
   return `M${x},${y} H${x + width - r} Q${x + width},${y} ${x + width},${y + r} V${y + height - r} Q${x + width},${y + height} ${x + width - r},${y + height} H${x} Z`;
 }
 
-function TableToggle({ children, label }: { children: React.ReactNode; label: string }) {
-  return (
-    <details className="ch-table">
-      <summary>{label}</summary>
-      {children}
-    </details>
-  );
+/**
+ * Every value as a table, for screen readers only. It used to be a visible
+ * "Show as a table" link under each chart; on screen it was clutter (2026-11),
+ * so it is hidden from sight but still read aloud.
+ */
+function TableToggle({ children }: { children: React.ReactNode; label?: string }) {
+  return <div className="sr-only">{children}</div>;
 }
 
 /* ---- the sparkline, on a stat tile ------------------------------------- */
@@ -209,46 +210,32 @@ export function WeeklyColumns({ weeks }: { weeks: WeekPoint[] }) {
 
 export type BarRow = { key: string; label: string; valueMinor: number; note?: string };
 
+/**
+ * Plain HTML rather than SVG. The names used to sit in a fixed column of SVG
+ * text, which cannot wrap, so a long one ("Print only, on canvas (no frame):
+ * Lion") ran straight into its bar. Now the name and amount share a line, the
+ * bar runs full width underneath, and a long name wraps instead of colliding.
+ */
 export function HBars({ rows, empty, color = SERIES.sold }: { rows: BarRow[]; empty: string; color?: string }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
   if (!rows.length) return <p className="ch-empty">{empty}</p>;
-
-  const labelW = Math.min(118, Math.max(84, width * 0.3));
-  const valueW = 64;
-  const plotW = Math.max(0, width - labelW - valueW);
   const max = Math.max(...rows.map((row) => row.valueMinor), 1);
-  const rowH = 38;
-  const barH = 14;
 
   return (
     <div className="ch">
-      <div className="ch-plot" ref={ref}>
-        {width > 0 ? (
-          <svg width={width} height={rows.length * rowH} role="img" aria-label="The table below has every value.">
-            {rows.map((row, index) => {
-              const top = index * rowH;
-              const length = (row.valueMinor / max) * plotW;
-              return (
-                <g key={row.key}>
-                  <title>{`${row.label}: ${money(row.valueMinor)}${row.note ? `, ${row.note}` : ''}`}</title>
-                  <text x={0} y={top + rowH / 2 - 6} dy="0.32em" className="ch-label">{row.label}</text>
-                  {row.note ? <text x={0} y={top + rowH / 2 + 8} dy="0.32em" className="ch-tick">{row.note}</text> : null}
-                  <rect x={labelW} y={top + (rowH - barH) / 2} width={plotW} height={barH} rx={4} fill="#EFEBE3" />
-                  <path d={barPath(labelW, top + (rowH - barH) / 2, Math.max(length, 2), barH)} fill={color} />
-                  <text x={width} y={top + rowH / 2} dy="0.32em" textAnchor="end" className="ch-value">{compact(row.valueMinor)}</text>
-                </g>
-              );
-            })}
-          </svg>
-        ) : null}
-      </div>
-      <TableToggle label="Show as a table">
-        <table>
-          <tbody>
-            {rows.map((row) => <tr key={row.key}><td>{row.label}</td><td>{row.note}</td><td>{money(row.valueMinor)}</td></tr>)}
-          </tbody>
-        </table>
-      </TableToggle>
+      <ul className="hb">
+        {rows.map((row) => (
+          <li key={row.key} title={`${row.label}: ${money(row.valueMinor)}${row.note ? `, ${row.note}` : ''}`}>
+            <div className="hb-top">
+              <span className="hb-label">{row.label}</span>
+              <span className="hb-value"><span aria-hidden="true">{compact(row.valueMinor)}</span><span className="sr-only">{money(row.valueMinor)}</span></span>
+            </div>
+            <div className="hb-track" aria-hidden="true">
+              <span className="hb-fill" style={{ width: `${Math.max(1, (row.valueMinor / max) * 100)}%`, background: color }} />
+            </div>
+            {row.note ? <small className="hb-note">{row.note}</small> : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

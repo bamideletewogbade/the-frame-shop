@@ -1,5 +1,6 @@
 import { db, dbError } from '@/lib/db';
 import { allReviews, deleteReview, inviteFor, setReviewStatus } from '@/lib/reviews';
+import { shareableOrigin } from '@/lib/public-url';
 
 /**
  * The back office's side of reviews. Behind the admin passcode (proxy.ts).
@@ -31,7 +32,8 @@ export async function POST(request: Request) {
     if (!rows[0]) return Response.json({ error: 'That order could not be found.' }, { status: 404 });
     if (rows[0].status === 'cancelled') return Response.json({ error: 'A cancelled order cannot be reviewed.' }, { status: 409 });
     const token = await inviteFor(orderId);
-    const base = (process.env.PUBLIC_BASE_URL || new URL(request.url).origin).replace(/\/+$/, '');
+    // Never a localhost link: the customer scans this on their own phone.
+    const base = shareableOrigin(process.env.PUBLIC_BASE_URL || new URL(request.url).origin);
     return Response.json({ token, url: `${base}/review/${token}` });
   } catch (error) {
     return fail(error);

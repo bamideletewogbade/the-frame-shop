@@ -25,7 +25,7 @@ import { configured, signedIn } from '@/lib/session';
 const OPEN = new Set(['/admin/login', '/api/admin/session']);
 
 /** Admin screens off the menu for now. The code stays; see lib/features.ts. */
-const RETIRED = ['/admin/order-desk', '/admin/agent', '/admin/assistant', '/admin/projects'];
+const RETIRED = ['/admin/order-desk', '/admin/agent', '/admin/assistant', '/admin/projects', '/admin/production'];
 
 export const config = {
   matcher: ['/admin/:path*', '/api/admin/:path*', '/api/assist'],

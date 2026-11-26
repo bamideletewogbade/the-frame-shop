@@ -194,8 +194,7 @@ function cleanCustom(raw: unknown): CustomPricing {
     // the shop's printed list, priced the same in every finish she has.
     : shopPriceList([...finishIds]);
   return {
-    // Storefront availability and copy are fixed product defaults, not admin settings.
-    enabled: base.enabled,
+    enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
     // Her choice once she has made one; settings from before the choice
     // existed move to the price list, which is how the shop prices.
     mode: input.mode === 'table' || input.mode === 'area' ? input.mode : base.mode,
@@ -203,8 +202,8 @@ function cleanCustom(raw: unknown): CustomPricing {
     deliveryMethods,
     deliveryMethodsManaged: true,
     ownArtworkOffPct: int(input.ownArtworkOffPct, 0, 90, base.ownArtworkOffPct),
-    studioTitle: base.studioTitle,
-    studioIntro: base.studioIntro,
+    studioTitle: text(input.studioTitle, 80, base.studioTitle) || base.studioTitle,
+    studioIntro: text(input.studioIntro, 300, base.studioIntro) || base.studioIntro,
     allowSpacePreview: typeof input.allowSpacePreview === 'boolean' ? input.allowSpacePreview : true,
     finishes: finishes.length ? finishes : base.finishes,
     printRateMinor: int(input.printRateMinor, 0, 10_000_000, base.printRateMinor),
