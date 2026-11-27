@@ -117,7 +117,7 @@ export async function POST(request: Request) {
       headers: {
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://theframeshop.ng',
+        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://theframeshop.com.ng',
         'X-Title': process.env.OPENROUTER_SITE_NAME || 'The Frame Shop',
       },
       body: JSON.stringify({

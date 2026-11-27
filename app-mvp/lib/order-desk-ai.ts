@@ -80,7 +80,7 @@ export async function processOrderDeskMessage(
   currentData?: Partial<ExtractedOrderData>
 ): Promise<ChatResponse> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const siteUrl = process.env.OPENROUTER_SITE_URL || 'https://theframeshop.ng';
+  const siteUrl = process.env.OPENROUTER_SITE_URL || 'https://theframeshop.com.ng';
 
   // 1. Parameter Extraction via Deterministic Domain Heuristics
   const extracted = extractOrderParameters(userMessage, currentData);

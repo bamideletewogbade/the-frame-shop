@@ -299,10 +299,10 @@ export async function previewOnWall(slug: string, roomId: string): Promise<ToolR
    * MUST BE A URL META CAN ACTUALLY FETCH.
    *
    * WhatsApp does not receive the bytes from us, it receives a link and goes and
-   * gets it. This was falling back to OPENROUTER_SITE_URL, which is set to
-   * theframeshop.ng because that is what appears on the OpenRouter dashboard,
-   * and that domain does not resolve yet. The picture would have silently
-   * failed to send with nothing in our logs to say why.
+   * gets it. This used to fall back to OPENROUTER_SITE_URL, which only labels
+   * usage on the OpenRouter dashboard and once named a domain that did not
+   * resolve. The picture would have silently failed to send with nothing in
+   * our logs to say why.
    *
    * PUBLIC_BASE_URL is therefore its own setting, and the preview is simply not
    * offered when it is missing rather than sending a link to nowhere.

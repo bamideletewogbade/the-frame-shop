@@ -61,7 +61,7 @@ export async function askJev(input: {
       headers: {
         authorization: `Bearer ${key}`,
         'content-type': 'application/json',
-        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://theframeshop.ng',
+        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://theframeshop.com.ng',
         'X-Title': process.env.OPENROUTER_SITE_NAME || 'The Frame Shop',
       },
       body: JSON.stringify({ model, state: input.state, questions: input.questions }),
