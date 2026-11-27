@@ -6,10 +6,10 @@ import { AREAS_SERVED, SHOP_SUMMARY, STORE_HOURS, googleProfileUrl, type Faq } f
 
 /**
  * The address search engines should know the shop by. Production sets
- * PUBLIC_BASE_URL to https://theframestore.com.ng; the fallback keeps canonical
+ * PUBLIC_BASE_URL to https://theframeshop.com.ng; the fallback keeps canonical
  * links and the sitemap pointing at the real domain if it is ever missing.
  */
-export const SITE_URL = (process.env.PUBLIC_BASE_URL || 'https://theframestore.com.ng').replace(/\/+$/, '');
+export const SITE_URL = (process.env.PUBLIC_BASE_URL || 'https://theframeshop.com.ng').replace(/\/+$/, '');
 export const SITE_NAME = 'The Frame Shop';
 export const INSTAGRAM = 'https://www.instagram.com/theframe_shop/';
 const DEFAULT_IMAGE = '/artwork/hero-large-frames.jpg';

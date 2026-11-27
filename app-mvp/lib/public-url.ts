@@ -10,7 +10,7 @@
  *
  * No secrets and no server-only imports: used by API routes and pages alike.
  */
-export const LIVE_SITE = 'https://theframestore.com.ng';
+export const LIVE_SITE = 'https://theframeshop.com.ng';
 
 export function shareableOrigin(origin: string) {
   const clean = origin.replace(/\/+$/, '');

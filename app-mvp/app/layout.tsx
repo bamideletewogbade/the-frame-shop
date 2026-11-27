@@ -75,7 +75,7 @@ const logoTag = localFont({
 
 /**
  * Defaults for every page. metadataBase turns the relative canonical and image
- * links each page sets into full theframestore.com.ng addresses. There is no
+ * links each page sets into full theframeshop.com.ng addresses. There is no
  * canonical here on purpose: set at the root it would be inherited by every
  * page and tell Google they are all the home page.
  */

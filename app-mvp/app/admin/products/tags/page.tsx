@@ -29,7 +29,7 @@ export default function PriceTags() {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [copies, setCopies] = useState<Record<string, number>>({});
   const [customSign, setCustomSign] = useState(false);
-  const [base, setBase] = useState('https://theframestore.com.ng');
+  const [base, setBase] = useState('https://theframeshop.com.ng');
   const [error, setError] = useState('');
 
   useEffect(() => {

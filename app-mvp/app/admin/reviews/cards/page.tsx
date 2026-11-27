@@ -92,7 +92,7 @@ export default function ThankYouCards() {
             </div>
             <footer>
               <span>Order {order.reference}</span>
-              <span>theframestore.com.ng{phone ? ` · WhatsApp ${phone}` : ''}</span>
+              <span>theframeshop.com.ng{phone ? ` · WhatsApp ${phone}` : ''}</span>
             </footer>
           </article>
         ))}
