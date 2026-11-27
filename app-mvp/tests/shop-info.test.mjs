@@ -88,11 +88,11 @@ test('FAQPage schema has one Question with an Answer per FAQ entry', () => {
 });
 
 test('llms.txt is markdown with the key facts and absolute page links', () => {
-  const text = info.llmsTxt(DEFAULT_SETTINGS, 'https://theframestore.com.ng');
+  const text = info.llmsTxt(DEFAULT_SETTINGS, 'https://theframeshop.com.ng');
   assert.match(text, /^# The Frame Shop\n\n> /);
   assert.match(text, /60 Shipeolu Street, Palmgrove, Lagos/);
   assert.match(text, /\+234 816 857 2880/);
-  assert.match(text, /\[Questions and answers\]\(https:\/\/theframestore\.com\.ng\/faq\)/);
-  assert.match(text, /\[Custom framing\]\(https:\/\/theframestore\.com\.ng\/custom\)/);
+  assert.match(text, /\[Questions and answers\]\(https:\/\/theframeshop\.com\.ng\/faq\)/);
+  assert.match(text, /\[Custom framing\]\(https:\/\/theframeshop\.com\.ng\/custom\)/);
   assert.doesNotMatch(text, /Google Business Profile/);
 });
