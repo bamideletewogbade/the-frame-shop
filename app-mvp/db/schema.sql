@@ -567,9 +567,12 @@ create table if not exists quote_revisions (
 create sequence if not exists quote_reference_seq start 1001;
 select setval('quote_reference_seq', greatest((select last_value from quote_reference_seq),
  coalesce((select max(substring(reference from '^Q-([0-9]+)$')::bigint) from quotes), 1000)));
-create sequence if not exists order_reference_seq start 1043;
+-- Order numbers restarted at TFS-1001 on 2026-12-07, when the test orders were
+-- cleared for handover. The fallback is 1000 so re-running this on an empty
+-- orders table does not push the first real order back up to TFS-1043.
+create sequence if not exists order_reference_seq start 1001;
 select setval('order_reference_seq', greatest((select last_value from order_reference_seq),
- coalesce((select max(substring(reference from '^TFS-([0-9]+)$')::bigint) from orders), 1042)));
+ coalesce((select max(substring(reference from '^TFS-([0-9]+)$')::bigint) from orders), 1000)));
 
 -- Stock that follows orders (2026-11).
 -- A stock row means the piece is counted; no row means it is not tracked and
